@@ -3,6 +3,8 @@
 黒板の中で戦う1対1のアクションゲーム。先に3本とった方の勝ち。
 
 いまはブラウザで遊べる Web 版（three.js）があり、Unity 版を作りはじめるところ。
+
+このリポジトリは、[chalk-duel](https://github.com/ryuseiinomoto/chalk-duel) の main（`5043a8c`、Web 版 v0.12.6）から分かれた、Unity 移行用のリポジトリ。フォルダを `web/` と `unity/` に分け、Web 本体を機能ごとのファイルに分けてある。もとの chalk-duel はそのあとも進んでいて（v0.12.7〜）、その分はここには入っていない。
 遊び方・動かし方・作り方は [web/README.md](web/README.md) にある。
 
 ## 公開URL
@@ -13,7 +15,9 @@
 | 試作版（v0.14ルール＋エイム補助） | https://ryuseiinomoto.github.io/chalk-duel/proto/ |
 | ryuya 版（間合いを取っても攻撃できる） | https://ryuseiinomoto.github.io/chalk-duel/ryuya/ |
 
-どれも前と同じ短いURLで開ける。中身は `web/` の下に引っこしたので、開くと新しい場所（`web/game/`・`web/variants/proto/`・`web/variants/ryuya/`）へ自動で送られる。前の `/www/` のURLも同じように送られる。
+公開URLを配っているのは、もとの chalk-duel リポジトリ（GitHub Pages）。このリポジトリは公開していない。
+
+このリポジトリの形を chalk-duel の main に戻したときも、前と同じ短いURLで開けるようにしてある。中身は `web/` の下に引っこしたので、開くと新しい場所（`web/game/`・`web/variants/proto/`・`web/variants/ryuya/`）へ自動で送られる。前の `/www/` のURLも同じように送られる。
 
 ## フォルダの地図
 
@@ -22,7 +26,7 @@
 | `web/` | Web 版（three.js）。この中だけで動く。くわしくは [web/README.md](web/README.md) |
 | `unity/` | Unity 版。中のフォルダの決まりは [unity/README.md](unity/README.md) |
 | `docs/` | 設計書。Web 版と Unity 版の両方で使う |
-| `www/`・`proto/`・`ryuya/` | 古いURL用。新しい場所へ送る `index.html` だけ。消さない |
+| `www/`・`proto/`・`ryuya/` | 古いURL用。新しい場所へ送るページだけ（どれも `index.html`。`www/` には `legacy-2d.html` 用もある）。消さない |
 | `index.html` | 公開URLの入口。`web/game/` へ送るだけ |
 
 ## 設計書（docs/）

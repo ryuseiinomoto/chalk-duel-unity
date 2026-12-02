@@ -1,0 +1,48 @@
+# Unity 版の .gitignore
+# Unity プロジェクトは unity/ChalkDuel/ に置く（このファイルの1つ下）。
+# そのため、Unity が作るフォルダは "/*/Library/" のように「1つ下のフォルダの中」を指す。
+# .meta ファイルは無視しない（Unity が素材をつなぐのに使う。必ずコミットする）。
+
+# Unity が作るフォルダ
+/*/[Ll]ibrary/
+/*/[Tt]emp/
+/*/[Oo]bj/
+/*/[Bb]uild/
+/*/[Bb]uilds/
+/*/[Ll]ogs/
+/*/[Uu]ser[Ss]ettings/
+/*/[Mm]emoryCaptures/
+/*/[Rr]ecordings/
+
+# エディタ（Rider など）が足すプラグイン
+/*/[Aa]ssets/Plugins/Editor/JetBrains*
+
+# エディタ・IDE が作るファイル
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# ビルドしたもの
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# クラッシュ報告・その他
+crashlytics-build.properties
+sysinfo.txt
+.DS_Store

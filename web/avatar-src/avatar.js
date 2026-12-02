@@ -2,7 +2,7 @@
 // vrm-stage（https://github.com/ryuseiinomoto/vrm-stage）の「廃墟の街」の見た目を、対戦ゲーム用に組み直したもの。
 // モデル: VRM1_Constraint_Twist_Sample (c) 2022 pixiv Inc.、VRM Public License 1.0
 //
-// ゲーム側（www/index.html）からは window.ChalkAvatar だけを使う:
+// ゲーム側（game/index.html と game/src/）からは window.ChalkAvatar だけを使う:
 //   ChalkAvatar.init({scene, renderer, camera})  ページを開いたときに1回
 //   ChalkAvatar.load(id)                         先に読み込んでおく（スキンを選んだとき）
 //   ChalkAvatar.setSkin(id, m, on)               makeFighterMesh() の戻り値 m を3Dキャラにする／チョーク人形に戻す

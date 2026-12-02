@@ -5,7 +5,7 @@
 
 ## 1. いまあるログ（v0.6）と、その問題
 
-`web/game/index.html` の「プレイ記録（改善用データ）」が、1試合ごとのまとめを `T` に作っている。
+`web/game/src/telemetry.js` の「プレイ記録（改善用データ）」が、1試合ごとのまとめを `T` に作っている。
 
 | 中身 | 例 |
 | --- | --- |
@@ -34,7 +34,7 @@
 
 ```
 ブラウザ（index.html）
-  ├─ ゲーム本体：要所で L('種類', {...}) を呼ぶ
+  ├─ ゲーム本体（web/game/src/*.js）：要所で L('種類', {...}) を呼ぶ
   └─ web/game/playlog.js：時刻をつけてバッファに貯め、2秒おきに POST
            │  fetch('/api/log', keepalive)／閉じるときは sendBeacon
            ▼
@@ -182,7 +182,7 @@ main 側のログ（localStorage の最新30試合・「ログをコピー」ボ
   - db に書けるのは持ち主と編集者（Contributor 以上）だけ。見るだけの人はプレイできるが、ログは保存されない（その場合もメモリに残り F9 で保存できる）。ログを読めるのも Contributor 以上だけ。
   - 1つの Artifact の db は最大 25,000 件。容量いっぱいになったら保存を止めてメモリに切り替える（`log_store_error` を記録）。
   - 手元で読むときは、db を書き出して `web/tools/import-artifact-logs.mjs` で events.jsonl に戻し、`npm run log:report <フォルダ>` で見る。
-- Artifact 用のページは `node web/tools/build-artifact.mjs` で `web/game/index.html` から作る（中身は同じ）。
+- Artifact 用のページは `node web/tools/build-artifact.mjs` で `web/game/index.html`・`css/game.css`・`src/*.js` から作る（中身は同じ）。
 - サーバーは `127.0.0.1` だけで待ち受ける（同じPCからしか届かない）。1回の受け取りは 5MB まで。`sessionId` は英数字だけ通す（変なファイル名を作らせない）。
 - `web/logs/` は `.gitignore` に入れて、Git に混ざらないようにする。
 

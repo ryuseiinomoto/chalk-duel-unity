@@ -1,7 +1,7 @@
 # キャラ仕様：弓使い（遠距離）
 
 web 版 v0.12.6 で入れた「キャラ選択」と「弓使い」の仕様。Unity で作り直すときは、この数値と動きをそのまま持っていけばええ。
-実装は `web/game/index.html`（`CHARAS`・`ARROW`・`BASH` と、`updateFighter` の攻撃のところ）。
+実装は `web/game/src/fighter.js`（`CHARAS`・`ARROW`・`BASH`）と、`web/game/src/update.js`（`updateFighter` の攻撃のところ）。
 
 長さの単位は web 版のもの（アリーナの半径が 15、キャラの身長がだいたい 2.4）。時間は秒。
 
