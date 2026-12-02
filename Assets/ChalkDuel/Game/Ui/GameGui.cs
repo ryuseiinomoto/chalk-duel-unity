@@ -16,6 +16,9 @@ namespace ChalkDuel.Game.Ui
     {
         private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, ToggleAim, Resume, Quit, Again, Title }
 
+        // Assets/ChalkDuel/Resources/Fonts/MPLUSRounded1c-Medium.ttf（M PLUS Rounded 1c、SIL Open Font License 1.1）
+        private const string FontPath = "Fonts/MPLUSRounded1c-Medium";
+
         private static readonly string[] JpFonts =
         {
             "Hiragino Maru Gothic ProN", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "MS Gothic", "Noto Sans CJK JP", "Noto Sans JP",
@@ -45,8 +48,11 @@ namespace ChalkDuel.Game.Ui
         private void EnsureStyles()
         {
             if (label != null) return;
-            // 日本語が出るように、OS の日本語フォントを使う（なければ Unity の既定のフォント）
-            font = Font.CreateDynamicFontFromOSFont(JpFonts, 32);
+            // 日本語が出るように、プロジェクトに入れたフォント（Resources/Fonts）を使う。
+            // OS のフォントを名前で探す方法は、Unity 6.3 の Mac で「Hiragino … の Regular が見つからない」となり文字が出なかった。
+            // iPhone でも同じフォントで出るように、ファイルを持っておく。見つからないときだけ OS のフォントを探す。
+            font = Resources.Load<Font>(FontPath);
+            if (font == null) font = Font.CreateDynamicFontFromOSFont(JpFonts, 32);
             label = new GUIStyle(GUI.skin.label);
             label.font = font;
             label.fontStyle = FontStyle.Bold;
