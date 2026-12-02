@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """VRM（.vrm / .glb）をスマホ向けに軽くする。
 
-    python3 tools/optimize-vrm.py 元.glb www/models/girl.vrm
+    python3 tools/optimize-vrm.py 元.glb game/models/girl.vrm
 
 やること:
   - 絵（テクスチャ）を小さくする（体は 1024、ほかは 512 まで）

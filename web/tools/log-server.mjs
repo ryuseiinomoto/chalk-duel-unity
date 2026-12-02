@@ -1,5 +1,5 @@
 // チョーク決闘 ローカルログサーバー（設計: docs/logging-design.md）
-// - www/ を配信し、POST /api/log で受け取ったログを logs/ に書く
+// - game/ を配信し、POST /api/log で受け取ったログを logs/ に書く
 // - 127.0.0.1 だけで待ち受けるので、このPCの中からしか届かない
 // 使い方: node tools/log-server.mjs [port]
 import http from 'node:http';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const WWW = path.join(ROOT, 'www');
+const GAME = path.join(ROOT, 'game');
 const LOGS = path.join(ROOT, 'logs');
 const PORT = Number(process.argv[2] || process.env.PORT || 8787);
 const HOST = '127.0.0.1';
@@ -61,8 +61,8 @@ function handleLog(req, res, sid) {
 function serveStatic(req, res) {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p === '/') p = '/index.html';
-  const file = path.normalize(path.join(WWW, p));
-  if (!file.startsWith(WWW + path.sep)) return res.writeHead(403).end();
+  const file = path.normalize(path.join(GAME, p));
+  if (!file.startsWith(GAME + path.sep)) return res.writeHead(403).end();
   fs.readFile(file, (err, buf) => {
     if (err) return res.writeHead(404).end('not found');
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' }).end(buf);

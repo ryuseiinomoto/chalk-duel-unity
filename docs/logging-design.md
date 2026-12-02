@@ -5,7 +5,7 @@
 
 ## 1. いまあるログ（v0.6）と、その問題
 
-`www/index.html` の「プレイ記録（改善用データ）」が、1試合ごとのまとめを `T` に作っている。
+`web/game/index.html` の「プレイ記録（改善用データ）」が、1試合ごとのまとめを `T` に作っている。
 
 | 中身 | 例 |
 | --- | --- |
@@ -26,7 +26,7 @@
 
 - **いまの `T`（試合まとめ）はそのまま残して拡張する。** 項目は消さない・意味を変えない。Artifact DB への保存も今まで通り続ける。
 - その上に **時系列のイベントログ** と **定期的な状態の記録（スナップショット）** を足す。
-- 保存は **このPCの中だけ**。小さなローカルサーバー（Node、追加インストール不要）が受け取り、`logs/` にファイルとして書く。外部には送らない。
+- 保存は **このPCの中だけ**。小さなローカルサーバー（Node、追加インストール不要）が受け取り、`web/logs/` にファイルとして書く。外部には送らない。
 - サーバーなしで `index.html` を直接開いた場合も、メモリに貯めておき **F9 キーで JSONL をダウンロード** できるようにする。
 - ゲームの動き・重さに影響させない（1フレームの追加処理は数十マイクロ秒以内、まとめて2秒おきに送信）。
 
@@ -35,16 +35,16 @@
 ```
 ブラウザ（index.html）
   ├─ ゲーム本体：要所で L('種類', {...}) を呼ぶ
-  └─ www/playlog.js：時刻をつけてバッファに貯め、2秒おきに POST
+  └─ web/game/playlog.js：時刻をつけてバッファに貯め、2秒おきに POST
            │  fetch('/api/log', keepalive)／閉じるときは sendBeacon
            ▼
-tools/log-server.mjs（127.0.0.1:8787）
-  ├─ www/ をそのまま配信（ゲームはここから開く）
-  └─ 受け取った行を logs/<日時>_<sessionId>/ に追記
+web/tools/log-server.mjs（127.0.0.1:8787）
+  ├─ web/game/ をそのまま配信（ゲームはここから開く）
+  └─ 受け取った行を web/logs/<日時>_<sessionId>/ に追記
            ├─ events.jsonl   … 全イベント（1行1件）
            ├─ summary-<matchId>.json … 試合まとめ（既存の T を拡張したもの）
            └─ session.json   … 環境情報と最終の集計
-tools/log-report.mjs … 1セッション分を読んで要点を表示
+web/tools/log-report.mjs … 1セッション分を読んで要点を表示
 ```
 
 ## 4. 1行の形（events.jsonl）
@@ -181,10 +181,10 @@ main 側のログ（localStorage の最新30試合・「ログをコピー」ボ
   - 既存の試合まとめも今まで通り `playlogs/<matchId>` に保存される。
   - db に書けるのは持ち主と編集者（Contributor 以上）だけ。見るだけの人はプレイできるが、ログは保存されない（その場合もメモリに残り F9 で保存できる）。ログを読めるのも Contributor 以上だけ。
   - 1つの Artifact の db は最大 25,000 件。容量いっぱいになったら保存を止めてメモリに切り替える（`log_store_error` を記録）。
-  - 手元で読むときは、db を書き出して `tools/import-artifact-logs.mjs` で events.jsonl に戻し、`npm run log:report <フォルダ>` で見る。
-- Artifact 用のページは `node tools/build-artifact.mjs` で `www/index.html` から作る（中身は同じ）。
+  - 手元で読むときは、db を書き出して `web/tools/import-artifact-logs.mjs` で events.jsonl に戻し、`npm run log:report <フォルダ>` で見る。
+- Artifact 用のページは `node web/tools/build-artifact.mjs` で `web/game/index.html` から作る（中身は同じ）。
 - サーバーは `127.0.0.1` だけで待ち受ける（同じPCからしか届かない）。1回の受け取りは 5MB まで。`sessionId` は英数字だけ通す（変なファイル名を作らせない）。
-- `logs/` は `.gitignore` に入れて、Git に混ざらないようにする。
+- `web/logs/` は `.gitignore` に入れて、Git に混ざらないようにする。
 
 ## 8. 量の見積もり
 
@@ -193,6 +193,7 @@ main 側のログ（localStorage の最新30試合・「ログをコピー」ボ
 ## 9. 使い方
 
 ```bash
+cd web
 npm run play:log        # サーバーを起動 → http://127.0.0.1:8787 を開いて遊ぶ
 npm run log:report      # いちばん新しいセッションの要点を表示
 ```

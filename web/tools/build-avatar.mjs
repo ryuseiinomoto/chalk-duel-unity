@@ -1,5 +1,5 @@
 // キャラクター（VRM）のプログラムを1つのファイルにまとめる:  npm run build:avatar
-// avatar-src/avatar.js + three-vrm + GLTFLoader  ->  www/vendor/avatar.bundle.js
+// avatar-src/avatar.js + three-vrm + GLTFLoader  ->  game/vendor/avatar.bundle.js
 // three.js 本体はゲームが読み込んでいるもの（window.THREE）をそのまま使う。
 import {build} from 'esbuild';
 import {fileURLToPath} from 'node:url';
@@ -13,7 +13,7 @@ const useGlobalThree = {
     b.onLoad({filter: /.*/, namespace: 'global-three'}, () => ({contents: 'module.exports = window.THREE;', loader: 'js'}));
   },
 };
-const out = path.join(root, 'www/vendor/avatar.bundle.js');
+const out = path.join(root, 'game/vendor/avatar.bundle.js');
 await build({
   entryPoints: [path.join(root, 'avatar-src/avatar.js')],
   bundle: true,
