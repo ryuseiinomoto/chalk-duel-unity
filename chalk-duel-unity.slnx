@@ -1,0 +1,5 @@
+﻿<Solution>
+  <Project Path="ChalkDuel.Game.csproj" />
+  <Project Path="ChalkDuel.Tests.csproj" />
+  <Project Path="ChalkDuel.Core.csproj" />
+</Solution>
