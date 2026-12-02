@@ -1,0 +1,255 @@
+namespace ChalkDuel.Core
+{
+    public sealed partial class Sim
+    {
+        // ================= 攻撃（JS: updateFighter の if (inp.attack) のところ）=================
+
+        /// <summary>
+        /// 攻撃ボタン。空中ならチョーク弾、地上なら弓使いは矢かはたき、剣士は3連コンボ。
+        /// 斬りとはたきは、押した瞬間に当たりを決める（振っている間の当たりはない）。
+        /// </summary>
+        private void Attack(Fighter f, Fighter o, float toO, float dO)
+        {
+            if (!f.OnGround)
+            {
+                if (f.AirCd <= 0f)
+                {
+                    f.AirCd = IsCpu(f) ? Rules.CPU_AIR_CD[Difficulty] : Rules.AIR_CD;
+                    f.Yaw = toO;
+                    SpawnBullet(f, o, Rules.AIR_SPEED, Rules.AIR_DMG, Rules.AIR_R, HitKind.Air, 0f);
+                }
+                return;
+            }
+            if (f.AtkCd > 0f) return;
+
+            if (f.Chara == CharaId.Yumi)
+            {
+                // 弓使い：自動で相手を向く。近い（高さもふくめた距離 2.6 より近く、高さの差 1.6 より小さい）ときははたく、それ以外は矢
+                // NOTE: ranged-character-spec.md は「矢は相手が 2.6 より遠いとき」と書くが、JS は高さの差も見る。JS に合わせる
+                f.Yaw = toO;
+                f.Combo = 0;
+                f.ComboT = 0f;
+                f.Swing = Rules.SWING_TIME;
+                bool near = dO < Rules.BASH_RANGE && M.Abs(o.Pos.y - f.Pos.y) < Rules.MELEE_DY;
+                if (near)
+                {
+                    f.Shot = false;
+                    f.AtkCd = Rules.BASH_CD;
+                    SimEvent e = SimEvent.Make(SimEventType.Swing, f.Id, f.Pos);
+                    e.Kind = HitKind.Bash;
+                    Emit(e);
+                    Vec3 kb = new Vec3(M.Sin(f.Yaw) * Rules.BASH_KB, Rules.BASH_UP, M.Cos(f.Yaw) * Rules.BASH_KB);
+                    Damage(o.Id, f.Id, Rules.BASH_DMG, true, kb, HitKind.Bash);
+                }
+                else
+                {
+                    f.Shot = true;
+                    // CPU が弓使いのときの数値（いまは CPU はいつも剣士なので使われない）
+                    f.AtkCd = IsCpu(f) ? Rules.CPU_YUMI_ATK_CD[Difficulty] : Rules.ARROW_CD;
+                    f.Vel.x -= M.Sin(f.Yaw) * Rules.ARROW_RECOIL;
+                    f.Vel.z -= M.Cos(f.Yaw) * Rules.ARROW_RECOIL;
+                    SpawnBullet(f, o, Rules.ARROW_SPEED, Rules.ARROW_DMG, Rules.ARROW_R, HitKind.Arrow, Rules.ARROW_LEAD);
+                }
+                return;
+            }
+
+            // 剣士：3連コンボ
+            f.Shot = false;
+            if (dO < Rules.AUTO_FACE_RANGE) f.Yaw = toO;
+            f.Combo = f.ComboT > 0f ? (f.Combo + 1) % 3 : 0;
+            f.ComboT = Rules.COMBO_WINDOW;
+            f.AtkCd = f.Combo == 2 ? Rules.ATK_CD_FINISH : Rules.ATK_CD;
+            f.Swing = Rules.SWING_TIME;
+            SimEvent se = SimEvent.Make(SimEventType.Swing, f.Id, f.Pos);
+            se.Kind = HitKind.Slash;
+            se.Value = f.Combo;
+            Emit(se);
+            f.Vel.x += M.Sin(f.Yaw) * Rules.LUNGE;
+            f.Vel.z += M.Cos(f.Yaw) * Rules.LUNGE;
+            float da = M.Abs(toO - f.Yaw);
+            if (da > M.PI) da = M.TAU - da;
+            bool inReach = dO < Rules.SLASH_REACH && da < Rules.SLASH_ANGLE && M.Abs(o.Pos.y - f.Pos.y) < Rules.MELEE_DY;
+            if (inReach)
+            {
+                float dmg = Rules.SLASH_DMG[f.Combo];
+                float kbs = f.Combo == 2 ? Rules.SLASH_KB_FINISH : Rules.SLASH_KB;
+                Vec3 kb = new Vec3(M.Sin(f.Yaw) * kbs, f.Combo == 2 ? Rules.SLASH_UP_FINISH : 0f, M.Cos(f.Yaw) * kbs);
+                Damage(o.Id, f.Id, dmg, true, kb, HitKind.Slash);
+            }
+        }
+
+        // ================= ダメージ・KO（JS: combat.js の damage・knockOut）=================
+
+        /// <summary>
+        /// ダメージを与える（JS: damage）。入らなかったら false。
+        /// kb の y が 0 でなければ、上向きの速さを y にして浮かせる。
+        /// </summary>
+        public bool Damage(int targetId, int srcId, float dmg, bool hasKb, Vec3 kb, HitKind kind)
+        {
+            Fighter t = Fighters[targetId];
+            Fighter src = srcId >= 0 ? Fighters[srcId] : null;
+            // NOTE: MatchOver は JS にない（JS は試合が終わると update が止まるので、ここまで来ない）。外から呼ばれたとき用
+            if (t.Ko || RoundOver || MatchOver) return false;
+            // NOTE: ranged-character-spec.md は「起き上がりの無敵中の相手には（矢が）当たらない」と書くが、
+            //       JS に起き上がりの無敵はない（無敵はラウンドはじめの inv 1.2 秒だけ）。JS に合わせる
+            if (t.Inv > 0f || t.DashT > 0f)
+            {
+                SimEvent b = SimEvent.Make(SimEventType.Blocked, t.Id, t.Pos);
+                b.Other = srcId;
+                b.Value = dmg;
+                b.Kind = kind;
+                b.Reason = t.DashT > 0f ? BlockReason.Dash : BlockReason.Invincible;
+                Emit(b);
+                return false;
+            }
+            if (t.Shield > 0f)
+            {
+                SimEvent b = SimEvent.Make(SimEventType.Blocked, t.Id, t.Pos);
+                b.Other = srcId;
+                b.Value = dmg;
+                b.Kind = kind;
+                b.Reason = BlockReason.Shield;
+                Emit(b);
+                Popup(t, "ガード", PopupColor.Shield, 22f);
+                return false;
+            }
+            t.Hp -= dmg;
+            t.Stun = Rules.HIT_STUN;
+            t.Flash = Rules.HIT_FLASH;
+            t.Charging = false;
+            if (hasKb)
+            {
+                t.Vel.x += kb.x;
+                t.Vel.z += kb.z;
+                if (kb.y != 0f)
+                {
+                    t.Vel.y = kb.y;
+                    t.OnGround = false;
+                }
+            }
+            HitStop = Rules.HIT_STOP;
+            if (src != null) src.Ki = M.Min(Rules.KI_MAX, src.Ki + Rules.KI_ON_HIT);
+            SimEvent h = SimEvent.Make(SimEventType.Hit, t.Id, t.Pos);
+            h.Other = srcId;
+            h.Value = dmg;
+            h.Kind = kind;
+            Emit(h);
+            if (t.Hp <= 0f)
+            {
+                t.Hp = 0f;
+                KnockOut(t);
+            }
+            return true;
+        }
+
+        /// <summary>JS: knockOut（点を足し、ゆっくり再生にして、2.4 秒後に次へ）</summary>
+        private void KnockOut(Fighter t)
+        {
+            t.Ko = true;
+            RoundOver = true;
+            TimeScale = Rules.KO_TIME_SCALE;
+            int w = 1 - t.Id;
+            Score[w]++;
+            RoundMsg = w == 0 ? "一本！" : "一本とられた…";
+            RoundTimer = Rules.KO_WAIT;
+            Emit(SimEvent.Make(SimEventType.Ko, t.Id, t.Pos));
+            Emit(SimEvent.Make(SimEventType.RoundEnd, w, t.Pos));
+        }
+
+        // ================= 描く技（JS: combat.js の cast、gesture.js の finishStroke）=================
+
+        /// <summary>
+        /// 描く技を出す（JS: cast）。気が足りるかは見ない（JS と同じ。呼ぶ側が見る）。
+        /// circle = シールド、line = チョーク砲、zigzag = いなずま。
+        /// </summary>
+        public void Cast(int who, GestureType type)
+        {
+            if (type != GestureType.Line && type != GestureType.Circle && type != GestureType.Zigzag) return;
+            Fighter f = Fighters[who];
+            Fighter o = Fighters[1 - who];
+            f.Ki -= Rules.SKILL_COST;
+            SimEvent e = SimEvent.Make(SimEventType.Cast, f.Id, new Vec3(f.Pos.x, 1f, f.Pos.z));
+            e.Skill = type;
+            Emit(e);
+            if (type == GestureType.Circle)
+            {
+                f.Shield = Rules.SHIELD_TIME;
+                Popup(f, "シールド！", PopupColor.Shield);
+            }
+            else if (type == GestureType.Line)
+            {
+                SpawnBullet(f, o, Rules.CANNON_SPEED, Rules.CANNON_DMG, Rules.CANNON_R, HitKind.Line, 0f);
+                Popup(f, "チョーク砲！", ColorOf(f));
+            }
+            else
+            {
+                // いなずま：落ちる場所は出した瞬間の相手の位置（先読みしない）
+                Bolts.Add(new Bolt(nextShotId++, f.Id, o.Pos.x, o.Pos.z, Rules.BOLT_DELAY));
+                Popup(f, "いなずま！", PopupColor.Bolt);
+            }
+        }
+
+        /// <summary>
+        /// 描き終えた線をわたす（JS: finishStroke の判断）。
+        /// 止めるのは「自分が KO」か「ラウンドが終わったあと」だけ。ひるみ中・空中・ダッシュ中でも出せる。
+        /// </summary>
+        public StrokeOutcome TryStroke(int who, GestureType type, bool fromKey)
+        {
+            Fighter me = Fighters[who];
+            if (me.Ko || RoundOver || MatchOver) return StrokeOutcome.Ignored;
+            if (type == GestureType.Tap)
+            {
+                if (fromKey)
+                {
+                    Popup(me, "Qを押したままマウスで描いてな", PopupColor.Dim, 20f);
+                    return StrokeOutcome.TapKeyHint;
+                }
+                me.PendingAttack = true;
+                return StrokeOutcome.TapAttack;
+            }
+            if (type == GestureType.None)
+            {
+                Popup(me, "しっぱい…", PopupColor.Dim);
+                Emit(SimEvent.Make(SimEventType.Fizzle, me.Id, me.Pos));
+                return StrokeOutcome.Fail;
+            }
+            if (me.Ki < Rules.SKILL_COST)
+            {
+                Popup(me, "気が足りへん！", PopupColor.Dim);
+                Emit(SimEvent.Make(SimEventType.Fizzle, me.Id, me.Pos));
+                return StrokeOutcome.NoKi;
+            }
+            Cast(who, type);
+            return StrokeOutcome.Cast;
+        }
+
+        // ================= 弾を出す（JS: effects.js の spawnBullet・addBullet）=================
+
+        /// <summary>
+        /// 自分の胸（足元 +1.3）から相手（足元 +1.0）へまっすぐ飛ぶ弾を出す。
+        /// lead があれば相手の動きを少し先読みする（横と奥だけ）。CPU はねらいを少し外す。
+        /// </summary>
+        private void SpawnBullet(Fighter f, Fighter target, float speed, float dmg, float r, HitKind kind, float lead)
+        {
+            Vec3 from = f.Pos + new Vec3(0f, Rules.SHOT_FROM_Y, 0f);
+            Vec3 to = target.Pos + new Vec3(0f, Rules.SHOT_TO_Y, 0f);
+            if (lead != 0f)
+            {
+                float tt = Vec3.Distance(from, to) / speed * lead;
+                to.x += target.Vel.x * tt;
+                to.z += target.Vel.z * tt;
+            }
+            if (IsCpu(f))
+            {
+                float e = (kind == HitKind.Air ? Rules.CPU_AIM_ERR_AIR : Rules.CPU_AIM_ERR)[Difficulty];
+                to.x += Rng.Range(-e, e);
+                to.z += Rng.Range(-e, e);
+            }
+            Vec3 v = (to - from).Normalized() * speed;
+            Bullets.Add(new Bullet(nextShotId++, f.Id, from, v, dmg, r, kind, Rules.BULLET_LIFE));
+            SimEvent ev = SimEvent.Make(SimEventType.Shot, f.Id, from);
+            ev.Kind = kind;
+            Emit(ev);
+        }
+    }
+}

@@ -4,6 +4,8 @@
 - 置き場所：`ryuseiinomoto/chalk-duel-unity`（2026-12-02 に、もとの `ryuseiinomoto/chalk-duel` のブランチ `chore/restructure-web-unity` から移した）。この文書で「main」と書いているのは、もとの chalk-duel の main のこと
 - 分担：方針と確認は Fable、実装は Opus 5.5
 
+> **2026-12-02 の変更（7章）：** このリポジトリ（chalk-duel-unity）は Unity 版だけを置く。Web 版は外した。Unity プロジェクトはリポジトリの一番上（`Assets/`・`Packages/`）にある。1〜5章は、そこに至るまでの記録として残す。
+
 ## 1. いまの main を調べてわかったこと
 
 | # | 足りていないところ | 直し方 |
@@ -122,8 +124,20 @@ unity/ChalkDuel/Assets/ChalkDuel/
 | 1 | フォルダ分け、古いURLの転送、道具と README の直し | Opus 5.5 | 済 |
 | 2 | Web 本体を機能ごとのファイルに分ける | Opus 5.5 | 済 |
 | 3 | Unity の置き場所と決まり、対応表（`docs/unity-porting-map.md`） | Opus 5.5 | 済 |
-| 4 | Unity を入れてプロジェクトを作る（Unity Hub） | 人 | 次 |
-| 5 | Core の骨組みとテスト、ルールごとの設計書 | Opus 5.5 | 次 |
+| 4 | Unity を入れてプロジェクトを作る（Unity Hub） | 人 | 7章：先にファイルを書いた。Unity を入れて開くのは人 |
+| 5 | Core の骨組みとテスト、ルールごとの設計書 | Opus 5.5 | 7章：Core とテストは書いた（未コンパイル）。ルールごとの設計書はまだ |
 | 6 | 機能を順に写す：移動とカメラ → 斬る・体力・ラウンド → 描く技 → CPU → 弓使い・スキン → 画面・ログ → iPhone | Opus 5.5 | 次 |
 
 各段階の終わりに Fable が動かして確かめる。
+
+## 7. 2026-12-02 の変更：Unity 版だけのリポジトリにする
+
+ユーザーの指示：「Web 版は新しいリポジトリに入れない」「Unity を入れる」。
+
+- Web 版（`web/`・`www/`・`proto/`・`ryuya/`・入口の `index.html`）は外した。Web 版は今までどおり [ryuseiinomoto/chalk-duel](https://github.com/ryuseiinomoto/chalk-duel) にある。20ファイルに分けた形は、このリポジトリのコミット `371768c` に残っている（対応表はこの形で書いてある）
+- Unity プロジェクトは `unity/ChalkDuel/` ではなく、リポジトリの一番上に置く（`Assets/ChalkDuel/`・`Packages/manifest.json`）。`unity/` フォルダはなくした
+- この Mac に Unity も .NET もないので、Unity Hub でプロジェクトを作る代わりに、C# とパッケージの一覧を手で書いた。`ProjectSettings/`・`.meta`・シーンはない。Unity で開いたときに Unity が作る。作られたものはコミットする
+- まだコンパイルしていない。最初に Unity で開いたときに出たエラーを直すところから始める
+- 描き方は、まず Unity の標準（Built-in）で動く形にした（形は `CreatePrimitive`、色は `material.color`）。URP にしても同じコードで動く。URP の設定は、Unity で開いてから決める
+- シーンファイルは作らず、どのシーンで再生してもゲームが立ち上がる（`Game/Bootstrap`）
+- 段階4（人が Unity を入れる）・段階5（Core の骨組みとテスト）・段階6（機能を写す）を、一度に進めた。写したもの・写していないものは [`Assets/ChalkDuel/README.md`](../Assets/ChalkDuel/README.md)

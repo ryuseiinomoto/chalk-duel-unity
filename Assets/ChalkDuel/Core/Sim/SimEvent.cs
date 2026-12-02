@@ -1,0 +1,84 @@
+namespace ChalkDuel.Core
+{
+    /// <summary>Core で「起きたこと」の種類。Game はこれを見て、音・粒・ゆれ・文字を出す</summary>
+    public enum SimEventType
+    {
+        /// <summary>ラウンドが始まった（Who = 何ラウンド目）</summary>
+        RoundStart,
+        /// <summary>ラウンドが終わった（Who = 一本とった側）</summary>
+        RoundEnd,
+        /// <summary>KO された（Who = KO された側）</summary>
+        Ko,
+        /// <summary>試合が終わった（Who = 勝った側）</summary>
+        MatchEnd,
+        /// <summary>ダメージが入った（Who = 受けた側、Other = 当てた側、Value = ダメージ、Kind）</summary>
+        Hit,
+        /// <summary>当たったが入らなかった（ダッシュ・無敵・シールド）（Reason）</summary>
+        Blocked,
+        /// <summary>シールドで弾をはね返した（Who = はね返した側）</summary>
+        Reflect,
+        /// <summary>描く技を出した（Who、Skill）</summary>
+        Cast,
+        /// <summary>弾を撃った（Who、Kind）</summary>
+        Shot,
+        /// <summary>斬った・はたいた（Who、Kind）</summary>
+        Swing,
+        /// <summary>ジャンプした</summary>
+        Jump,
+        /// <summary>大ジャンプした</summary>
+        BigJump,
+        /// <summary>ダッシュした</summary>
+        Dash,
+        /// <summary>着地した</summary>
+        Land,
+        /// <summary>大ジャンプで着地した（チョークが飛び散る）</summary>
+        BigLand,
+        /// <summary>弾が消えた（Who = いまの持ち主、End）</summary>
+        BulletGone,
+        /// <summary>いなずまが落ちた（Pos、Who = 出した側）</summary>
+        BoltStrike,
+        /// <summary>キャラの上に文字を出す（Text・Color・Size。Pos はキャラの足元）</summary>
+        Popup,
+        /// <summary>技が出なかった（しっぱい・気が足りない）の音</summary>
+        Fizzle,
+    }
+
+    /// <summary>
+    /// Core で起きたこと1つ。使わない値は 0・null のまま。
+    /// Sim.Events に1回の Step ぶんがたまる（次の Step のはじめに消える）。
+    /// </summary>
+    public struct SimEvent
+    {
+        public SimEventType Type;
+        /// <summary>主役のキャラ（0 / 1）。ラウンドの番号などにも使う</summary>
+        public int Who;
+        /// <summary>相手のキャラ（いないときは -1）</summary>
+        public int Other;
+        /// <summary>ダメージなど</summary>
+        public float Value;
+        /// <summary>起きた場所</summary>
+        public Vec3 Pos;
+        public HitKind Kind;
+        public GestureType Skill;
+        public BlockReason Reason;
+        public BulletEnd End;
+        public string Text;
+        public PopupColor Color;
+        public float Size;
+
+        public static SimEvent Make(SimEventType type, int who, Vec3 pos)
+        {
+            SimEvent e = new SimEvent();
+            e.Type = type;
+            e.Who = who;
+            e.Other = -1;
+            e.Pos = pos;
+            return e;
+        }
+
+        public override string ToString()
+        {
+            return Type + "(who=" + Who + ", other=" + Other + ", value=" + Value + ", kind=" + Kind + ", text=" + Text + ")";
+        }
+    }
+}

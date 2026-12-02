@@ -1,0 +1,262 @@
+namespace ChalkDuel.Core
+{
+    /// <summary>
+    /// ルールの数値（Web 版 main v0.12.6 から写したもの）。
+    /// 名前の付いていた数値は JS と同じ名前。関数の中に書いてあった数値は、名前を付けて「JS: どこの何」をコメントに書く。
+    /// 長さの単位は Web 版のまま（アリーナの半径 15、キャラの身長だいたい 2.4）。時間は秒、角度はラジアン。
+    /// </summary>
+    public static class Rules
+    {
+        // ---- Unity 版の決まり ----
+        /// <summary>Core を進める1回の時間（1 秒に 60 回）。JS にはない（JS は画面の1コマごと）</summary>
+        public const float STEP_DT = 1f / 60f;
+
+        // ---- config.js ----
+        /// <summary>アリーナの半径（JS: R）</summary>
+        public const float R = 15f;
+        /// <summary>何本とったら勝ちか（JS: WIN_POINTS）</summary>
+        public const int WIN_POINTS = 3;
+        /// <summary>剣士の体力（JS: MAX_HP）</summary>
+        public const float MAX_HP = 180f;
+        /// <summary>気の上限（JS: KI_MAX）</summary>
+        public const float KI_MAX = 100f;
+        /// <summary>描く技1回に使う気（JS: SKILL_COST）</summary>
+        public const float SKILL_COST = 50f;
+        /// <summary>大ジャンプに使う気（JS: BIG_JUMP_COST）</summary>
+        public const float BIG_JUMP_COST = 20f;
+        /// <summary>重力（／秒²）（JS: GRAV）</summary>
+        public const float GRAV = 32f;
+        /// <summary>ジャンプの上向きの速さ（JS: JUMP_V）</summary>
+        public const float JUMP_V = 11.5f;
+        /// <summary>大ジャンプの上向きの速さ（JS: BIG_JUMP_V）</summary>
+        public const float BIG_JUMP_V = 16f;
+        /// <summary>歩く速さ（JS: MOVE）</summary>
+        public const float MOVE = 7.5f;
+        /// <summary>ダッシュの速さ（JS: DASH）</summary>
+        public const float DASH = 24f;
+
+        // ---- fighter.js：弓使い ----
+        /// <summary>弓使いの体力（JS: CHARAS.yumi.hp）</summary>
+        public const float YUMI_HP = 150f;
+        /// <summary>矢の速さ（JS: ARROW.speed）</summary>
+        public const float ARROW_SPEED = 38f;
+        /// <summary>矢のダメージ（JS: ARROW.dmg）</summary>
+        public const float ARROW_DMG = 9f;
+        /// <summary>矢の当たりの半径（JS: ARROW.r）</summary>
+        public const float ARROW_R = 0.28f;
+        /// <summary>次の矢まで（JS: ARROW.cd）</summary>
+        public const float ARROW_CD = 0.5f;
+        /// <summary>先読みの強さ（1 で完全に先読み）（JS: ARROW.lead）</summary>
+        public const float ARROW_LEAD = 0.5f;
+        /// <summary>弓ではたくダメージ（JS: BASH.dmg）</summary>
+        public const float BASH_DMG = 5f;
+        /// <summary>はたきの押す速さ（JS: BASH.kb）</summary>
+        public const float BASH_KB = 15f;
+        /// <summary>はたきの上向きの速さ（JS: BASH.up）</summary>
+        public const float BASH_UP = 5f;
+        /// <summary>はたきの次まで（JS: BASH.cd）</summary>
+        public const float BASH_CD = 0.5f;
+
+        // ---- fighter.js：placeFighter（ラウンドのはじめ）----
+        /// <summary>ラウンドはじめの気（JS: placeFighter の ki: 50）</summary>
+        public const float ROUND_START_KI = 50f;
+        /// <summary>ラウンドはじめの無敵（JS: placeFighter の inv: 1.2）</summary>
+        public const float ROUND_START_INV = 1.2f;
+
+        // ---- match.js：startRound ----
+        /// <summary>はじめの位置（自分は -8、相手は +8）（JS: startRound の side = -8）</summary>
+        public const float START_X = 8f;
+        /// <summary>「ラウンド N」を出している時間（JS: roundTimer = 1.3）</summary>
+        public const float ROUND_INTRO_TIME = 1.3f;
+
+        // ---- combat.js：knockOut ----
+        /// <summary>KO のあとのゆっくり再生（JS: timeScale = 0.25）</summary>
+        public const float KO_TIME_SCALE = 0.25f;
+        /// <summary>KO から次のラウンドまで（本当の時間）（JS: roundTimer = 2.4）</summary>
+        public const float KO_WAIT = 2.4f;
+
+        // ---- update.js：update（ゆっくり再生）----
+        /// <summary>線を描いている間のゆっくり再生（JS: update の 0.3）</summary>
+        public const float DRAW_TIME_SCALE = 0.3f;
+        /// <summary>timeScale が目標に近づく速さ（JS: Math.min(1, rawDt * 10)）</summary>
+        public const float TIME_SCALE_EASE = 10f;
+
+        // ---- combat.js：damage ----
+        /// <summary>当たったときのひるみ（JS: t.stun = 0.22）</summary>
+        public const float HIT_STUN = 0.22f;
+        /// <summary>当たったときの点滅（JS: t.flash = 0.15）</summary>
+        public const float HIT_FLASH = 0.15f;
+        /// <summary>ヒットストップ（JS: hitStop = 0.05）</summary>
+        public const float HIT_STOP = 0.05f;
+        /// <summary>当てた側の気が増える量（JS: src.ki + 10）</summary>
+        public const float KI_ON_HIT = 10f;
+
+        // ---- combat.js：cast ----
+        /// <summary>シールドの時間（JS: f.shield = 2.5）</summary>
+        public const float SHIELD_TIME = 2.5f;
+        /// <summary>チョーク砲の速さ（JS: spawnBullet(f, o, 30, 28, 0.55, 'line') の 30）</summary>
+        public const float CANNON_SPEED = 30f;
+        /// <summary>チョーク砲のダメージ（同 28）</summary>
+        public const float CANNON_DMG = 28f;
+        /// <summary>チョーク砲の当たりの半径（同 0.55）</summary>
+        public const float CANNON_R = 0.55f;
+
+        // ---- effects.js：spawnBullet・addBullet ----
+        /// <summary>弾が出る高さ（足元から）（JS: spawnBullet の 1.3）</summary>
+        public const float SHOT_FROM_Y = 1.3f;
+        /// <summary>弾がねらう高さ（相手の足元から）（JS: spawnBullet の 1.0）</summary>
+        public const float SHOT_TO_Y = 1.0f;
+        /// <summary>弾が消えるまで（JS: addBullet の life: 2.2）</summary>
+        public const float BULLET_LIFE = 2.2f;
+        /// <summary>CPU のねらいのずれ（空中のチョーク弾、強さ別）（JS: [3.2, 2.2, 0.9]）</summary>
+        public static readonly float[] CPU_AIM_ERR_AIR = { 3.2f, 2.2f, 0.9f };
+        /// <summary>CPU のねらいのずれ（そのほかの弾、強さ別）（JS: [1.8, 1.2, 0.4]）</summary>
+        public static readonly float[] CPU_AIM_ERR = { 1.8f, 1.2f, 0.4f };
+
+        // ---- update.js：update（弾）----
+        /// <summary>弾の当たり：相手の位置をこれだけ上げた点を見る（JS: t.pos.y + 1.1）</summary>
+        public const float BULLET_HIT_Y = 1.1f;
+        /// <summary>弾の当たり：弾の半径に足す相手の半径（JS: b.r + 0.75）</summary>
+        public const float BULLET_HIT_PAD = 0.75f;
+        /// <summary>シールドではね返すときの速さの倍率（向きは逆）（JS: multiplyScalar(-1.15)）</summary>
+        public const float REFLECT_MUL = -1.15f;
+        /// <summary>弾が当たった相手を押す強さ（弾の速さの何割）（JS: b.v.x * 0.25）</summary>
+        public const float BULLET_KB = 0.25f;
+        /// <summary>これより低いと弾は床に当たって消える（JS: bp.y < 0.1）</summary>
+        public const float BULLET_GROUND_Y = 0.1f;
+        /// <summary>アリーナの半径にこれを足した外で弾は消える（JS: R + 2）</summary>
+        public const float BULLET_OUT_PAD = 2f;
+
+        // ---- effects.js / update.js：いなずま ----
+        /// <summary>予告の輪から落ちるまで（JS: addBolt の t: 0.8）</summary>
+        public const float BOLT_DELAY = 0.8f;
+        /// <summary>落ちたあと光っている時間（本当の時間）（JS: b.flash = 0.3）</summary>
+        public const float BOLT_FLASH = 0.3f;
+        /// <summary>いなずまの当たりの半径（横と奥だけ）（JS: bd < 2.9）</summary>
+        public const float BOLT_HIT_R = 2.9f;
+        /// <summary>いなずまのダメージ（JS: damage(t, ..., 24, null, 'zigzag')）</summary>
+        public const float BOLT_DMG = 24f;
+
+        // ---- update.js：updateFighter（気・ため）----
+        /// <summary>気の自然回復（／秒）（JS: f.ki + 5 * dt）</summary>
+        public const float KI_REGEN = 5f;
+        /// <summary>ため中の気の増え方（／秒）（JS: f.ki + 55 * dt）</summary>
+        public const float CHARGE_RATE = 55f;
+
+        // ---- update.js：updateFighter（1コマごとに何割、の式）----
+        // JS では「画面の1コマごと」にかけている。60 fps のときの効き方に合わせ、Core の1回（1/60 秒）ごとに同じ倍率をかける。
+        /// <summary>KO されたキャラの速さ（高さもふくめる）（JS: f.vel.multiplyScalar(0.9)）</summary>
+        public const float KO_DAMP = 0.9f;
+        /// <summary>ため中の横の速さ（JS: f.vel.x *= 0.8）</summary>
+        public const float CHARGE_DAMP = 0.8f;
+        /// <summary>ひるみ中・「ラウンド N」の間の横の速さ（JS: f.vel.x *= 0.92）</summary>
+        public const float BUSY_DAMP = 0.92f;
+
+        // ---- update.js：updateFighter（ダッシュ）----
+        /// <summary>ダッシュの時間（この間は無敵）（JS: f.dashT = 0.16）</summary>
+        public const float DASH_TIME = 0.16f;
+        /// <summary>次のダッシュまで（JS: f.dashCd = 0.55）</summary>
+        public const float DASH_CD = 0.55f;
+        /// <summary>「ダッシュ！（一瞬むてき）」を出す回数（1ラウンドに、自分だけ）（JS: st.dashes <= 2）</summary>
+        public const int DASH_POPUP_COUNT = 2;
+
+        // ---- update.js：updateFighter（空中のチョーク弾）----
+        /// <summary>空中のチョーク弾の速さ（JS: spawnBullet(f, o, 26, 9, 0.3, 'air') の 26）</summary>
+        public const float AIR_SPEED = 26f;
+        /// <summary>空中のチョーク弾のダメージ（同 9）</summary>
+        public const float AIR_DMG = 9f;
+        /// <summary>空中のチョーク弾の当たりの半径（同 0.3）</summary>
+        public const float AIR_R = 0.3f;
+        /// <summary>人の空中のチョーク弾の次まで（JS: 0.4）</summary>
+        public const float AIR_CD = 0.4f;
+        /// <summary>CPU の空中のチョーク弾の次まで（強さ別）（JS: [1.3, 0.9, 0.5]）</summary>
+        public static readonly float[] CPU_AIR_CD = { 1.3f, 0.9f, 0.5f };
+
+        // ---- update.js：updateFighter（弓使い）----
+        /// <summary>CPU が弓使いのときの次の矢まで（強さ別。いまは使われない）（JS: [1.1, 0.8, 0.55]）</summary>
+        public static readonly float[] CPU_YUMI_ATK_CD = { 1.1f, 0.8f, 0.55f };
+        /// <summary>はたきになる距離（高さもふくめた距離）（JS: dO < 2.6）</summary>
+        public const float BASH_RANGE = 2.6f;
+        /// <summary>近い攻撃が届く高さの差（JS: Math.abs(o.pos.y - f.pos.y) < 1.6）</summary>
+        public const float MELEE_DY = 1.6f;
+        /// <summary>振り・撃つ動きの時間（この間は足がおそい）（JS: f.swing = 0.2）</summary>
+        public const float SWING_TIME = 0.2f;
+        /// <summary>矢を撃ったとき後ろへ押される速さ（JS: Math.sin(f.yaw) * 3）</summary>
+        public const float ARROW_RECOIL = 3f;
+
+        // ---- update.js：updateFighter（剣士の3連コンボ）----
+        /// <summary>これより近ければ斬るときに自動で相手を向く（JS: dO < 9）</summary>
+        public const float AUTO_FACE_RANGE = 9f;
+        /// <summary>コンボがつながる時間（JS: f.comboT = 0.65）</summary>
+        public const float COMBO_WINDOW = 0.65f;
+        /// <summary>1・2段目のあと次に攻撃できるまで（JS: 0.24）</summary>
+        public const float ATK_CD = 0.24f;
+        /// <summary>3段目のあと次に攻撃できるまで（JS: 0.45）</summary>
+        public const float ATK_CD_FINISH = 0.45f;
+        /// <summary>斬るときに前へ出る速さ（JS: Math.sin(f.yaw) * 6）</summary>
+        public const float LUNGE = 6f;
+        /// <summary>斬りの届く距離（高さもふくめた距離）（JS: dO < 2.6）</summary>
+        public const float SLASH_REACH = 2.6f;
+        /// <summary>斬りの届く角度（JS: da < 1.2）</summary>
+        public const float SLASH_ANGLE = 1.2f;
+        /// <summary>コンボ1・2・3段目のダメージ（JS: [8, 9, 15]）</summary>
+        public static readonly float[] SLASH_DMG = { 8f, 9f, 15f };
+        /// <summary>1・2段目の押し返し（JS: kb = 4）</summary>
+        public const float SLASH_KB = 4f;
+        /// <summary>3段目の押し返し（JS: kb = 14）</summary>
+        public const float SLASH_KB_FINISH = 14f;
+        /// <summary>3段目の上向き（JS: y: 7）</summary>
+        public const float SLASH_UP_FINISH = 7f;
+
+        // ---- update.js：updateFighter（歩く・向く）----
+        /// <summary>振っている間の歩く速さ（JS: f.swing > 0 ? 2.5 : MOVE）</summary>
+        public const float SWING_MOVE = 2.5f;
+        /// <summary>地上で速さが入力に近づく強さ（JS: ctrl = 12）</summary>
+        public const float CTRL_GROUND = 12f;
+        /// <summary>空中で速さが入力に近づく強さ（JS: ctrl = 4）</summary>
+        public const float CTRL_AIR = 4f;
+        /// <summary>これより大きい入力で向きを変える（JS: Math.hypot(inp.mx, inp.mz) > 0.2）</summary>
+        public const float TURN_MIN_INPUT = 0.2f;
+        /// <summary>向きが入力に近づく強さ（JS: Math.min(1, dt * 14)）</summary>
+        public const float TURN_RATE = 14f;
+
+        // ---- update.js：updateFighter（大ジャンプの着地）----
+        /// <summary>着地のダメージが届く距離（横と奥だけ）（JS: dist2 < 3.6）</summary>
+        public const float BIG_LAND_RANGE = 3.6f;
+        /// <summary>相手がこれより低いと着地のダメージが入る（JS: o.pos.y < 1.2）</summary>
+        public const float BIG_LAND_MAX_Y = 1.2f;
+        /// <summary>着地のダメージ（JS: 14）</summary>
+        public const float BIG_LAND_DMG = 14f;
+        /// <summary>着地の押し返し（相手の位置 − 自分の位置 にかける）（JS: * 3）</summary>
+        public const float BIG_LAND_KB = 3f;
+        /// <summary>着地の上向き（JS: y: 6）</summary>
+        public const float BIG_LAND_UP = 6f;
+
+        // ---- update.js：updateFighter（アリーナの端・押し合い・歩き）----
+        /// <summary>アリーナの端の内側の余白（JS: lim = R - 0.6）</summary>
+        public const float ARENA_MARGIN = 0.6f;
+        /// <summary>2人がこれより近いと押し合う（横と奥だけ）（JS: sep < 1.2）</summary>
+        public const float PUSH_DIST = 1.2f;
+        /// <summary>押し合う高さの差（JS: Math.abs(f.pos.y - o.pos.y) < 1.5）</summary>
+        public const float PUSH_MAX_DY = 1.5f;
+        /// <summary>歩きのゆれの進み方（JS: f.walk += ... * dt * 1.4）</summary>
+        public const float WALK_RATE = 1.4f;
+    }
+
+    /// <summary>キャラ（性能）の表（JS: fighter.js の CHARAS）。スキン（見た目）とは別。</summary>
+    public static class CharaTable
+    {
+        public static float Hp(CharaId c) { return c == CharaId.Yumi ? Rules.YUMI_HP : Rules.MAX_HP; }
+
+        /// <summary>JS: CHARAS.*.name</summary>
+        public static string Name(CharaId c) { return c == CharaId.Yumi ? "弓使い" : "剣士"; }
+
+        /// <summary>JS: CHARAS.*.note</summary>
+        public static string Note(CharaId c)
+        {
+            return c == CharaId.Yumi
+                ? "離れて矢を撃つ。近づかれると弱い（はたいて押し返すだけ）。体力は少なめ"
+                : "近づいて斬る。連打で3連コンボ。体力が多い";
+        }
+    }
+}

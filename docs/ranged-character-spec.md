@@ -1,5 +1,7 @@
 # キャラ仕様：弓使い（遠距離）
 
+> Web 版のコードの場所について：このリポジトリには Web 版を置いていない（2026-12-02 に外した）。文中の `web/game/src/<ファイル>.js` は、このリポジトリのコミット `371768c` にある形（Web 本体を20ファイルに分けたもの）。分ける前のもとのファイルは [ryuseiinomoto/chalk-duel](https://github.com/ryuseiinomoto/chalk-duel) の `5043a8c` の `www/index.html`。
+
 web 版 v0.12.6 で入れた「キャラ選択」と「弓使い」の仕様。Unity で作り直すときは、この数値と動きをそのまま持っていけばええ。
 実装は `web/game/src/fighter.js`（`CHARAS`・`ARROW`・`BASH`）と、`web/game/src/update.js`（`updateFighter` の攻撃のところ）。
 

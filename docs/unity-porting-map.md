@@ -1,5 +1,7 @@
 # Unity への対応表（Web 版 → Unity 版）
 
+> Web 版のコードの場所について：このリポジトリには Web 版を置いていない（2026-12-02 に外した）。文中の `web/game/src/<ファイル>.js` は、このリポジトリのコミット `371768c` にある形（Web 本体を20ファイルに分けたもの）。分ける前のもとのファイルは [ryuseiinomoto/chalk-duel](https://github.com/ryuseiinomoto/chalk-duel) の `5043a8c` の `www/index.html`。
+
 Web 版のどの部分が、Unity 版のどこに行くかの地図。
 ルールのくわしい数値と動きは、ここには書かない。ルールごとの設計書（5章）にこれから書く。
 
@@ -7,7 +9,7 @@ Web 版のどの部分が、Unity 版のどこに行くかの地図。
 
 - 元にしたのは main の `5043a8c`（Web 版 v0.12.6：気・ため・3本先取、剣士と弓使い）
 - コードの場所は `web/game/src/<ファイル>.js` で書く。これは段階2のあとの場所。もとの `www/index.html` の `<script>` を、区切りのコメント（`// ===== 設定 =====` など）のところで20個に切ったもの。行番号は変わるので書かない
-- Unity の行き先は `unity/ChalkDuel/Assets/ChalkDuel/` の下のフォルダ名で書く（`Core/Sim` など。くわしくは [`../unity/README.md`](../unity/README.md)）
+- Unity の行き先は `Assets/ChalkDuel/` の下のフォルダ名で書く（`Core/Sim` など。くわしくは [`../Assets/ChalkDuel/README.md`](../Assets/ChalkDuel/README.md)）
 - 長さの単位は Web 版のまま（アリーナの半径 15、キャラの身長だいたい 2.4）。時間は秒、角度はラジアン
 - 「わからない」「おかしい」と思ったところは、そのまま書いてある。直すかどうかは設計書を書くときに決める
 
@@ -63,7 +65,7 @@ Web 版のどの部分が、Unity 版のどこに行くかの地図。
   - `resetFloor`・`scribble`：床の絵（落書き・闘技場の白線）を canvas で描く
   - `splat`：当たったところに残るチョークの跡（最大 `SPLAT_MAX` = 600 個）
   - 柵（`posts` = 36 本、半径 `R + 0.8`）、壁（半径 48）
-- Unity での行き先：`Game/View`（床・柵・壁・跡）、`Game/Camera`（視野の計算）、URP の設定は `Settings/`。
+- Unity での行き先：`Game/View`（床・柵・壁・跡）、`Game/Camera`（視野の計算）、描き方の設定（URP にするなら）は `Settings/`。
 - 気をつけること：
   - 床の絵は毎回プログラムで描いている（落書きの位置や薄さに `rand` を使う）。Unity では絵を用意するか、同じように描くかを決める
   - ルールに関わるのは `R` だけ。それ以外は見た目
