@@ -9,7 +9,7 @@ namespace ChalkDuel.Core
         /// </summary>
         private FighterInput CpuInput(Fighter f, Fighter o, float dt)
         {
-            AiParams P = AiTable.AI[Difficulty];
+            AiParams P = AiTable.AI[CpuLevelOf(f)]; // ふだんは Difficulty。測る道具だけ 2 人別々にできる（Sim.CpuLevel.cs）
             AiState s = f.Ai;
             FighterInput inp = new FighterInput();
             inp.Mx = s.Mx;
