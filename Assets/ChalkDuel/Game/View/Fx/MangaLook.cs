@@ -1,3 +1,4 @@
+using ChalkDuel.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
@@ -89,6 +90,7 @@ namespace ChalkDuel.Game.View
             private static readonly int PaperId = Shader.PropertyToID("_MangaPaper");
             private static readonly int InkId = Shader.PropertyToID("_MangaInk");
             private static readonly int ColorId = Shader.PropertyToID("_MangaColor");
+            private static readonly int HueId = Shader.PropertyToID("_MangaHue");
 
             private readonly Material mat;
 
@@ -106,6 +108,12 @@ namespace ChalkDuel.Game.View
                 requiresIntermediateTexture = true;
                 ConfigureInput(ScriptableRenderPassInput.Depth);
                 profilingSampler = new ProfilingSampler("ChalkDuel.Manga");
+            }
+
+            private static float HueOf(uint hex)
+            {
+                Color.RGBToHSV(Prim.Hex(hex), out float h, out float _, out float _);
+                return h;
             }
 
             public override void RecordRenderGraph(RenderGraph rg, ContextContainer frame)
@@ -128,7 +136,8 @@ namespace ChalkDuel.Game.View
                 mat.SetVector(PxId, new Vector4(1f / w, 1f / h, w, h));
                 mat.SetVector(DotId, new Vector4(cell, line, FxConfig.MANGA_EDGE, FxConfig.MANGA_DOT_SIZE));
                 mat.SetVector(ToneId, new Vector4(FxConfig.MANGA_WHITE, FxConfig.MANGA_BLACK, FxConfig.MANGA_KEEP_SAT, FxConfig.MANGA_KEEP_VAL));
-                mat.SetVector(ColorId, new Vector4(FxConfig.MANGA_COLOR_HI, FxConfig.MANGA_COLOR_LO, FxConfig.MANGA_COLOR_SPLIT, 0f));
+                mat.SetVector(ColorId, new Vector4(FxConfig.MANGA_COLOR_HI, FxConfig.MANGA_COLOR_LO, FxConfig.MANGA_COLOR_SPLIT, FxConfig.MANGA_HUE_WIDTH));
+                mat.SetVector(HueId, new Vector4(HueOf(ViewConfig.C_P1), HueOf(ViewConfig.C_P2), 0f, 0f));
                 mat.SetColor(PaperId, Prim.Hex(FxConfig.MANGA_PAPER).linear);
                 mat.SetColor(InkId, Prim.Hex(FxConfig.MANGA_INK).linear);
 

@@ -1,6 +1,6 @@
 // 見た目「マンガ」：画面全体を白黒のマンガの絵にする（MangaLook.cs が、画面の効果のあとに1回だけかける）。
 // - 色の少ないところ：明るさで 白・網点・黒 に分ける（網点は 45 度にならべた丸）
-// - 色の強いところ（塗料・技・チーム色）：色を残して 2 段の平たい色にする（墨で塗ったように）
+// - チームの色（塗料・マフラー・武器）：色を残して 2 段の平たい色にする（墨で塗ったように）。ほかの色は白黒にする
 // - 奥行きが急に変わるところ（体のふち・壁のかど）：黒い線
 // 計算は見た目の明るさ（sRGB）で行い、最後にリニアに戻す。数値は FxConfig の MANGA_*。
 Shader "ChalkDuel/MangaLook"
@@ -25,7 +25,24 @@ Shader "ChalkDuel/MangaLook"
             float4 _MangaTone;  // これより明るいと白, これより暗いと黒, 色を残す鮮やかさ, 色を残す明るさ
             float4 _MangaPaper; // 紙の色（リニア）
             float4 _MangaInk;   // 墨の色（リニア）
-            float4 _MangaColor; // 色の明るい段, 暗い段, 段の境め, （未使用）
+            float4 _MangaColor; // 色の明るい段, 暗い段, 段の境め, 残す色合いのはば（0〜1 の色相で、片側）
+            float4 _MangaHue;   // 残す色合い（0〜1 の色相）: 自分の色, 相手の色, （未使用）, （未使用）
+
+            // 色相（0〜1）
+            half Hue(half3 c, half mx, half mn)
+            {
+                half d = max(mx - mn, 1e-4);
+                half h = mx == c.r ? (c.g - c.b) / d : (mx == c.g ? 2 + (c.b - c.r) / d : 4 + (c.r - c.g) / d);
+                return frac(h / 6 + 1);
+            }
+
+            // 色相の近さ（1 = 同じ、0 = はばより遠い）。0 と 1 はつながっている
+            half HueNear(half h, half target, half width)
+            {
+                half d = abs(h - target);
+                d = min(d, 1 - d);
+                return 1 - smoothstep(width * 0.6, width, d);
+            }
 
             // 奥行きの逆数（平らな面の上では画面の中でまっすぐ変わるので、2 回の差が 0 になる）
             float InvDepth(float2 uv)
@@ -59,7 +76,10 @@ Shader "ChalkDuel/MangaLook"
                 half3 o = lerp(paper, inkC, ink);
 
                 // ---- 色を残す（2 段の平たい色）----
-                half keep = smoothstep(_MangaTone.z, _MangaTone.z + 0.12, sat) * smoothstep(_MangaTone.w, _MangaTone.w + 0.1, mx);
+                // チームの色（と、それに近い色合い）だけ残す。木やレンガのオレンジ・茶色は残さない
+                half h = Hue(c, mx, mn);
+                half near = max(HueNear(h, _MangaHue.x, _MangaColor.w), HueNear(h, _MangaHue.y, _MangaColor.w));
+                half keep = near * smoothstep(_MangaTone.z, _MangaTone.z + 0.12, sat) * smoothstep(_MangaTone.w, _MangaTone.w + 0.1, mx);
                 half3 hue = c / max(mx, 1e-3);
                 half3 flat = hue * (mx > _MangaColor.z ? _MangaColor.x : _MangaColor.y);
                 o = lerp(o, flat, keep);
