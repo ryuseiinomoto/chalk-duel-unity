@@ -32,8 +32,13 @@ namespace ChalkDuel.Core
         public const float YAW0 = M.PI / 2f;
         /// <summary>見下ろしのはじめ（JS: camPitch = 0.32）</summary>
         public const float PITCH0 = 0.32f;
-        /// <summary>距離のはじめ（JS: camDist = 7.5）</summary>
-        public const float DIST0 = 7.5f;
+        /// <summary>距離のはじめ（JS: camDist = 7.5）。Unity 版は肩ごしに寄せるので 6（見た目だけ。2026-12-03）</summary>
+        public const float DIST0 = 6f;
+        /// <summary>
+        /// 肩ごしのカメラ：カメラと見る点を、右へこれだけずらす（m）。JS にない値（見た目だけ）。
+        /// 自分が画面の少し左に立ち、まん中の照準の先が空く
+        /// </summary>
+        public const float SHOULDER = 0.85f;
 
         // ---- input.js ----
         /// <summary>見下ろしの下限（JS: clamp(camPitch + dy, -0.05, 0.95)）</summary>

@@ -68,6 +68,7 @@ namespace ChalkDuel.Game
         private ImpactFx impact;
         private CameraJuice camJuice;
         private PostKick post;
+        private MangaLook manga;
         private HitFeel feel;
         private ElementFx elem;
         /// <summary>続けて当てた数（JS にない。「〇ヒット！」の文字用）と、最後に当てた時刻（本当の時間）</summary>
@@ -78,6 +79,7 @@ namespace ChalkDuel.Game
         private FighterView[] fviews;
         /// <summary>床の塗料（確かめ用）</summary>
         public FloorPaint Paint { get { return paint; } }
+        public MangaLook Manga { get { return manga; } }
         /// <summary>当たったときの粒（確かめ用）</summary>
         public ImpactFx Impact { get { return impact; } }
         /// <summary>剣の属性のエフェクト（確かめ用）</summary>
@@ -111,6 +113,7 @@ namespace ChalkDuel.Game
             impact = new ImpactFx(transform, paint);
             camJuice = new CameraJuice();
             post = new PostKick(transform);
+            manga = new MangaLook(); // 見た目「マンガ」（画面の効果のあとにかける）
             feel = new HitFeel(paint, impact, camJuice, post, fviews);
             elem = new ElementFx(impact, camJuice, fviews);
             CamRig = new OrbitCamera(cam);
@@ -586,6 +589,11 @@ namespace ChalkDuel.Game
                         break;
                 }
             }
+        }
+
+        private void OnDestroy()
+        {
+            if (manga != null) manga.Dispose();
         }
 
         private void OnGUI()

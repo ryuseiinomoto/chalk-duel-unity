@@ -16,7 +16,7 @@ namespace ChalkDuel.Game.Ui
     /// </summary>
     public sealed class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, Weapon, SetElement, ToggleAim, Resume, Quit, Again, Title, Menu, Mode1, Mode2 }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, Weapon, SetElement, ToggleAim, ToggleLook, Resume, Quit, Again, Title, Menu, Mode1, Mode2 }
 
         private enum BtnKind { Main, Row, Opt }
 
@@ -72,6 +72,7 @@ namespace ChalkDuel.Game.Ui
 
         private const string MenuBtnText = "≡ メニュー（Esc）";
         private const string AimOn = "エイム補助：ON", AimOff = "エイム補助：OFF";
+        private const string LookManga = "見た目：マンガ", LookPlain = "見た目：ふつう";
         private const string VerNote = "Unity 版（ルールは Web 版 v0.12.6）";
 
         // ---- 技の表（JS: paintCommands）----
@@ -261,6 +262,7 @@ namespace ChalkDuel.Game.Ui
                 case UiAction.Weapon: if (!root.PickWeapon(pendingWeaponLv)) weaponMsgT = now; break;
                 case UiAction.SetElement: Elements.Current = pendingElement; break;
                 case UiAction.ToggleAim: root.ToggleAim(); break;
+                case UiAction.ToggleLook: MangaLook.On = !MangaLook.On; break;
                 case UiAction.Resume: root.CloseMenu(); break;
                 case UiAction.Quit: root.QuitMatch(); break;
                 case UiAction.Again: root.Again(); break;
@@ -578,7 +580,7 @@ namespace ChalkDuel.Game.Ui
                 DrawDodgeHint(sim, p, touch);
 
                 // 照準の点（JS: if (!touchUI) arc(SW/2, SH/2, 2.5)）
-                if (!touch) st.Disc(new Vector2(SW / 2f, SH / 2f), P(2.5f), new Color(cChalk.r, cChalk.g, cChalk.b, 0.6f));
+                if (!touch) DrawCrosshair();
                 if (!touch && !InputReader.IsLocked)
                     Txt("クリックでマウス操作（Escでメニュー）　Q押しながら描く", SW / 2f, SH - P(22f), S(14f), cDim, TextAnchor.MiddleCenter);
 
@@ -599,6 +601,20 @@ namespace ChalkDuel.Game.Ui
                 hudName = "あなた（" + CharaTable.Name(p.Chara) + " Lv" + p.WeaponLv + "）";
             }
             return hudName;
+        }
+
+        /// <summary>
+        /// 照準（JS は点 1 つ）。Unity 版は肩ごしのカメラに合わせて、まん中をあけた細い十字（自分の色）と、まん中の小さな点
+        /// </summary>
+        private void DrawCrosshair()
+        {
+            float cx = SW / 2f, cy = SH / 2f, gap = P(5f), len = P(9f), th = Mathf.Max(1f, P(2f));
+            Color c = new Color(cP1.r, cP1.g, cP1.b, 0.9f);
+            Fill(new Rect(cx - gap - len, cy - th / 2f, len, th), c);
+            Fill(new Rect(cx + gap, cy - th / 2f, len, th), c);
+            Fill(new Rect(cx - th / 2f, cy - gap - len, th, len), c);
+            Fill(new Rect(cx - th / 2f, cy + gap, th, len), c);
+            st.Disc(new Vector2(cx, cy), P(1.5f), new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f));
         }
 
         /// <summary>星（JS: txt('★' / '☆')）。とったばかりの星は大きいところから縮む（見た目だけ）</summary>
@@ -1195,8 +1211,14 @@ namespace ChalkDuel.Game.Ui
             {
                 bool on = root.CamRig.AimAssist;
                 string t = on ? AimOn : AimOff;
-                float w = st.Width(t, of, true) + P(14f * 2f + 2f * 2f);
-                if (Btn(new Rect(SW / 2f - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = UiAction.ToggleAim;
+                // 見た目（マンガ／ふつう）のボタンを横に並べる
+                bool manga = MangaLook.On;
+                string t2 = manga ? LookManga : LookPlain;
+                float pad = P(14f * 2f + 2f * 2f), g = P(10f);
+                float w = st.Width(t, of, true) + pad, w2 = st.Width(t2, of, true) + pad;
+                float x = SW / 2f - (w + g + w2) / 2f;
+                if (Btn(new Rect(x, y, w, oh), t, of, BtnKind.Opt, on)) action = UiAction.ToggleAim;
+                if (Btn(new Rect(x + w + g, y, w2, oh), t2, of, BtnKind.Opt, manga)) action = UiAction.ToggleLook;
             }
             return oh;
         }
