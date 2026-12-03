@@ -40,6 +40,10 @@ namespace ChalkDuel.Game
         public bool Paused { get; private set; }
         /// <summary>技の表を出す（JS: showCmd。H で切りかえ）</summary>
         public bool ShowCmd { get; private set; }
+        /// <summary>いまの試合の勝ちを通算の勝ち数に数えたか（結果の画面で「通算 N 勝」を出す）</summary>
+        public bool WinCounted { get; private set; }
+        /// <summary>いまの試合の勝ちで新しくもらった称号（なければ null）</summary>
+        public string NewTitle { get; private set; }
 
         public OrbitCamera CamRig { get; private set; }
         public InputReader Reader { get; private set; }
@@ -105,6 +109,8 @@ namespace ChalkDuel.Game
             matchCounter++;
             uint seed = unchecked((uint)System.Environment.TickCount * 2654435761u + matchCounter);
             Match = new Sim(difficulty, MyChara, seed);
+            WinCounted = false;
+            NewTitle = null;
             fx.Clear();
             paint.Clear();
             impact.Clear();
@@ -390,6 +396,12 @@ namespace ChalkDuel.Game
                         sfx.PlayLater("point", 0.3f); // JS: setTimeout(() => sfx('point'), 300)
                         break;
                     case SimEventType.MatchEnd:
+                        // 通算の勝ち数と称号（Who = 勝った側）。自分も CPU の試合（見本・自動撮影）は数えない。途中でやめた試合はここに来ない
+                        if (e.Who == 0 && !Match.CpuP1)
+                        {
+                            NewTitle = WinRecord.AddWin();
+                            WinCounted = true;
+                        }
                         State = AppState.Result;
                         Reader.Reset();
                         InputReader.Unlock();

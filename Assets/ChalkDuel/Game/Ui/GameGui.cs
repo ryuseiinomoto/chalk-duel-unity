@@ -147,6 +147,9 @@ namespace ChalkDuel.Game.Ui
         private readonly float[] starT = { -100f, -100f };
         private string lastMsg;
         private float lastRoundTimer, bannerT0 = -100f, resultT0 = -100f;
+        // 称号と通算の勝ち数の文字（勝ち数が変わったときだけ作り直す）
+        private int recordWins = -1;
+        private string recordText, resultRecord, resultTitle;
 
         public GameGui(GameRoot root)
         {
@@ -242,7 +245,13 @@ namespace ChalkDuel.Game.Ui
         private void OnFrame(Sim sim)
         {
             AppState state = root.State;
-            if (state == AppState.Result && lastState != AppState.Result) resultT0 = now;
+            if (state == AppState.Result && lastState != AppState.Result)
+            {
+                resultT0 = now;
+                // 勝ちを数えた試合だけ、通算の勝ち数と（あれば）新しい称号を出す
+                resultRecord = root.WinCounted ? RecordText(WinRecord.Wins, false) : null;
+                resultTitle = root.NewTitle != null ? Y + "称号「" + root.NewTitle + "」をもらったで！" + E : null;
+            }
             if (state == AppState.Title && lastState != AppState.Title) titleScroll = 0f;
             lastState = state;
             if (sim == null) return;
@@ -871,6 +880,14 @@ namespace ChalkDuel.Game.Ui
 
             // .how（clamp(12px, 1.7vw, 18px)、opacity 0.88）。<br> の行ごとに分けて描く
             float hf = Vw(12f, 1.7f, 18f);
+            // 称号と通算の勝ち数（Unity 版で足したもの。HTML にない）
+            int wins = WinRecord.Wins;
+            if (wins != recordWins)
+            {
+                recordWins = wins;
+                recordText = RecordText(wins, true);
+            }
+            y += HowBlock(recordText, y, hf, 0.88f, draw) + gap;
             for (int i = 0; i < How.Length; i++) y += HowBlock(How[i], y, hf, 0.88f, draw);
             if (InputReader.TouchUI) y += HowBlock(HowTouch, y, hf, 0.88f, draw);
             y += gap;
@@ -1042,11 +1059,30 @@ namespace ChalkDuel.Game.Ui
             }
             y += sf * LineNormal + gap;
 
+            // 通算の勝ち数と新しい称号（Unity 版で足したもの。勝ちを数えた試合だけ。点数のあとに出る）
+            if (resultTitle != null || resultRecord != null)
+            {
+                bool show = draw && a >= ResultIn * 0.6f + 0.2f;
+                if (resultTitle != null) y += HowBlock(resultTitle, y, Vw(16f, 2.4f, 26f), 1f, show) + gap;
+                if (resultRecord != null) y += HowBlock(resultRecord, y, Vw(12f, 1.7f, 18f), 0.88f, show) + gap;
+            }
+
             int hit = Buttons2("もう一回", "タイトルへ", y, draw, out float bh);
             if (hit == 0) action = UiAction.Again;
             else if (hit == 1) action = UiAction.Title;
             y += bh;
             return y - y0;
+        }
+
+        /// <summary>「称号：〇〇　通算 N 勝（次の称号まであと M 勝）」。withTitle = false は称号の名前をはぶく（結果の画面）</summary>
+        private static string RecordText(int wins, bool withTitle)
+        {
+            string name = Titles.Name(wins);
+            int next = Titles.NextAt(wins);
+            string t = withTitle ? Y + "称号" + E + " " + (name ?? "まだなし") + "　" : "";
+            t += Y + "通算" + E + " " + wins + " 勝";
+            if (next > 0) t += "（" + (name == null && withTitle ? "あと " + (next - wins) + " 勝で称号がもらえるで" : "次の称号まであと " + (next - wins) + " 勝") + "）";
+            return t;
         }
 
         private string ScoreText(int a, int b)

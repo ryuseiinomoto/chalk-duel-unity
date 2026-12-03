@@ -81,6 +81,10 @@ JS と同じ数になるか（`JsParityTests`。場面は `JsScenario`、答え�
 - カメラ（後ろから、マウスで回す、ホイールで寄る・引く）とエイム補助（ON／OFF は PlayerPrefs の `chalkduel-aim`）
 - 画面：タイトル（難しさ・キャラ・エイム補助。キャラは `chalkduel-chara`）、体力・気のバー、星、VS、「ラウンド N」「一本！」、ポップアップ、描いている線、技の表、よけ方のヒント、画面の外の相手の矢印、メニュー、結果
 
+## Unity 版で足した遊び
+
+- 称号：通算 10・100・1000 勝でもらえる。タイトルと結果の画面に出る（`Core/Titles/`・`Game/Titles/`。決まりは `docs/titles-spec.md`、保存は PlayerPrefs の `chalkduel-wins`）
+
 ## まだやっていないこと
 
 - トラックパッドの二本指で回す・ピンチ
