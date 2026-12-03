@@ -955,6 +955,21 @@ namespace ChalkDuel.Game.Ui
                 h = TitleColumn(0f, false);
             }
             TitleColumn(ColumnTop(h, true), true);
+            HomeSettingsCorner();
+        }
+
+        /// <summary>
+        /// ホームの右上の「設定」ボタン（エイム補助・ロックオン・振動・調整をまとめた画面を開く）。
+        /// タイトルの列の下に置くと横持ちの iPhone では流さないと見えないので、セーフエリアの右上の角に置いて、流しても動かさない
+        /// </summary>
+        private void HomeSettingsCorner()
+        {
+            const string T = "設定";
+            float of = Vw(13f, 1.8f, 18f), oh = TouchMin(of * LineNormal + P(6f * 2f + 2f * 2f));
+            float w = st.Width(T, of, true) + P(14f * 2f + 2f * 2f);
+            float pad = P(OverlayPad);
+            Rect r = new Rect(SW - safeR - pad - w, safeT + pad, w, oh);
+            if (Btn(r, T, of, BtnKind.Opt, false)) action = UiAction.HomeSettingsOpen;
         }
 
         /// <summary>ホームの「設定」を開いているか</summary>
@@ -1040,9 +1055,6 @@ namespace ChalkDuel.Game.Ui
                 }
             }
             y += bh + gap;
-
-            // 設定（エイム補助・ロックオン・振動・調整）は別の画面にまとめる。流さなくても見える所に置く
-            y += OptButton(y, "設定（エイム・ロックオン・振動・調整）", false, UiAction.HomeSettingsOpen, draw) + gap;
 
             // キャラ（#charaRow：ラベル 16px、ボタンの字 0.8em = 12.8px、選んだものは opacity 1 と黄色の outline）
             float rf = P(12.8f), rh = rf * LineNormal + P(10f * 2f + 3f * 2f);
