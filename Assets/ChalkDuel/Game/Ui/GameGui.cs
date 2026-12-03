@@ -16,7 +16,7 @@ namespace ChalkDuel.Game.Ui
     /// </summary>
     public sealed class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset, Practice, PracticeKi, PracticeDummy }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset, Practice, PracticeKi, PracticeDummy, HomeSettingsOpen, HomeSettingsClose }
 
         private enum BtnKind { Main, Row, Opt }
 
@@ -236,7 +236,9 @@ namespace ChalkDuel.Game.Ui
                 OnFrame(sim);
             }
 
-            if (root.State != AppState.Play || !root.Paused)
+            if (root.State != AppState.Title) homeSettings = false;
+            bool settingsShown = (root.State == AppState.Play && root.Paused) || (root.State == AppState.Title && homeSettings);
+            if (!settingsShown)
             {
                 tuneOpen = false;
                 tuneDrag = -1;
@@ -281,6 +283,15 @@ namespace ChalkDuel.Game.Ui
                     PadSettings.Save();
                     break;
                 case UiAction.TuneReset: PadSettings.ResetAll(); break;
+                case UiAction.HomeSettingsOpen:
+                    homeSettings = true;
+                    titleScroll = 0f;
+                    break;
+                case UiAction.HomeSettingsClose:
+                    homeSettings = false;
+                    titleScroll = 0f;
+                    PadSettings.Save();
+                    break;
             }
         }
 
@@ -918,6 +929,21 @@ namespace ChalkDuel.Game.Ui
         private void DrawTitle()
         {
             Overlay();
+            if (homeSettings)
+            {
+                // ホームの「設定」：エイム補助・ロックオン・振動・調整（オーナーの指示 2026-12-03）
+                if (tuneOpen)
+                {
+                    float th = TuneColumn(0f, false);
+                    TuneColumn(ColumnTop(th, true), true);
+                }
+                else
+                {
+                    float sh = HomeSettingsColumn(0f, false);
+                    HomeSettingsColumn(ColumnTop(sh, true), true);
+                }
+                return;
+            }
             // セーフエリアに入りきらないときは、まず題字を小さくする（半分まで）。それでも入らなければ上下にずらせる
             titleShrink = 1f;
             float h = TitleColumn(0f, false);
@@ -929,6 +955,34 @@ namespace ChalkDuel.Game.Ui
                 h = TitleColumn(0f, false);
             }
             TitleColumn(ColumnTop(h, true), true);
+        }
+
+        /// <summary>ホームの「設定」を開いているか</summary>
+        private bool homeSettings;
+
+        /// <summary>開発用：ホームの「設定」を開く（シミュレータで撮るため）</summary>
+        public void OpenHomeSettings() { homeSettings = true; }
+
+        /// <summary>ホームの「設定」の画面。y から下へならべて、全体の高さを返す</summary>
+        private float HomeSettingsColumn(float y0, bool draw)
+        {
+            float gap = P(OverlayGap), y = y0;
+            float sf = Vw(18f, 3f, 36f);
+            if (draw) SpacedTxt(GlyphsOf("せってい"), SW / 2f, y + sf * LineNormal / 2f, sf, cP1, 0.2f);
+            y += sf * LineNormal + gap;
+            y += AimButton(y, draw);
+            if (InputReader.TouchUI) y += gap + LockOnButton(y, draw);
+            y += gap + HapticsButton(y, draw);
+            y += gap + OptButton(y, "調整（技パッド・ロックオン・テンポ）", false, UiAction.TuneOpen, draw);
+            y += gap;
+            float bf = Vw(18f, 2.6f, 28f), bh = TouchMin(bf * LineNormal + P(10f * 2f + 3f * 2f));
+            if (draw)
+            {
+                float w = st.Width("もどる", bf, true) + P(26f * 2f + 3f * 2f);
+                if (Btn(new Rect(SW / 2f - w / 2f, y, w, bh), "もどる", bf, BtnKind.Main, false)) action = UiAction.HomeSettingsClose;
+            }
+            y += bh;
+            return y - y0;
         }
 
         /// <summary>題字（「チョーク決闘」）の大きさにかける数（画面が低いとき 1 より小さくする）</summary>
@@ -957,14 +1011,26 @@ namespace ChalkDuel.Game.Ui
             if (InputReader.TouchUI) y += HowBlock(HowTouch, y, hf, 0.88f, draw);
             y += gap;
 
-            // 難しさ（押すと始まる）。button: clamp(18px, 2.6vw, 28px)、padding 10px 26px、border 3px
+            // 遊び方を選ぶ（ホーム。オーナーの指示 2026-12-03「ここで一人でするかどうかを決めたい」）
+            // 1 行目：ひとりで練習（相手なしで始まる）。2 行目：CPU と試合（強さを押すと始まる）
             float bf = Vw(18f, 2.6f, 28f), bh = TouchMin(bf * LineNormal + P(10f * 2f + 3f * 2f));
             if (draw)
             {
+                float w = st.Width(PracticeLabel, bf, true) + P(26f * 2f + 3f * 2f);
+                if (Btn(new Rect(cx - w / 2f, y, w, bh), PracticeLabel, bf, BtnKind.Main, false)) action = UiAction.Practice;
+            }
+            y += bh + gap;
+            const string VsLabel = "CPU と試合";
+            float vl = P(16f);
+            if (draw)
+            {
                 string[] diff = AiTable.DIFFICULTY_NAMES;
-                float total = gap * (diff.Length - 1);
+                float lw = st.Width(VsLabel, vl, true);
+                float total = gap * diff.Length + lw;
                 for (int i = 0; i < diff.Length; i++) total += st.Width(diff[i], bf, true) + P(26f * 2f + 3f * 2f);
                 float x = cx - total / 2f;
+                Txt(VsLabel, x, y + bh / 2f, vl, new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft);
+                x += lw + gap;
                 for (int i = 0; i < diff.Length; i++)
                 {
                     float w = st.Width(diff[i], bf, true) + P(26f * 2f + 3f * 2f);
@@ -975,8 +1041,8 @@ namespace ChalkDuel.Game.Ui
             }
             y += bh + gap;
 
-            // 練習モード（JS にない）。はじめは相手なし（ひとりの闘技場）
-            y += OptButton(y, PracticeLabel, false, UiAction.Practice, draw) + gap;
+            // 設定（エイム補助・ロックオン・振動・調整）は別の画面にまとめる。流さなくても見える所に置く
+            y += OptButton(y, "設定（エイム・ロックオン・振動・調整）", false, UiAction.HomeSettingsOpen, draw) + gap;
 
             // キャラ（#charaRow：ラベル 16px、ボタンの字 0.8em = 12.8px、選んだものは opacity 1 と黄色の outline）
             float rf = P(12.8f), rh = rf * LineNormal + P(10f * 2f + 3f * 2f);
@@ -1019,11 +1085,7 @@ namespace ChalkDuel.Game.Ui
             // #verNote（opacity 0.5、11px）
             float vf = P(11f);
             if (draw) Txt(VerNote, cx, y + vf * LineHow / 2f, vf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.5f), TextAnchor.MiddleCenter, false);
-            y += vf * LineHow + gap;
-
-            // エイム補助（.optBtn）
-            y += AimButton(y, draw);
-            if (InputReader.TouchUI) y += gap + LockOnButton(y, draw);
+            y += vf * LineHow;
             return y - y0;
         }
 

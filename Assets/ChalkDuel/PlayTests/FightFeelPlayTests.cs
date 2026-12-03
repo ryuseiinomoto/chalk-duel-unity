@@ -212,6 +212,37 @@ namespace ChalkDuel.PlayTests
         }
 
         [Test]
+        public void Flick_Old650_OnTheDevice_IsNotUsed()
+        {
+            // 版 2 の端末：はじきの速さ 650 が残っている。読みこむと 1400 になる（オーナーの決定 2026-12-03）
+            const string P = "chalkduel-pad-";
+            bool hadVer = PlayerPrefs.HasKey(P + "ver"), hadFlick = PlayerPrefs.HasKey(P + "flick"), hadCancel = PlayerPrefs.HasKey(P + "cancel");
+            int oldVer = PlayerPrefs.GetInt(P + "ver", 0);
+            float oldFlick = PlayerPrefs.GetFloat(P + "flick", 0f), oldCancel = PlayerPrefs.GetFloat(P + "cancel", 0f);
+            try
+            {
+                PlayerPrefs.SetInt(P + "ver", 2);
+                PlayerPrefs.SetFloat(P + "flick", 650f);
+                PlayerPrefs.SetFloat(P + "cancel", 20f);
+                PadSettings.Reload();
+                Assert.AreEqual(1400f, PadSettings.Cfg.FlickSpeed, "古い 650 は使わない");
+                Assert.AreEqual(20f, PadSettings.Cfg.CancelDist, "版 2 のあとに変えた取り消しの距離は残す");
+                Assert.AreEqual(3, PlayerPrefs.GetInt(P + "ver", 0));
+                PlayerPrefs.SetFloat(P + "flick", 1200f);
+                PadSettings.Reload();
+                Assert.AreEqual(1200f, PadSettings.Cfg.FlickSpeed, "版 3 のあと「調整」で変えた値は使う");
+            }
+            finally
+            {
+                if (hadVer) PlayerPrefs.SetInt(P + "ver", oldVer); else PlayerPrefs.DeleteKey(P + "ver");
+                if (hadFlick) PlayerPrefs.SetFloat(P + "flick", oldFlick); else PlayerPrefs.DeleteKey(P + "flick");
+                if (hadCancel) PlayerPrefs.SetFloat(P + "cancel", oldCancel); else PlayerPrefs.DeleteKey(P + "cancel");
+                PlayerPrefs.Save();
+                PadSettings.Reload();
+            }
+        }
+
+        [Test]
         public void J_OldCancelDist30_OnTheDevice_IsNotUsed()
         {
             // 前の版の端末：取り消しの距離 30 が残っていて、保存の版がない。読みこむと 15 になる
@@ -226,7 +257,7 @@ namespace ChalkDuel.PlayTests
                 PadSettings.Reload();
                 Assert.AreEqual(PadConfig.CANCEL_DIST, PadSettings.Cfg.CancelDist, "古い 30 は使わない");
                 Assert.AreEqual(15f, PadSettings.Cfg.CancelDist);
-                Assert.AreEqual(2, PlayerPrefs.GetInt(P + "ver", 0));
+                Assert.AreEqual(3, PlayerPrefs.GetInt(P + "ver", 0));
                 // 版 2 のあと「調整」で変えた値は残る
                 PlayerPrefs.SetFloat(P + "cancel", 22f);
                 PadSettings.Reload();
@@ -242,7 +273,7 @@ namespace ChalkDuel.PlayTests
         }
 
         [UnityTest]
-        public IEnumerator E_Launch_GoesStraightToSoloPractice()
+        public IEnumerator E_Launch_ShowsHome_ThenChoosePracticeOrMatch()
         {
             // アプリを開いたときと同じ作り方（Bootstrap.Boot）で、もう一度 GameRoot を作る
             GameObject old = GameObject.Find(Bootstrap.RootName);
@@ -253,13 +284,26 @@ namespace ChalkDuel.PlayTests
             root = g.AddComponent<GameRoot>();
             g.AddComponent<TouchOverlay>();
             yield return Frames(2);
-            Assert.AreEqual(AppState.Play, root.State, "タイトルを出さない");
-            Assert.IsNotNull(Sim, "試合（練習）が始まっている");
+            // 起動したらホーム（オーナーの指示 2026-12-03：ここで一人でするかどうかを決める）
+            Assert.AreEqual(AppState.Title, root.State, "ホームを出す");
+            // ホームの「れんしゅう（ひとり）」と同じ入口
+            root.StartPractice();
+            yield return Frames(2);
+            Assert.AreEqual(AppState.Play, root.State);
             Assert.IsNotNull(Sim.Practice, "練習");
             Assert.IsTrue(Sim.FoeAbsent, "相手なし");
             Assert.AreEqual(DummyMode.None, root.PracticeCfg.Dummy);
             Assert.IsTrue(Sim.PadRules, "技パッドの決まりが入っている");
             Assert.IsFalse(root.Paused, "メニューも出ていない");
+            // ホームへもどって、CPU と試合
+            root.QuitMatch();
+            yield return Frames(1);
+            Assert.AreEqual(AppState.Title, root.State);
+            root.StartMatch(1);
+            yield return Frames(2);
+            Assert.AreEqual(AppState.Play, root.State);
+            Assert.IsNull(Sim.Practice, "試合は練習ではない");
+            Assert.IsFalse(Sim.FoeAbsent, "相手（CPU）がいる");
         }
     }
 }

@@ -111,25 +111,26 @@ namespace ChalkDuel.Game
             Difficulty = 1;
             ShowCmd = true;
             State = AppState.Title;
-            // アプリを開いたら、タイトルを出さずにひとりの練習場（相手なし）から始める（オーナーの指示 2026-12-03）。
-            // タイトル（試合・強さ・キャラ選び）へは、画面の「メニュー」→「タイトルへ」で行く
-            StartPractice();
+            // アプリを開いたら、ホーム（タイトル）を出す。ひとりで練習するか CPU と試合するかと、設定はここで選ぶ
+            // （オーナーの指示 2026-12-03。前の「起動したらひとりの練習場」を上書き）
             OpenDevScreen(System.Environment.GetEnvironmentVariable("CHALKDUEL_SCREEN"));
         }
 
         /// <summary>
         /// 開発用：起動したときに開く画面（シミュレータで画面の収まりを撮るため。環境変数 CHALKDUEL_SCREEN。ふだんは何もしない）。
-        /// title = タイトル、match = 試合のはじめ（「ラウンド 1」）、menu = メニュー、tune = 「調整」。
+        /// title = ホーム、settings = ホームの「設定」、practice = ひとりの練習、match = 試合のはじめ（「ラウンド 1」）、menu = メニュー、tune = 「調整」。
         /// シミュレータでは SIMCTL_CHILD_CHALKDUEL_SCREEN=tune xcrun simctl launch … でわたす
         /// </summary>
         private void OpenDevScreen(string screen)
         {
             switch (screen)
             {
-                case "title": QuitMatch(); break;
+                case "title": break;
+                case "settings": gui.OpenHomeSettings(); break;
+                case "practice": StartPractice(); break;
                 case "match": StartMatch(1); break;
-                case "menu": OpenMenu(); break;
-                case "tune": OpenMenu(); gui.OpenTune(); break;
+                case "menu": StartPractice(); OpenMenu(); break;
+                case "tune": StartPractice(); OpenMenu(); gui.OpenTune(); break;
             }
         }
 

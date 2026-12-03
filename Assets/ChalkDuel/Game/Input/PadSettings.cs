@@ -83,14 +83,16 @@ namespace ChalkDuel.Game.Inputs
         /// <summary>
         /// 端末に残っている古い値のあつかい。保存の版（Prefix + "ver"）が古ければ、はじめの値を変えた項目の古い値を消す。
         /// 版 2（2026-12-03）：取り消しの距離のはじめの値を 30 → 15 にした。前の版で残った値（30 のままのことが多い）が効いて
-        /// 直らないことがないように、cancel の古い値は読まずに消す（「調整」で 15 以外にしていた人も 15 に戻る）
+        /// 直らないことがないように、cancel の古い値は読まずに消す（「調整」で 15 以外にしていた人も 15 に戻る）。
+        /// 版 3（2026-12-03）：はじきの速さのはじめの値を 650 → 1400 にした（オーナーの決定）。同じ理由で flick の古い値を消す
         /// </summary>
         private static void Migrate()
         {
-            const int Ver = 2;
+            const int Ver = 3;
             int v = PlayerPrefs.GetInt(Prefix + "ver", 1);
             if (v >= Ver) return;
             if (v < 2) PlayerPrefs.DeleteKey(Prefix + "cancel");
+            if (v < 3) PlayerPrefs.DeleteKey(Prefix + "flick");
             PlayerPrefs.SetInt(Prefix + "ver", Ver);
             PlayerPrefs.Save();
         }
