@@ -217,6 +217,8 @@ tools/ios-build.sh sim --run        # シミュレータ用（シミュレータ
 
 ### ほかの Mac でビルドするのに要るもの
 
+くわしい手順（はじめての Mac で上から順にやるもの）は [docs/ios-device-build.md](ios-device-build.md)。
+
 - Unity 6000.3.29f1 と、その iOS Build Support（Unity Hub で足す）。
 - Xcode（16.4 で試した）。`xcode-select -p` が Xcode を指していること。シミュレータ用には iOS のシミュレータのランタイム（`xcodebuild -downloadPlatform iOS`）。
 - 実機用には、Xcode の Settings > Accounts に Apple ID でサインインしてあり、署名の証明書（Apple Development）があること。無いと `xcodebuild` が「No Accounts」「No profiles for 'jp.chalkduel.game'」で止まる（2026-12-03 にこの Mac で実際に出た）。
