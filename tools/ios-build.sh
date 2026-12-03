@@ -6,11 +6,13 @@
 #   tools/ios-build.sh device --run        実機用にビルドして、入れて、起動する
 #   tools/ios-build.sh sim [--install|--run]   シミュレータ用（シミュレータのランタイムが要る）
 #   --skip-export                           Unity の書き出しをとばして、前に書き出した Xcode プロジェクトをビルドする
+#   実機に --install・--run で入れるときは、入れる前に iPhone のプレイログを Mac にコピーする（tools/ios-pull-logs.sh）
 # 環境変数:
 #   CHALKDUEL_IOS_TEAM    署名のチームの ID（リポジトリには書かない）。なければ Xcode に登録してあるチームが1つならそれを使う
 #   CHALKDUEL_IOS_DEVICE  入れる iPhone（devicectl の identifier か名前）。なければ、つながっている iPhone の1台目
 #   CHALKDUEL_IOS_SIM     シミュレータの名前（なければ iPhone のどれか）
 #   CHALKDUEL_IOS_BUNDLE  bundle identifier を変えたいとき（Assets/ChalkDuel/Editor/IosBuild.cs）
+#   CHALKDUEL_LOG_DIR     iPhone からコピーしたログの置き場所（なければ ~/chalk-duel-logs/device）
 #   UNITY                 Unity の場所
 # 書き出し先は Builds/ios-<device|sim>/（git に入らない）。ログもそこに残す（unity-export.log・xcodebuild.log）。
 set -u
@@ -31,7 +33,7 @@ done
 case "$KIND" in
   device) SDK=iphoneos; DEST="generic/platform=iOS"; USDK=device ;;
   sim) SDK=iphonesimulator; DEST="generic/platform=iOS Simulator"; USDK=simulator ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 
 OUT="$P/Builds/ios-$KIND"
@@ -138,6 +140,10 @@ PY
   fi
   if [ -z "$DEV" ]; then
     say "iPhone がつながっていない（または信頼・ペアリングがまだ）。USB でつないで、iPhone で「このコンピュータを信頼」を押し、デベロッパモードを ON にしてから、もう一度。"; exit 3
+  fi
+  # 入れる前に、前の版が書いたプレイログを Mac にコピーしておく（失敗しても入れるのは続ける）
+  if ! CHALKDUEL_IOS_DEVICE="$DEV" CHALKDUEL_IOS_BUNDLE="$BUNDLE" "$P/tools/ios-pull-logs.sh"; then
+    say "ログの吸い出しに失敗した（入れるのは続ける）"
   fi
   say "iPhone に入れる…"
   if ! xcrun devicectl device install app --device "$DEV" "$APP" > "$OUT/install.log" 2>&1; then
