@@ -633,6 +633,206 @@ namespace ChalkDuel.PlayTests
             }
         }
 
+        /// <summary>はじいてスマッシュをため始める（指は置いたまま）。はじいた先の点を返す</summary>
+        private IEnumerator StartSmashHold(int id, System.Action<Vector2> at)
+        {
+            Vector2 a = PadPos;
+            double t0 = Now();
+            Send(id, TouchPhase.Began, a, t0);
+            yield return null;
+            Vector2 b = a + Css(50f, 0f);
+            Send(id, TouchPhase.Moved, b, t0 + 0.03);
+            yield return Frames(3);
+            Assert.AreEqual(GroundMove.SmashSide, Sim.P1.SmashMove, "ためはじめた" + State());
+            at(b);
+        }
+
+        /// <summary>スマッシュをためている間にメニューを開いて閉じると、ためは取り消し（技は出ない・すきもない）。そのあと指を離しても出ない</summary>
+        [UnityTest]
+        public IEnumerator Menu_OpenClose_CancelsHeldSmash()
+        {
+            try
+            {
+                yield return Setup();
+                yield return Ready();
+                yield return NotMashing();
+                Vector2 b = Vector2.zero;
+                yield return StartSmashHold(400, v => b = v);
+                float hp2 = Sim.P2.Hp;
+                root.OpenMenu();
+                Assert.IsTrue(root.Paused);
+                Assert.AreEqual(GroundMove.None, Sim.P1.SmashMove, "メニューを開いたら取り消し" + State());
+                yield return Frames(3);
+                root.CloseMenu();
+                yield return Frames(10);
+                Assert.AreEqual(GroundMove.None, Sim.P1.SmashMove, "閉じても、ためは戻らない" + State());
+                Assert.AreEqual(GroundMove.None, Sim.P1.LastMove, "スマッシュは出ていない" + State());
+                Assert.AreEqual(0f, Sim.P1.Lag, "すきはない" + State());
+                Send(400, TouchPhase.Ended, b, Now());
+                yield return Frames(6);
+                Assert.AreEqual(GroundMove.None, Sim.P1.LastMove, "あとで指を離しても出ない" + State());
+                Assert.AreEqual(hp2, Sim.P2.Hp, "相手にダメージなし");
+            }
+            finally
+            {
+                Teardown();
+            }
+        }
+
+        /// <summary>OS が取り消した指（TouchPhase.Canceled）：ためているスマッシュは取り消し。技は出ない・すきもない</summary>
+        [UnityTest]
+        public IEnumerator Canceled_SmashFinger_NoSmash()
+        {
+            try
+            {
+                yield return Setup();
+                yield return Ready();
+                yield return NotMashing();
+                Vector2 b = Vector2.zero;
+                yield return StartSmashHold(410, v => b = v);
+                Send(410, TouchPhase.Canceled, b, Now());
+                yield return Frames(10);
+                Assert.AreEqual(GroundMove.None, Sim.P1.SmashMove, "ためは取り消し" + State());
+                Assert.AreEqual(GroundMove.None, Sim.P1.LastMove, "スマッシュは出ていない" + State());
+                Assert.AreEqual(0f, Sim.P1.Lag, "すきはない" + State());
+                Assert.AreEqual(PadPhase.Idle, root.Reader.PadPhase);
+                Assert.AreEqual(0, root.Reader.PadStage, "段は残らない");
+            }
+            finally
+            {
+                Teardown();
+            }
+        }
+
+        /// <summary>OS が取り消した指：置いてすぐ取り消されても弱は出ない。気ための長押しもやめる</summary>
+        [UnityTest]
+        public IEnumerator Canceled_TapAndHoldFinger_NoJab_NoCharge()
+        {
+            try
+            {
+                yield return Setup();
+                yield return Ready();
+                yield return NotMashing();
+                Send(420, TouchPhase.Began, PadPos, Now());
+                yield return null;
+                Send(420, TouchPhase.Canceled, PadPos, Now());
+                yield return Frames(6);
+                Assert.AreEqual(0f, Sim.P1.Swing + Sim.P1.AtkCd, "弱は出ない" + State());
+                Assert.AreEqual(PadPhase.Idle, root.Reader.PadPhase);
+
+                // 長押し（気ため）の指
+                yield return NotMashing();
+                Send(421, TouchPhase.Began, PadPos, Now());
+                yield return new WaitForSecondsRealtime(PadConfig.HOLD_TIME + 0.25f);
+                Assert.IsTrue(root.Reader.PadCharging, "長押しで気ため" + State());
+                Send(421, TouchPhase.Canceled, PadPos, Now());
+                yield return Frames(4);
+                Assert.IsFalse(root.Reader.PadCharging, "気ためはやめる");
+                Assert.IsFalse(Sim.P1.Charging, "Core も気ためをやめる");
+                Assert.AreEqual(0f, Sim.P1.Swing + Sim.P1.AtkCd, "弱は出ない" + State());
+            }
+            finally
+            {
+                Teardown();
+            }
+        }
+
+        /// <summary>OS が取り消した指：長押しから描きかけの線は捨てる（描く技は出ない）</summary>
+        [UnityTest]
+        public IEnumerator Canceled_DrawingFinger_DropsStroke()
+        {
+            try
+            {
+                yield return Setup();
+                yield return Ready();
+                yield return NotMashing();
+                Sim.P1.Ki = Rules.KI_MAX;
+                Vector2 a = PadPos;
+                Send(430, TouchPhase.Began, a, Now());
+                yield return new WaitForSecondsRealtime(PadConfig.HOLD_TIME + 0.1f);
+                Assert.AreEqual(PadPhase.Hold, root.Reader.PadPhase, "長押し" + State());
+                for (int i = 1; i <= 8; i++)
+                {
+                    Send(430, TouchPhase.Moved, a + Css(8f * i, (i % 2 == 0 ? 1f : -1f) * 6f * i), Now());
+                    yield return null;
+                }
+                Assert.IsTrue(root.Reader.StrokeActive, "描いている" + State());
+                float ki = Sim.P1.Ki;
+                Send(430, TouchPhase.Canceled, a + Css(64f, 0f), Now());
+                yield return Frames(6);
+                Assert.IsFalse(root.Reader.StrokeActive, "描きかけの線は捨てる");
+                Assert.AreEqual(PadPhase.Idle, root.Reader.PadPhase);
+                Assert.GreaterOrEqual(Sim.P1.Ki, ki, "描く技に気を使っていない");
+                Assert.AreEqual(0f, Sim.P1.Shield, "シールドは出ない");
+            }
+            finally
+            {
+                Teardown();
+            }
+        }
+
+        /// <summary>OS が取り消した指：左のスティックはまん中に戻る</summary>
+        [UnityTest]
+        public IEnumerator Canceled_StickFinger_Recenters()
+        {
+            try
+            {
+                yield return Setup();
+                yield return Ready();
+                float r0 = TouchLayout.StickRadius(sw, sh);
+                Vector2 s0 = new Vector2(sw * 0.15f, sh * 0.7f);
+                Send(440, TouchPhase.Began, s0, Now());
+                yield return new WaitForSecondsRealtime(0.2f);
+                Send(440, TouchPhase.Moved, s0 + new Vector2(r0 * 0.3f, 0f), Now());
+                yield return new WaitForSecondsRealtime(0.2f);
+                Send(440, TouchPhase.Moved, s0 + new Vector2(r0 * 0.8f, 0f), Now());
+                yield return Frames(3);
+                Assert.IsTrue(root.Reader.JoyActive, "スティックの指");
+                Assert.Greater(Mathf.Abs(root.Reader.LastMoveX) + Mathf.Abs(root.Reader.LastMoveZ), 0.3f, "倒している");
+                Send(440, TouchPhase.Canceled, s0 + new Vector2(r0 * 0.8f, 0f), Now());
+                yield return Frames(3);
+                Assert.IsFalse(root.Reader.JoyActive, "スティックの指はなくなる");
+                Assert.AreEqual(0f, root.Reader.LastMoveX, 1e-4f, "まん中");
+                Assert.AreEqual(0f, root.Reader.LastMoveZ, 1e-4f, "まん中");
+            }
+            finally
+            {
+                Teardown();
+            }
+        }
+
+        /// <summary>OS が取り消した指：つかみの構えは解く。取り消しのすき（GrabCancel）は付けない。残った指を離しても何も出ない</summary>
+        [UnityTest]
+        public IEnumerator Canceled_GrabStanceFinger_EndsStance_NoLag()
+        {
+            try
+            {
+                yield return Setup();
+                yield return Ready();
+                yield return NotMashing();
+                Send(450, TouchPhase.Began, PadPos, Now());
+                yield return Frames(2);
+                Send(451, TouchPhase.Began, PadPos + Css(120f, 0f), Now());
+                yield return Frames(3);
+                Assert.IsTrue(root.Reader.GrabStanceActive, "2本目で構え" + State());
+                Assert.IsTrue(Sim.P1.GrabStance, "Core も構え" + State());
+                Send(451, TouchPhase.Canceled, PadPos + Css(120f, 0f), Now());
+                yield return Frames(3);
+                Assert.IsFalse(root.Reader.GrabStanceActive, "構えは解く");
+                Assert.IsFalse(Sim.P1.GrabStance, "Core も構えを解く");
+                Assert.AreEqual(0f, Sim.P1.Lag, "取り消しのすきはない" + State());
+                Assert.IsFalse(Sim.P1.Holding, "つかんでいない");
+                Send(450, TouchPhase.Ended, PadPos, Now());
+                yield return Frames(4);
+                Assert.AreEqual(0f, Sim.P1.Swing + Sim.P1.AtkCd, "残った指を離しても弱は出ない" + State());
+                Assert.AreEqual(0f, Sim.P1.Lag, "すきはない");
+            }
+            finally
+            {
+                Teardown();
+            }
+        }
+
         /// <summary>練習用：動ける状態になるまで待つ（Ready と同じだが、相手の場所は変えない）</summary>
         private IEnumerator Ready2()
         {

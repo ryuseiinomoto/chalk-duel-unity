@@ -174,12 +174,18 @@ namespace ChalkDuel.Game.Inputs
                 {
                     TouchMove(id, p, tt, k);
                 }
-                else if (ph == TouchPhase.Ended || ph == TouchPhase.Canceled)
+                else if (ph == TouchPhase.Ended)
                 {
                     // 前に読んだあとに置いて、もう離した指（Began を見ていない）は、置いてすぐ離したとみなす
                     if (!Tracked(id) && t.startTime > lastTouchPoll) TouchDown(id, p, t.startTime, sw, sh, k);
                     TouchMove(id, p, tt, k);
                     TouchUp(id, p, tt, k);
+                }
+                else if (ph == TouchPhase.Canceled)
+                {
+                    // OS が取り消した指（電話・通知・画面の端からのジェスチャーなど）からは何も出さない。
+                    // Began を見ていない指は、はじめから無かったことにする
+                    if (Tracked(id)) TouchCancel(id);
                 }
             }
             // 動いていないコマでも時間は進む（動かさずに置いていると長押しになる）
@@ -398,6 +404,44 @@ namespace ChalkDuel.Game.Inputs
                 padId = NoTouch;
             }
             else if (id == strokeTouchId && StrokeActive) FinishStroke();
+        }
+
+        /// <summary>
+        /// OS が取り消した指（TouchPhase.Canceled）。その指からは何も出さずに、役目を終える。
+        ///  - 技パッドの指：弱・強・スマッシュを出さない。ためているスマッシュは取り消す。気ためはやめる。描きかけの線は捨てる
+        ///  - つかみの構えの指：構えを解く。GrabCancel のすきは付けない。もう1本は離すまで何もしない
+        ///  - 左のスティックの指：まん中に戻す（ダッシュも出さない）
+        ///  - ボタン操作の「ため」ボタンの指：はなした扱い。なぞっていた線（ボタン操作の右側）は捨てる
+        /// 指の記録（pad・grab の行）は書かない（ログの決まりにない答えになるため）。
+        /// </summary>
+        private void TouchCancel(int id)
+        {
+            if (id == joyId) joyId = NoTouch; // 指が無ければ StickInput は 0（まん中）を返す
+            if (id == chargeBtnId) chargeBtnId = NoTouch;
+            if (id == grabA || id == grabB)
+            {
+                pinch.Reset(); // 構え（Stance）が false になる。pendGrabCancel は立てない
+                grabA = NoTouch;
+                grabB = NoTouch;
+            }
+            else if (id == padId)
+            {
+                if (smashHeld)
+                {
+                    // はじいた（SmashStart）ときにわたした技がまだ Core に届いていなければ、わたすのをやめるだけ。届いていれば取り消す
+                    if (pendMove != GroundMove.None && pendMove == padSent) pendMove = GroundMove.None;
+                    else pendCancel = true;
+                }
+                pad.Abort(); // Up を呼ばないので、弱・強・スマッシュは出ない
+                smashHeld = false;
+                padSmashT = -1;
+                padCharge = false;
+                pendStage = 0;
+                if (StrokeActive && strokeFromPad && strokeTouchId == id) CancelStroke();
+                PadTrail.Clear();
+                padId = NoTouch;
+            }
+            else if (id == strokeTouchId && StrokeActive) CancelStroke();
         }
 
         /// <summary>技パッドのできごとを、Core にわたす入力にする</summary>
