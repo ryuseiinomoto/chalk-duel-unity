@@ -41,6 +41,8 @@ namespace ChalkDuel.Game
         {
             // 自動撮影は裏で動かすので、音は出さない
             AudioListener.volume = 0f;
+            // 窓が前に出ていなくても止まらないようにする（裏で動かすと、はじめの絵も出ないまま止まっていた）
+            Application.runInBackground = true;
             dir = DirFromArgs();
             Directory.CreateDirectory(dir);
             GameRoot root = GetComponent<GameRoot>();
