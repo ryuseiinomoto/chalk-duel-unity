@@ -1163,7 +1163,9 @@ namespace ChalkDuel.Game.Ui
             if (draw) SpacedTxt(MenuGlyphs, SW / 2f, y + sf * LineNormal / 2f, sf, cP1, 0.2f);
             y += sf * LineNormal + gap;
             y += HowBlock("ゲームは止まってるで", y, Vw(12f, 1.7f, 18f), 0.88f, draw) + gap;
-            int hit = Buttons2("つづける", "やめてタイトルへ", y, draw, out float bh);
+            // 練習からは「タイトルへ」（試合・強さ・キャラ選びはタイトルにある）。試合からは今までどおり
+            bool practiceMenu = root.Match != null && root.Match.Practice != null;
+            int hit = Buttons2("つづける", practiceMenu ? "タイトルへ（試合・キャラ）" : "やめてタイトルへ", y, draw, out float bh);
             if (hit == 0) action = UiAction.Resume;
             else if (hit == 1) action = UiAction.Quit;
             y += bh + gap;

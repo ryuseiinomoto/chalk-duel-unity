@@ -111,6 +111,9 @@ namespace ChalkDuel.Game
             Difficulty = 1;
             ShowCmd = true;
             State = AppState.Title;
+            // アプリを開いたら、タイトルを出さずにひとりの練習場（相手なし）から始める（オーナーの指示 2026-12-03）。
+            // タイトル（試合・強さ・キャラ選び）へは、画面の「メニュー」→「タイトルへ」で行く
+            StartPractice();
         }
 
         // ================= 画面の切りかえ（JS: match.js・menu.js・screens.js）=================
