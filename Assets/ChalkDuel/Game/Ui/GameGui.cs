@@ -14,9 +14,9 @@ namespace ChalkDuel.Game.Ui
     /// IMGUI の呼び出しは、ここ（GameRoot.OnGUI から呼ばれる Draw）だけで行う。
     /// JS にない「気持ちよさ」の見た目（体力の減った分が遅れて消える・当たったときのゆれと光・○ HIT!・一本の大きな文字）は「見た目だけ」と書いた。
     /// </summary>
-    public sealed class GameGui
+    public sealed partial class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, Weapon, SetElement, ToggleAim, ToggleLook, Resume, Quit, Again, Title, Menu, Mode1, Mode2, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset, Practice, PracticeKi, PracticeDummy, ToggleControl, HomeSettingsOpen, HomeSettingsClose, CharaSumi }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, Weapon, SetElement, ToggleAim, ToggleLook, Resume, Quit, Again, Title, Menu, Mode1, Mode2, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset, Practice, PracticeKi, PracticeDummy, ToggleControl, HomeSettingsOpen, HomeSettingsClose, CharaSumi, HomeTap, HomePoke, HomeFight, HomeChara, HomeBack }
 
         private enum BtnKind { Main, Row, Opt }
 
@@ -53,8 +53,6 @@ namespace ChalkDuel.Game.Ui
         /// <summary>動かす文字のフォントの大きさの上限（画面のピクセル。これより大きいときは引きのばす）</summary>
         private const float MaxFont = 256f;
 
-        private static readonly string[] TitleGlyphs = Glyphs("チョーク決闘");
-        private static readonly string[] SubGlyphs = Glyphs("CHALK DUEL 3D");
         private static readonly string[] MenuGlyphs = Glyphs("メニュー");
 
         private const string Y = "<color=#ffe36b><b>", E = "</b></color>"; // .how b { color: var(--p1); font-weight: 700 }
@@ -202,8 +200,7 @@ namespace ChalkDuel.Game.Ui
         private string lastMsg;
         private float lastRoundTimer, bannerT0 = -100f, resultT0 = -100f;
         // 称号と通算の勝ち数の文字（勝ち数が変わったときだけ作り直す）
-        private int recordWins = -1;
-        private string recordText, resultRecord, resultTitle;
+        private string resultRecord, resultTitle;
 
         public GameGui(GameRoot root)
         {
@@ -345,7 +342,15 @@ namespace ChalkDuel.Game.Ui
                     titleScroll = 0f;
                     PadSettings.Save();
                     break;
+                // ---- 起動画面（GameGui.Home.cs）----
+                case UiAction.HomeTap: root.Home.Tap(); break;
+                case UiAction.HomePoke: root.Home.Poke(); break;
+                case UiAction.HomeFight: homeView = HomeView.Fight; break;
+                case UiAction.HomeChara: homeView = HomeView.Chara; break;
+                case UiAction.HomeBack: homeView = HomeView.Main; break;
             }
+            // ボタンを押した音（タイトルのタップとキャラをさわったときは、それぞれの音が鳴るので出さない）
+            if (a != UiAction.None && a != UiAction.HomeTap && a != UiAction.HomePoke) root.UiClick();
         }
 
         // ================= コマごとの記録（JS にない見た目：減った分・ゆれ・HIT 数・一本の文字）=================
@@ -361,7 +366,11 @@ namespace ChalkDuel.Game.Ui
                 resultTitle = root.NewTitle != null ? Y + "称号「" + root.NewTitle + "」をもらったで！" + E : null;
                 resultPts = root.LastReward > 0 ? "+" + root.LastReward + " ポイント（持っているポイント " + ProfileStore.Current.Points + "）" : null;
             }
-            if (state == AppState.Title && lastState != AppState.Title) titleScroll = 0f;
+            if (state == AppState.Title && lastState != AppState.Title)
+            {
+                titleScroll = 0f;
+                homeView = HomeView.Main; // 試合から戻ったら、ホームのはじめの画面
+            }
             bool menuNow = state == AppState.Play && root.Paused;
             if (menuNow != lastMenu || tuneOpen != lastTune) titleScroll = 0f; // メニュー・調整を開いたら上から
             lastMenu = menuNow;
@@ -1059,52 +1068,6 @@ namespace ChalkDuel.Game.Ui
             return safeT + pad - titleScroll;
         }
 
-        private void DrawTitle()
-        {
-            Overlay();
-            if (homeSettings)
-            {
-                // ホームの「設定」：エイム補助・ロックオン・振動・調整（オーナーの指示 2026-12-03）
-                if (tuneOpen)
-                {
-                    float th = TuneColumn(0f, false);
-                    TuneColumn(ColumnTop(th, true), true);
-                }
-                else
-                {
-                    float sh = HomeSettingsColumn(0f, false);
-                    HomeSettingsColumn(ColumnTop(sh, true), true);
-                }
-                return;
-            }
-            // セーフエリアに入りきらないときは、まず題字を小さくする（半分まで）。それでも入らなければ上下にずらせる
-            titleShrink = 1f;
-            float h = TitleColumn(0f, false);
-            float avail = SafeH - P(OverlayPad) * 2f;
-            if (h > avail)
-            {
-                float tf = Vw(44f, 9f, 110f);
-                titleShrink = Mathf.Max(0.5f, 1f - (h - avail) / tf);
-                h = TitleColumn(0f, false);
-            }
-            TitleColumn(ColumnTop(h, true), true);
-            HomeSettingsCorner();
-        }
-
-        /// <summary>
-        /// ホームの右上の「設定」ボタン（エイム補助・ロックオン・振動・調整をまとめた画面を開く）。
-        /// タイトルの列の下に置くと横持ちの iPhone では流さないと見えないので、セーフエリアの右上の角に置いて、流しても動かさない
-        /// </summary>
-        private void HomeSettingsCorner()
-        {
-            const string T = "設定";
-            float of = Vw(13f, 1.8f, 18f), oh = TouchMin(of * LineNormal + P(6f * 2f + 2f * 2f));
-            float w = st.Width(T, of, true) + P(14f * 2f + 2f * 2f);
-            float pad = P(OverlayPad);
-            Rect r = new Rect(SW - safeR - pad - w, safeT + pad, w, oh);
-            if (Btn(r, T, of, BtnKind.Opt, false)) action = UiAction.HomeSettingsOpen;
-        }
-
         /// <summary>ホームの「設定」を開いているか</summary>
         private bool homeSettings;
 
@@ -1121,6 +1084,7 @@ namespace ChalkDuel.Game.Ui
             y += AimButton(y, draw);
             if (InputReader.TouchUI) y += gap + LockOnButton(y, draw);
             y += gap + HapticsButton(y, draw);
+            if (InputReader.TouchUI) y += gap + ControlButton(y, draw); // 前はホームの列にあった
             y += gap + OptButton(y, "調整（技パッド・ロックオン・テンポ）", false, UiAction.TuneOpen, draw);
             y += gap;
             float bf = Vw(18f, 2.6f, 28f), bh = TouchMin(bf * LineNormal + P(10f * 2f + 3f * 2f));
@@ -1129,196 +1093,13 @@ namespace ChalkDuel.Game.Ui
                 float w = st.Width("もどる", bf, true) + P(26f * 2f + 3f * 2f);
                 if (Btn(new Rect(SW / 2f - w / 2f, y, w, bh), "もどる", bf, BtnKind.Main, false)) action = UiAction.HomeSettingsClose;
             }
-            y += bh;
-            return y - y0;
-        }
-
-        /// <summary>題字（「チョーク決闘」）の大きさにかける数（画面が低いとき 1 より小さくする）</summary>
-        private float titleShrink = 1f;
-
-        /// <summary>タイトル（HTML: #titleScreen）。y から下へならべて、全体の高さを返す</summary>
-        private float TitleColumn(float y0, bool draw)
-        {
-            float gap = P(OverlayGap), cx = SW / 2f, y = y0;
-
-            // .title（clamp(44px, 9vw, 110px)、太字、letter-spacing 0.04em、line-height 1）
-            float tf = Vw(44f, 9f, 110f) * titleShrink;
-            if (draw) SpacedTxt(TitleGlyphs, cx, y + tf / 2f, tf, cChalk, 0.04f);
-            y += tf + gap;
-
-            // .sub（clamp(18px, 3vw, 36px)、黄色、letter-spacing 0.2em）
-            float sf = Vw(18f, 3f, 36f);
-            if (draw) SpacedTxt(SubGlyphs, cx, y + sf * LineNormal / 2f, sf, cP1, 0.2f);
-            y += sf * LineNormal + gap;
-
-            // .how（clamp(12px, 1.7vw, 18px)、opacity 0.88）。<br> の行ごとに分けて描く
+            y += bh + gap;
+            // あそびかた（前はホームの列の上にあった説明。ホームをすっきりさせるため、ここへ移した。入りきらなければ下へ流せる）
             float hf = Vw(12f, 1.7f, 18f);
-            // 称号と通算の勝ち数（Unity 版で足したもの。HTML にない）
-            int wins = WinRecord.Wins;
-            if (wins != recordWins)
-            {
-                recordWins = wins;
-                recordText = RecordText(wins, true);
-            }
-            y += HowBlock(recordText, y, hf, 0.88f, draw) + gap;
-            // タッチの端末では、キーボード・マウスの行（How[1] から）を出さず、スマホの行だけにする（画面の収まり。10.F）
             int howN = InputReader.TouchUI ? 1 : How.Length;
             for (int i = 0; i < howN; i++) y += HowBlock(How[i], y, hf, 0.88f, draw);
             if (InputReader.TouchUI) y += HowBlock(PadSettings.Mode == ControlMode.Button ? HowTouchBtn : HowTouch, y, hf, 0.88f, draw);
-            y += gap;
-
-            // 遊び方を選ぶ（ホーム。オーナーの指示 2026-12-03「ここで一人でするかどうかを決めたい」）
-            // 1 行目：ひとりで練習（相手なしで始まる）。2 行目：CPU と試合（強さを押すと始まる）
-            float bf = Vw(18f, 2.6f, 28f), bh = TouchMin(bf * LineNormal + P(10f * 2f + 3f * 2f));
-            if (draw)
-            {
-                float w = st.Width(PracticeLabel, bf, true) + P(26f * 2f + 3f * 2f);
-                if (Btn(new Rect(cx - w / 2f, y, w, bh), PracticeLabel, bf, BtnKind.Main, false)) action = UiAction.Practice;
-            }
-            y += bh + gap;
-            const string VsLabel = "CPU と試合";
-            float vl = P(16f);
-            if (draw)
-            {
-                string[] diff = AiTable.DIFFICULTY_NAMES;
-                float lw = st.Width(VsLabel, vl, true);
-                float total = gap * diff.Length + lw;
-                for (int i = 0; i < diff.Length; i++) total += st.Width(diff[i], bf, true) + P(26f * 2f + 3f * 2f);
-                float x = cx - total / 2f;
-                Txt(VsLabel, x, y + bh / 2f, vl, new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft);
-                x += lw + gap;
-                for (int i = 0; i < diff.Length; i++)
-                {
-                    float w = st.Width(diff[i], bf, true) + P(26f * 2f + 3f * 2f);
-                    if (Btn(new Rect(x, y, w, bh), diff[i], bf, BtnKind.Main, false))
-                        action = i == 0 ? UiAction.Start0 : i == 1 ? UiAction.Start1 : UiAction.Start2;
-                    x += w + gap;
-                }
-            }
-            y += bh + gap;
-
-            if (InputReader.TouchUI) y += ControlButton(y, draw) + gap;
-
-            // キャラ（#charaRow：ラベル 16px、ボタンの字 0.8em = 12.8px、選んだものは opacity 1 と黄色の outline）
-            float rf = P(12.8f), rh = rf * LineNormal + P(10f * 2f + 3f * 2f);
-
-            // モード（JS にない。キャラの行と同じ形）：1対1 か、2対2（自分＋味方の CPU 対 相手の CPU 2人）
-            if (draw)
-            {
-                bool two = root.TeamSize > 1;
-                if (RowOfN("モード", ModeLabels, two ? 1 : 0, y, rh, rf, gap, out int mhit)) action = mhit == 0 ? UiAction.Mode1 : UiAction.Mode2;
-            }
-            y += rh + gap;
-
-            if (draw)
-            {
-                // 剣士・墨・弓使い（墨は JS にない。docs/chara-moves-design.md）
-                int sel = root.MyChara == CharaId.Sumi ? 1 : root.MyChara == CharaId.Yumi ? 2 : 0;
-                if (RowOfN("キャラ", CharaLabels, sel, y, rh, rf, gap, out int hit)) action = hit == 0 ? UiAction.CharaKen : hit == 1 ? UiAction.CharaSumi : UiAction.CharaYumi;
-            }
-            y += rh + gap;
-
-            // #charaNote（.how、clamp(11px, 1.5vw, 15px)、opacity 0.75、margin-top -8px）
-            y -= P(8f);
-            y += HowBlock(charaNotes[(int)root.MyChara], y, Vw(11f, 1.5f, 15f), 0.75f, draw) + gap;
-
-            // ポイントと武器の段（Unity 版だけ。JS にない）
-            y += WeaponBlock(y, rh, rf, gap, draw);
-
-            // スキン（#skinRow）
-            if (draw)
-            {
-                // 選べるスキンはキャラで変わる（墨は墨だけ。剣士・弓使いはチョーク・ねこ耳パーカー）
-                string cur = Skins.ForChara(root.MyChara);
-                string[] all = Skins.For(root.MyChara);
-                float total = st.Width("スキン", P(16f), true) + gap;
-                for (int i = 0; i < all.Length; i++) total += st.Width(Skins.Label(all[i]), rf, true) + P(26f * 2f + 3f * 2f) + (i > 0 ? gap : 0f);
-                float x = cx - total / 2f;
-                float lw = st.Width("スキン", P(16f), true);
-                Txt("スキン", x, y + rh / 2f, P(16f), new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft); // .skinLabel
-                x += lw + gap;
-                for (int i = 0; i < all.Length; i++)
-                {
-                    string label = Skins.Label(all[i]);
-                    float w = st.Width(label, rf, true) + P(26f * 2f + 3f * 2f);
-                    if (Btn(new Rect(x, y, w, rh), label, rf, BtnKind.Row, all[i] == cur))
-                    {
-                        pendingSkin = all[i];
-                        action = UiAction.Skin;
-                    }
-                    x += w + gap;
-                }
-            }
-            y += rh + gap;
-
-            // レア武器（Unity 版だけ）：手に入れたものがあれば、「ふつう」と並べて選ぶ行を出す
-            string[] rares = RareWeapons.OwnedList;
-            if (rares.Length > 0)
-            {
-                if (draw) RareWeaponRow(rares, y, rh, rf, gap);
-                y += rh + gap;
-            }
-            // いくつ持っているか（.how と同じ小さい字。margin-top -8px）
-            y -= P(8f);
-            float nf = Vw(11f, 1.5f, 15f);
-            if (draw) Txt(RareNote(rares.Length), cx, y + nf * LineHow / 2f, nf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.75f), TextAnchor.MiddleCenter, false);
-            y += nf * LineHow + gap;
-
-            // 剣の属性（Unity 版だけ。仮の選び方。見た目だけ変わる）
-            if (draw)
-            {
-                const string elementLabel = "剣の属性";
-                Element cur = Elements.Current;
-                Element[] all = Elements.All;
-                float lw = st.Width(elementLabel, P(16f), true);
-                float total = lw + gap;
-                for (int i = 0; i < all.Length; i++) total += st.Width(Elements.Label(all[i]), rf, true) + P(26f * 2f + 3f * 2f) + (i > 0 ? gap : 0f);
-                float x = cx - total / 2f;
-                Txt(elementLabel, x, y + rh / 2f, P(16f), new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft);
-                x += lw + gap;
-                for (int i = 0; i < all.Length; i++)
-                {
-                    string label = Elements.Label(all[i]);
-                    float w = st.Width(label, rf, true) + P(26f * 2f + 3f * 2f);
-                    if (Btn(new Rect(x, y, w, rh), label, rf, BtnKind.Row, all[i] == cur))
-                    {
-                        pendingElement = all[i];
-                        action = UiAction.SetElement;
-                    }
-                    x += w + gap;
-                }
-            }
-            y += rh + gap;
-
-            // #verNote（opacity 0.5、11px）
-            float vf = P(11f);
-            if (draw) Txt(VerNote, cx, y + vf * LineHow / 2f, vf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.5f), TextAnchor.MiddleCenter, false);
-            y += vf * LineHow;
             return y - y0;
-        }
-
-        /// <summary>
-        /// レア武器の行：「ふつう」と、持っているレア武器のボタン。押したらすぐ付けかえる
-        /// （画面のならびは変わらないので、描いている途中で反映してよい）
-        /// </summary>
-        private void RareWeaponRow(string[] ids, float y, float rh, float rf, float gap)
-        {
-            const string label = "レア武器";
-            string cur = RareWeapons.Current;
-            float lf = P(16f), lw = st.Width(label, lf, true), bp = P(26f * 2f + 3f * 2f);
-            float total = lw + gap + st.Width(RareWeapons.Label(RareWeapons.None), rf, true) + bp;
-            for (int i = 0; i < ids.Length; i++) total += gap + st.Width(RareWeapons.Label(ids[i]), rf, true) + bp;
-            float x = SW / 2f - total / 2f;
-            Txt(label, x, y + rh / 2f, lf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft); // .skinLabel
-            x += lw + gap;
-            for (int i = -1; i < ids.Length; i++)
-            {
-                string wid = i < 0 ? RareWeapons.None : ids[i];
-                string text = RareWeapons.Label(wid);
-                float w = st.Width(text, rf, true) + bp;
-                if (Btn(new Rect(x, y, w, rh), text, rf, BtnKind.Row, wid == cur)) RareWeapons.Current = wid;
-                x += w + gap;
-            }
         }
 
         /// <summary>「レア武器 1 / 3（…）」の字（数が変わったときだけ作り直す）</summary>
@@ -1348,7 +1129,7 @@ namespace ChalkDuel.Game.Ui
         private void WeaponTexts()
         {
             CharaId c = root.MyChara;
-            int key = ProfileStore.Version * 2 + (c == CharaId.Yumi ? 1 : 0);
+            int key = ProfileStore.Version * 4 + (int)c; // キャラごと（前は弓使いかどうかだけで、剣士と墨で字が変わらなかった）
             if (key == weaponKey) return;
             weaponKey = key;
             Profile p = ProfileStore.Current;
@@ -1362,81 +1143,6 @@ namespace ChalkDuel.Game.Ui
             }
             weaponNote = "Lv" + wEquipped + " " + WeaponTable.Get(c, wEquipped).Name + "：" + WeaponTable.Describe(c, wEquipped)
                 + (wUnlocked < WeaponTable.MAX_LV ? "　（ポイントをためて次の段を解放）" : "　（ぜんぶ解放した！）");
-        }
-
-        /// <summary>
-        /// ポイントと武器の段の行（Unity 版だけ。JS にない）。高さを返す。
-        /// 段のボタン 5 つ：解放ずみは押すと装備（装備中は黄色のふち）、次の段は「Lv3 800pt」で押すと解放、その上はうすく出すだけ。
-        /// スマホの縦でも1行に入るよう、ボタンの左右の余白と間はキャラの行より小さい
-        /// </summary>
-        private float WeaponBlock(float y0, float rh, float rf, float gap, bool draw)
-        {
-            WeaponTexts();
-            float y = y0, cx = SW / 2f, lf = P(16f);
-
-            if (draw) Txt(pointsText, cx, y + lf * LineNormal / 2f, lf, cP1, TextAnchor.MiddleCenter);
-            y += lf * LineNormal + gap;
-
-            if (draw)
-            {
-                string label = WeaponTable.KindName(root.MyChara);
-                float bpad = P(8f * 2f + 3f * 2f), bgap = P(8f);
-                float lw = st.Width(label, lf, true), total = lw;
-                for (int i = 0; i < weaponBtn.Length; i++) total += bgap + st.Width(weaponBtn[i], rf, true) + bpad;
-                float x = cx - total / 2f;
-                Txt(label, x, y + rh / 2f, lf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft);
-                x += lw + bgap;
-                for (int i = 0; i < weaponBtn.Length; i++)
-                {
-                    int lv = i + 1;
-                    float w = st.Width(weaponBtn[i], rf, true) + bpad;
-                    bool locked = lv > wUnlocked + 1;
-                    Color old = GUI.color;
-                    if (locked) GUI.color = new Color(old.r, old.g, old.b, old.a * 0.5f);
-                    bool hit = Btn(new Rect(x, y, w, rh), weaponBtn[i], rf, BtnKind.Row, lv == wEquipped);
-                    GUI.color = old;
-                    if (hit && !locked)
-                    {
-                        pendingWeaponLv = lv;
-                        action = UiAction.Weapon;
-                    }
-                    x += w + bgap;
-                }
-            }
-            y += rh + gap;
-
-            // 装備している段の説明（#charaNote と同じ形）。ポイントが足りなかったときは、少しの間その知らせ
-            y -= P(8f);
-            bool lack = now - weaponMsgT < WeaponMsgTime;
-            y += HowBlock(lack ? WeaponLack : weaponNote, y, Vw(11f, 1.5f, 15f), 0.75f, draw) + gap;
-            return y - y0;
-        }
-
-        /// <summary>ラベルとボタン2つの行（#charaRow）。押したら true と、押したボタン（0 か 1）</summary>
-        /// <summary>キャラ選びのボタンの字（CharaTable.All の順ではなく、ボタンの並び：剣士・墨・弓使い）</summary>
-        private static readonly string[] CharaLabels = { "剣士（近距離）", "墨（重い一撃）", "弓使い（遠距離）" };
-
-        /// <summary>モードの行のボタンの字（手元の確認用：RowOf2 がなくなったので RowOfN で出す）</summary>
-        private static readonly string[] ModeLabels = { "1対1", "2対2（なかまの CPU つき）" };
-
-        /// <summary>ラベルとボタン N 個の行（選んでいるものは sel）。押されたら hit に番号</summary>
-        private bool RowOfN(string label, string[] labels, int sel, float y, float rh, float rf, float gap, out int hit)
-        {
-            hit = -1;
-            float lf = P(16f);
-            float lw = st.Width(label, lf, true);
-            float total = lw;
-            for (int i = 0; i < labels.Length; i++) total += gap + st.Width(labels[i], rf, true) + P(26f * 2f + 3f * 2f);
-            float x = SW / 2f - total / 2f;
-            Txt(label, x, y + rh / 2f, lf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft);
-            x += lw + gap;
-            for (int i = 0; i < labels.Length; i++)
-            {
-                float w = st.Width(labels[i], rf, true) + P(26f * 2f + 3f * 2f);
-                if (Btn(new Rect(x, y, w, rh), labels[i], rf, BtnKind.Row, i == sel)) hit = i;
-                x += w + gap;
-            }
-            return hit >= 0;
         }
 
         /// <summary>エイム補助のボタン（.optBtn：clamp(13px, 1.8vw, 18px)、点線 2px、丸い端、padding 6px 14px）。高さを返す</summary>
@@ -1473,7 +1179,6 @@ namespace ChalkDuel.Game.Ui
             return oh;
         }
 
-        private const string PracticeLabel = "れんしゅう（ひとり）";
         private const string ControlBtn = "スマホの操作：ボタン", ControlGesture = "スマホの操作：ジェスチャー";
 
         /// <summary>スマホの右手の操作（ボタン／ジェスチャー）の切りかえ。高さを返す</summary>
