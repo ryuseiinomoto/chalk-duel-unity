@@ -112,8 +112,20 @@ namespace ChalkDuel.Game.View
         /// </summary>
         private void Flame(Vector3 p, Vector3 v, float size, float life)
         {
-            Color c = Chance(0.5f) ? new Color(1f, 0.32f, 0.04f, 0.85f) : new Color(1f, 0.55f, 0.08f, 0.8f);
+            // 色は濃いオレンジと黄色寄り（赤すぎると、うすくなったときにピンクに見える）
+            Color c = Chance(0.5f) ? new Color(1f, 0.45f, 0.03f, 0.9f) : new Color(1f, 0.66f, 0.1f, 0.85f);
             fx.Emit(PaintBrushes.SP_PUFF, false, p, v, c, size, size * 0.25f, life, -3f, 2.5f, 0f, Rand(0f, 6.28f), Rand(-3f, 3f), 0.8f);
+        }
+
+        /// <summary>
+        /// 炎の舌を1本（根元 a から上へ h。根元が太く、先がとがる）。色のついた半透明のオレンジの外側と、黄色く光る芯。
+        /// 短い時間で消えるので、続けて出すとゆらめいて見える
+        /// </summary>
+        private void Tongue(Vector3 a, float h, float width, float life)
+        {
+            Vector3 b = a + Vector3.up * h + RandFlat() * (h * 0.22f);
+            fx.Beam(a, b, new Color(1f, 0.42f, 0.03f, 0.9f), width, width * 0.6f, life, 1.5f, false, 0.05f);
+            fx.Beam(a, a + (b - a) * 0.65f, new Color(1f, 0.8f, 0.25f, 0.9f), width * 0.5f, width * 0.3f, life, 1.5f, true, 0.05f);
         }
 
         /// <summary>氷のとげ1本（a が根元、b が先）。色のついた半透明の体（先がとがる）と、細い光の芯。しばらく形を保ってから消える</summary>
@@ -204,6 +216,7 @@ namespace ChalkDuel.Game.View
                 case Element.Fire:
                     // 立ちのぼる火（色のついた半透明の火＋光。足し算の光だけだと、明るい教室では白くうすく見える）
                     Flame(p, v * 0.15f + Vector3.up * Rand(0.6f, 1.8f) + RandDir() * 0.4f, Rand(0.3f, 0.48f), Rand(0.25f, 0.42f));
+                    Tongue(p, Rand(0.3f, 0.6f), Rand(0.5f, 0.8f), Rand(0.1f, 0.18f));
                     if (Chance(0.4f))
                         fx.Emit(PaintBrushes.SP_GLOW, true, p, v * 0.15f + Vector3.up * Rand(0.6f, 1.8f) + RandDir() * 0.4f, Lit(core, 1.1f),
                             Rand(0.25f, 0.4f), 0.04f, Rand(0.22f, 0.4f), -2.5f, 2.5f, 0f, 0f, 0f, 1.3f);
@@ -254,6 +267,7 @@ namespace ChalkDuel.Game.View
             {
                 case Element.Fire:
                     Flame(p, Vector3.up * Rand(1f, 2.4f) + RandDir() * 0.3f, Rand(0.4f, 0.65f), Rand(0.3f, 0.5f));
+                    Tongue(p, Rand(0.5f, 1f), Rand(0.9f, 1.4f), Rand(0.12f, 0.2f));
                     if (Chance(0.3f))
                         fx.Emit(PaintBrushes.SP_GLOW, true, p, Vector3.up * Rand(1f, 2.4f) + RandDir() * 0.3f, Lit(core, 1.1f),
                             Rand(0.3f, 0.45f), 0.05f, Rand(0.25f, 0.45f), -2.5f, 2f, 0f, 0f, 0f, 1.3f);
@@ -322,6 +336,9 @@ namespace ChalkDuel.Game.View
                     }
                     for (int i = 0; i < 2; i++)
                         fx.Emit(PaintBrushes.SP_GLOW, true, hit, RandDir() * 1.5f, Lit(hot, 1.4f), 0.6f * k, 0.15f, 0.16f);
+                    int tongues = Mathf.RoundToInt(9f * k);
+                    for (int i = 0; i < tongues; i++)
+                        Tongue(ground + RandFlat() * Rand(0.1f, 0.6f) + Vector3.up * Rand(0.1f, 1.3f), Rand(0.9f, 1.8f) * k, Rand(1.2f, 2f), Rand(0.2f, 0.4f));
                     int embers = Mathf.RoundToInt(16f * k);
                     for (int i = 0; i < embers; i++)
                         fx.Emit(PaintBrushes.SP_SPARK, true, hit, (dir + RandDir() * 0.9f).normalized * Rand(3f, 9f) + Vector3.up * 2f,
