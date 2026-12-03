@@ -5,7 +5,7 @@
 
 ## 1. PR を出す前にすること
 
-1. `git fetch` で main を新しくしてから、`node tools/check.mjs --unity` を走らせる。
+1. `git fetch` で dev を新しくしてから（PR は dev に向けて出す。比べる相手は origin/dev）、`node tools/check.mjs --unity` を走らせる。
    - Unity を使わない確認（差分の書式・`.meta` の組・Core が UnityEngine を使っていないか・Unity の版・テストの増減）と、`tools/unity-check.sh`（コンパイル・EditMode テスト・PlayMode テストと場面の絵）をまとめて走らせ、Markdown の表を出す。
    - `--unity` を付けないと Unity を使わない確認だけ走る（数秒）。前に走らせた Unity の結果が今のファイルより新しければ、それを「前に走らせた結果」として表に入れる。古ければ「⏭ 未実施（未コンパイル）」になる。
    - エディタでこのプロジェクトを開いていると Unity の確認は走らない。閉じてから走らせる。
