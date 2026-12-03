@@ -72,6 +72,8 @@ namespace ChalkDuel.PlayTests
             while ((root.Match.P1.Inv > 0f || root.Match.P2.Inv > 0f) && root.Match.StepCount < limit) yield return null;
             for (int i = 0; i < 5; i++) yield return null;
             Assert.IsTrue(root.Lines.Ready, "集中線のシェーダーが読めない");
+            // 試合はそのまま動く（CPU が当ててくる）ので、試合からの線は止めて、テストで出した線だけを見る
+            root.Lines.Listen = false;
             Assert.AreEqual(0f, root.Lines.Level, 1e-4f, "試合のはじめから線が出ている");
 
             // 一本（相手の場所へ向かう、いちばん強い線）
@@ -95,6 +97,7 @@ namespace ChalkDuel.PlayTests
             Save("32-speedlines-dash");
             while (Time.unscaledTime - t0 < SpeedLines.DASH_LIFE + 0.1f) yield return null;
             Assert.AreEqual(0f, root.Lines.Level, 1e-4f, "ダッシュの線が消えない");
+            root.Lines.Listen = true;
         }
     }
 }

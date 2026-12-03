@@ -57,6 +57,9 @@ namespace ChalkDuel.Game.View
             Enabled = true;
         }
 
+        /// <summary>試合で起きたこと（React・ため満タン）から線を出すか。false にすると Burst で出した線だけになる（テストで、試合の当たりに線を上書きされないように）</summary>
+        public bool Listen = true;
+
         /// <summary>シェーダーが読めて、この機械で動く（テスト用）</summary>
         public bool Ready { get { return pass != null; } }
         /// <summary>いまの強さ（0 で出していない。テスト用）</summary>
@@ -111,6 +114,7 @@ namespace ChalkDuel.Game.View
         /// <summary>Core で起きたことから線を出す（GameRoot.HandleEvents のはじめに、1回の Step ぶんずつ）。自分 = 0</summary>
         public void React(Sim sim, System.Collections.Generic.List<SimEvent> events)
         {
+            if (!Listen) return;
             for (int i = 0; i < events.Count; i++)
             {
                 SimEvent e = events[i];
@@ -160,7 +164,7 @@ namespace ChalkDuel.Game.View
         /// <summary>毎コマ。dt は本当の時間。sim は試合中だけ（自分のため満タンを見る）</summary>
         public void Update(Sim sim, float dt)
         {
-            if (sim != null)
+            if (sim != null && Listen)
             {
                 Fighter me = sim.P1;
                 // ため中に気が満タンになった瞬間（ルールは見るだけ）
