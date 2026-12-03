@@ -116,6 +116,25 @@ namespace ChalkDuel.Game.Ui
             new[] { "ダッシュ中に攻撃", "ダッシュ攻撃" }, new[] { "空中で攻撃", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" },
             new[] { "ダッシュ", "むてき（スティックはじきも）" }, new[] { "ため 押したまま", "気をためる" },
         };
+        // 墨（弱攻撃は Rules.SUMI_JAB_HITS 段）。ほかの行は剣士と同じ
+        private static readonly string SumiCombo = Rules.SUMI_JAB_HITS + "連コンボ";
+        private static readonly string[][] BasicsSumi =
+        {
+            new[] { "マウス", "視界を回す" }, new[] { "左クリック連打", SumiCombo }, new[] { "空中で左クリック", "チョーク弾" },
+            new[] { "Space ×2", "大ジャンプ（気20）" }, new[] { "Shift", "ダッシュ（むてき）" }, new[] { "E 長押し", "気をためる" },
+        };
+        private static readonly string[][] BasicsSumiTouch =
+        {
+            new[] { "タップ連打", SumiCombo }, new[] { "なでる 横・上・下", "強攻撃" }, new[] { "はじく 横・上・下", "スマッシュ（止めてため）" },
+            new[] { "ダッシュ中タップ", "ダッシュ攻撃" }, new[] { "空中でタップ", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" },
+            new[] { "スティックをはじく", "ダッシュ（むてき）" }, new[] { "長押し", "気をためる" },
+        };
+        private static readonly string[][] BasicsSumiBtn =
+        {
+            new[] { "攻撃 連打", SumiCombo }, new[] { "攻撃から なでる", "強攻撃" }, new[] { "攻撃から はじく", "スマッシュ（止めてため）" },
+            new[] { "ダッシュ中に攻撃", "ダッシュ攻撃" }, new[] { "空中で攻撃", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" },
+            new[] { "ダッシュ", "むてき（スティックはじきも）" }, new[] { "ため 押したまま", "気をためる" },
+        };
         private static readonly string[][] BasicsYumiTouch =
         {
             new[] { "タップ", "矢を撃つ" }, new[] { "近くでタップ", "はたいて押し返す" },
@@ -926,12 +945,15 @@ namespace ChalkDuel.Game.Ui
                 return;
             }
             bool yumi = p.Chara == CharaId.Yumi;
+            bool sumi = p.Chara == CharaId.Sumi;
             bool btn = touch && PadSettings.Mode == ControlMode.Button;
             string[] cmds = btn ? SkillCmdBtn : touch ? SkillCmdTouch : SkillCmd;
-            string[][] basics = btn ? (yumi ? BasicsYumiBtn : BasicsKenBtn) : touch ? (yumi ? BasicsYumiTouch : BasicsKenTouch) : (yumi ? BasicsYumi : BasicsKen);
+            string[][] basics = btn ? (yumi ? BasicsYumiBtn : sumi ? BasicsSumiBtn : BasicsKenBtn)
+                : touch ? (yumi ? BasicsYumiTouch : sumi ? BasicsSumiTouch : BasicsKenTouch)
+                : (yumi ? BasicsYumi : sumi ? BasicsSumi : BasicsKen);
 
             // 幅：JS は fs * 19。Unity のフォントは字がやや広いので、いちばん長い行が入る幅にひろげる（左と右の間を fs だけあける）
-            int key = ChalkStyle.FontSize(fs) * 8 + (yumi ? 1 : 0) + (touch ? 2 : 0) + (btn ? 4 : 0);
+            int key = ChalkStyle.FontSize(fs) * 16 + (yumi ? 1 : 0) + (touch ? 2 : 0) + (btn ? 4 : 0) + (sumi ? 8 : 0);
             if (key != cmdKey)
             {
                 cmdKey = key;
