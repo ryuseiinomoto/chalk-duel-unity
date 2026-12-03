@@ -14,7 +14,8 @@ namespace ChalkDuel.Core
         public const float TAP_DIST = 14f;
         public const float TAP_TIME = 0.30f;
         public const float HOLD_TIME = 0.30f;
-        public const float CANCEL_DIST = 30f;
+        /// <summary>はじめは 0（取り消しなし）。はじいたあと指が戻り気味に離れても、スマッシュは出る</summary>
+        public const float CANCEL_DIST = 0f;
         public const float DRAW_START = 18f;
         public const float FLICK_WINDOW = 0.05f;
         public const float CANCEL_ARM = 1.5f;
@@ -34,7 +35,7 @@ namespace ChalkDuel.Core
         public float TapTime = TAP_TIME;
         /// <summary>動かさずにこれだけ置くと長押し（秒）</summary>
         public float HoldTime = HOLD_TIME;
-        /// <summary>はじいたあと、置いたところからこれより近くで離すと取り消し（px）</summary>
+        /// <summary>はじいたあと、置いたところからこれより近くで離すと取り消し（px）。0 なら取り消しはなく、どこで離してもスマッシュが出る（はじめの値）</summary>
         public float CancelDist = CANCEL_DIST;
         /// <summary>長押しのあと、これだけ動いたら描きはじめる（px）</summary>
         public float DrawStart = DRAW_START;

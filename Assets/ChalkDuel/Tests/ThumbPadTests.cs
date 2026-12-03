@@ -131,8 +131,36 @@ namespace ChalkDuel.Tests
         }
 
         [Test]
-        public void Flick_BackToStart_Cancels()
+        public void Flick_BackToStart_StillReleases()
         {
+            // はじめの値（CancelDist = 0）では、引っ張って元のところへ戻してから離しても、そのまま出す
+            Assert.AreEqual(0f, cfg.CancelDist);
+            Down(O);
+            Slide(O, P(60f, 0f), 1500f);
+            Assert.AreEqual(PadEvent.SmashStart, seen);
+            Stay(P(60f, 0f), 0.2);
+            Slide(P(60f, 0f), P(2f, 0f), 400f);
+            Assert.AreEqual(PadEvent.SmashRelease, Up(P(2f, 0f)));
+            Assert.AreEqual(PadDir.Side, pad.Dir, "向きははじいたときのまま");
+        }
+
+        [Test]
+        public void Flick_ReleasedFar_Releases()
+        {
+            // 引っ張ったまま離す（指を戻さない）→ 出す
+            Down(O);
+            Slide(O, P(0f, -70f), 1500f);
+            Assert.AreEqual(PadEvent.SmashStart, seen);
+            Stay(P(0f, -70f), 0.3);
+            Assert.AreEqual(PadEvent.SmashRelease, Up(P(0f, -70f)));
+            Assert.AreEqual(PadDir.Up, pad.Dir);
+        }
+
+        [Test]
+        public void Flick_BackToStart_Cancels_WhenCancelDistSet()
+        {
+            // 調整で取り消しの距離を入れたときだけ、戻して離すと取り消し
+            cfg.CancelDist = 30f;
             Down(O);
             Slide(O, P(60f, 0f), 1500f);
             Assert.AreEqual(PadEvent.SmashStart, seen);
@@ -145,6 +173,7 @@ namespace ChalkDuel.Tests
         public void ShortFlick_EndingNearStart_DoesNotCancel()
         {
             // 短いはじき（取り消しの距離の 1.5 倍まで行っていない）は、離した点が近くても取り消しにしない
+            cfg.CancelDist = 30f;
             Down(O);
             Slide(O, P(25f, 0f), 1500f);
             Assert.AreEqual(PadEvent.SmashStart, seen);

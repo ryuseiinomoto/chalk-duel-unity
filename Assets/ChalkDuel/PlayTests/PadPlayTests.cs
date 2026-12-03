@@ -259,12 +259,12 @@ namespace ChalkDuel.PlayTests
                 Assert.Greater(root.Fx.ArcScale(0), 0f, "振りの線");
             }
 
-            // スマッシュの取り消し（はじいて、置いた点の近くに戻して離す）
+            // はじいて、置いた点の近くに戻して離しても、取り消しにならずに出る（取り消しの距離ははじめ 0）
             yield return Ready();
             yield return Flick(30, Side, 0.2f, true);
-            Assert.AreEqual(GroundMove.None, Sim.P1.LastMove, "取り消したら出ない");
-            Assert.AreEqual(GroundMove.None, Sim.P1.SmashMove);
-            Assert.AreEqual("取り消し", PadToast.Text);
+            Assert.AreEqual(GroundMove.SmashSide, Sim.P1.LastMove, "戻して離しても出る");
+            Assert.AreEqual(GroundMove.None, Sim.P1.SmashMove, "ためは終わった");
+            Assert.AreNotEqual("取り消し", PadToast.Text);
 
             // ダッシュ攻撃（スティックをはじいて、すぐタップ）
             yield return Ready();

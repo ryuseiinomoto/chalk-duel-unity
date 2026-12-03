@@ -39,7 +39,7 @@ namespace ChalkDuel.Core
         SmashStart,
         /// <summary>スマッシュの指を離した → 出す</summary>
         SmashRelease,
-        /// <summary>はじいたあと、はじめの位置の近くに戻して離した → 取り消し</summary>
+        /// <summary>はじいたあと、はじめの位置の近くに戻して離した → 取り消し（CancelDist が 0 より大きいときだけ。はじめは起きない）</summary>
         SmashCancel,
         /// <summary>長押しになった → 気をためはじめる</summary>
         HoldStart,
@@ -233,8 +233,10 @@ namespace ChalkDuel.Core
                     break;
                 case PadPhase.Smash:
                 {
+                    // 引っ張って離すだけで出す。指を元のところへ戻す必要はない。
+                    // CancelDist が 0（はじめの値）なら取り消しはない（離すとき親指が戻り気味になっても不発にしない）
                     float ox = p.x - Start.x, oy = p.y - Start.y;
-                    bool back = Math.Sqrt(ox * ox + oy * oy) < Cfg.CancelDist && MaxDist >= Cfg.CancelDist * Cfg.CancelArm;
+                    bool back = Cfg.CancelDist > 0f && Math.Sqrt(ox * ox + oy * oy) < Cfg.CancelDist && MaxDist >= Cfg.CancelDist * Cfg.CancelArm;
                     r = back ? PadEvent.SmashCancel : PadEvent.SmashRelease;
                     break;
                 }

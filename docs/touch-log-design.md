@@ -200,7 +200,7 @@ Core の `Fighter.Charging` が切りかわった Step のあとに書く（押�
 
 | キー | 意味 |
 | --- | --- |
-| `result` | `jab`（タップ）／`tilt`（なでる）／`smash`（はじいて離した）／`cancel`（はじいたあと戻して離した）／`hold`（長押しで離した）／`draw`（長押しのあと描いた）／`none`（タップより長く長押しより短く、動かさずに離した） |
+| `result` | `jab`（タップ）／`tilt`（なでる）／`smash`（はじいて離した）／`cancel`（はじいたあと戻して離した。`CancelDist` が 0 のとき＝はじめの値では出ない）／`hold`（長押しで離した）／`draw`（長押しのあと描いた）／`none`（タップより長く長押しより短く、動かさずに離した） |
 | `dir` | `side`／`up`／`down`（`tilt`・`smash`・`cancel` のときだけ） |
 | `move` | 入力として Core にわたした技（`jab` `tilt-side` … `smash-down`）。`cancel` `hold` `draw` `none` は `null` |
 | `peak` | いちばん速かった速さ（CSS ピクセル／秒） |
