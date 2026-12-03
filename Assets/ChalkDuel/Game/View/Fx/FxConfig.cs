@@ -129,32 +129,30 @@ namespace ChalkDuel.Game.View
         public const float COMBO_POPUP_SIZE = 26f, COMBO_POPUP_GROW = 4f, COMBO_POPUP_LIFE = 0.9f, COMBO_POPUP_Y = 3.1f;
 
         // ---- 見た目「マンガ」（MangaLook と Shaders/MangaLook）。明るさは見た目の明るさ（sRGB、0〜1）----
-        /// <summary>画面の高さを網点の何列ぶんにするか（720 の高さで 1 つ約 7.6 px。こまかいとただの灰色に見え、縮めるとしま模様が出る）</summary>
+        // 2026-12-03：白黒＋チームの色だけ → 「色がぼやけて見にくい・エフェクトが見づらい」でカラーに変えた
+        /// <summary>画面の高さを網点の何列ぶんにするか（720 の高さで 1 つ約 7.6 px）</summary>
         public const float MANGA_DOT_ROWS = 95f;
         /// <summary>網点の間かくの下限（px。小さい画面でつぶれないように）</summary>
         public const float MANGA_DOT_MIN_PX = 3f;
         /// <summary>網点の丸の大きさの倍率（1.15 で、いちばん暗いところで丸どうしがつながる）</summary>
         public const float MANGA_DOT_SIZE = 1.15f;
+        /// <summary>網点が出はじめる明るさ（これより明るい床や壁には網点を置かない）と、いちばん濃くなる明るさ</summary>
+        public const float MANGA_SHADE_START = 0.42f, MANGA_SHADE_FULL = 0.08f;
+        /// <summary>網点の濃さ（1 で墨そのもの。下げると影の色がすける）</summary>
+        public const float MANGA_DOT_ALPHA = 0.7f;
+        /// <summary>明るさの帯の数と、帯の境めのなめらかさ（0〜0.5。0 でぱきっと分かれる）</summary>
+        public const float MANGA_BANDS = 4f, MANGA_BAND_SOFT = 0.12f;
+        /// <summary>鮮やかさの倍率（1 で元のまま）</summary>
+        public const float MANGA_SAT_BOOST = 1.35f;
+        /// <summary>光るもの（技・属性・レア武器）とみなす明るさと鮮やかさ。こえたところは元の色をそのまま残す</summary>
+        public const float MANGA_GLOW_VAL = 0.82f, MANGA_GLOW_SAT = 0.45f;
         /// <summary>線の太さ（画面の高さ 1 px あたり。1080 で 1.5 px）</summary>
         public const float MANGA_LINE_PER_PX = 1f / 720f;
+        /// <summary>近いもの（キャラ）の線の太さの倍率と、倍率が 1 に戻る距離（m）</summary>
+        public const float MANGA_LINE_NEAR_MUL = 1.8f, MANGA_LINE_NEAR_DIST = 14f;
         /// <summary>線になる奥行きの差（奥行きの逆数の 2 回の差を、その点の奥行きの逆数で割ったもの）</summary>
         public const float MANGA_EDGE = 0.06f;
-        /// <summary>これより明るいと白（網点なし）</summary>
-        public const float MANGA_WHITE = 0.5f;
-        /// <summary>これより暗いと黒（べた）</summary>
-        public const float MANGA_BLACK = 0.07f;
-        /// <summary>
-        /// 色合いがチームの色に近く、この鮮やかさ（0〜1）より上なら色を残す（自分＝黄色・相手＝ピンク）。
-        /// 黄色は、日に照らされた黒板の緑（カーキ色）を拾わないように高め。ピンクはうすい塗料も拾うように低め
-        /// </summary>
-        public const float MANGA_KEEP_SAT_P1 = 0.44f, MANGA_KEEP_SAT_P2 = 0.2f;
-        /// <summary>この明るさより上でないと色を残さない（暗い色は墨にする）</summary>
-        public const float MANGA_KEEP_VAL = 0.35f;
-        /// <summary>残した色の明るい段・暗い段（チームの色に掛ける）と、その境め（元の色の明るさ）</summary>
-        public const float MANGA_COLOR_HI = 0.95f, MANGA_COLOR_LO = 0.6f, MANGA_COLOR_SPLIT = 0.62f;
-        /// <summary>残す色合いのはば（色相 0〜1 の片側。0.028 ≒ 10 度）。広げると木やレンガのオレンジまで残る</summary>
-        public const float MANGA_HUE_WIDTH = 0.028f;
-        /// <summary>紙の色・墨の色</summary>
-        public const uint MANGA_PAPER = 0xf7f5ef, MANGA_INK = 0x121214;
+        /// <summary>墨の色</summary>
+        public const uint MANGA_INK = 0x121214;
     }
 }
