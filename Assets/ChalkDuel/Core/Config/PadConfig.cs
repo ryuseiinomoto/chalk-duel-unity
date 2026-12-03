@@ -25,6 +25,9 @@ namespace ChalkDuel.Core
         public const float STAGE2_TIME = 0.5f;
         public const float STAGE_FULL_TIME = 1.0f;
         public const float MASH_WINDOW = 0.35f;
+        public const float PINCH_SHRINK = 0.35f;
+        public const float PINCH_TIMEOUT = 0.6f;
+        public const float PINCH_MIN_START = 40f;
 
         /// <summary>これより速く動かすと「はじく」（スマッシュ）（px/秒）</summary>
         public float FlickSpeed = FLICK_SPEED;
@@ -54,6 +57,12 @@ namespace ChalkDuel.Core
         public float StageFullTime = STAGE_FULL_TIME;
         /// <summary>連打中とみなす秒：前のタップを離してからこの間に置いた指は、長押しにしない</summary>
         public float MashWindow = MASH_WINDOW;
+        /// <summary>つかみ：右側の2本指の間が、置いたときよりこの割合だけちぢんだら、つかむ（0.35 = 35%。仮）</summary>
+        public float PinchShrink = PINCH_SHRINK;
+        /// <summary>つかみ：2本目を置いてからこの秒を過ぎてちぢめても、つかまない（秒。仮）</summary>
+        public float PinchTimeout = PINCH_TIMEOUT;
+        /// <summary>つかみ：2本目を置いたとき、2本の間がこれより近ければ構えにしない（px。指がほとんどくっついている。仮）</summary>
+        public float PinchMinStart = PINCH_MIN_START;
 
         /// <summary>ためた秒 → 段（0〜3）。段の時間が前後していても、段は時間とともに下がらない</summary>
         public int StageOf(double sec)
@@ -91,6 +100,9 @@ namespace ChalkDuel.Core
             Stage2Time = STAGE2_TIME;
             StageFullTime = STAGE_FULL_TIME;
             MashWindow = MASH_WINDOW;
+            PinchShrink = PINCH_SHRINK;
+            PinchTimeout = PINCH_TIMEOUT;
+            PinchMinStart = PINCH_MIN_START;
         }
     }
 }
