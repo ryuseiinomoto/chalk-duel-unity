@@ -124,6 +124,8 @@ namespace ChalkDuel.Core
         OutOfReach,
         /// <summary>つかみ：相手がいない（練習の「相手：なし」）。JS にない</summary>
         NoTarget,
+        /// <summary>スマッシュの振りかぶり・ための間のアーマーで、弱い当たりをはじいた。JS にない</summary>
+        Armor,
     }
 
     /// <summary>ポップアップの文字の色（JS: CSS の色と f.css）</summary>

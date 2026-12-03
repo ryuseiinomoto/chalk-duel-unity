@@ -87,6 +87,10 @@ namespace ChalkDuel.Core
         public int SmashStage;
         /// <summary>満タンになってからの Core の回数</summary>
         public int SmashFullFrames;
+        /// <summary>スマッシュの指をもう離した（振りかぶりが終わったら出す）。JS にない</summary>
+        public bool SmashReleased;
+        /// <summary>このスマッシュの振りかぶり・ための間に、まだ無いものにできる弱い当たりの数（Rules.SMASH_ARMOR_HITS から減る）。JS にない</summary>
+        public int ArmorLeft;
         /// <summary>気ための段（0〜3。見た目と手ごたえのためだけ。気のたまり方は変えない。技パッドで長押ししたときだけ 0 より上）</summary>
         public int ChargeStage;
         /// <summary>入力から来たための段（Latch でためて Consume で使い切る）</summary>
@@ -212,6 +216,8 @@ namespace ChalkDuel.Core
             SmashFrames = 0;
             SmashStage = 0;
             SmashFullFrames = 0;
+            SmashReleased = false;
+            ArmorLeft = 0;
             ChargeStage = 0;
             PendingStage = 0;
             LastMove = GroundMove.None;

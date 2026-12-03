@@ -113,6 +113,10 @@ namespace ChalkDuel.Core
         public ThrowDir Throw;
         /// <summary>つかみが終わったわけ（GrabBreak のときだけ）</summary>
         public GrabEndReason GrabEnd;
+        /// <summary>Hit：当てた側の技のための段（スマッシュのときだけ。ほかは -1）。Blocked（Armor）：残りのアーマーの数</summary>
+        public int Count;
+        /// <summary>Hit：当てられた側がスマッシュの振りかぶり・ための最中だった</summary>
+        public bool IntoCharge;
 
         public static SimEvent Make(SimEventType type, int who, Vec3 pos)
         {
@@ -120,6 +124,7 @@ namespace ChalkDuel.Core
             e.Type = type;
             e.Who = who;
             e.Other = -1;
+            e.Count = -1;
             e.Pos = pos;
             return e;
         }

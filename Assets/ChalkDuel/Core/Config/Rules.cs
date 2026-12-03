@@ -8,7 +8,7 @@ namespace ChalkDuel.Core
     public static class Rules
     {
         /// <summary>ルールの版（プレイログに書く）。ルールの数値やふるまいを変えたら上げる</summary>
-        public const string VERSION = "0.12.6+pad1+grab1";
+        public const string VERSION = "0.12.6+pad2+grab2";
 
         // ---- Unity 版の決まり ----
         /// <summary>Core を進める1回の時間（1 秒に 60 回）。JS にはない（JS は画面の1コマごと）</summary>
@@ -259,8 +259,21 @@ namespace ChalkDuel.Core
         /// （段の時間は端末の「調整」で変えられるので Core は時間を持たない。Core は段の数だけを見るので、2台で答えがずれない）
         /// </summary>
         public const int CHARGE_STAGES = 3;
-        /// <summary>段ごとのスマッシュのダメージ・押す強さの倍率（ため無し・1段目・2段目・満タン）</summary>
-        public static readonly float[] SMASH_STAGE_MUL = { 1.0f, 1.1f, 1.25f, 1.4f };
+        /// <summary>
+        /// 段ごとのスマッシュのダメージ・押す強さの倍率（ため無し・1段目・2段目・満タン）。
+        /// iPhone で触ったあと（2026-12-03）、ためた分の見返りを大きくした（設計側の追加。前は 1.0 / 1.1 / 1.25 / 1.4）（仮）
+        /// </summary>
+        public static readonly float[] SMASH_STAGE_MUL = { 1.0f, 1.2f, 1.5f, 1.9f };
+        /// <summary>
+        /// スマッシュの振りかぶり（Core の回数。12 回 = 0.2 秒 = 1段目の時間）。はじいてからこれだけたつまで出ない。
+        /// 指を早く離しても、この回に段 0 で出る（設計側の追加 2026-12-03。はじき続けるだけで勝てないように）（仮）
+        /// </summary>
+        public const int SMASH_WINDUP_FRAMES = 12;
+        /// <summary>
+        /// スマッシュの振りかぶり・ための間に、無いものにできる弱い当たりの回数（オーナーの案 2026-12-03「連打されるはじめの何回かの攻撃は無敵」）。
+        /// 弱い当たり = 斬りの 1・2 段目、はたき、空中のチョーク弾、矢（Sim.IsArmorHit）（仮）
+        /// </summary>
+        public const int SMASH_ARMOR_HITS = 2;
         /// <summary>満タンになってから、まだ持っていられる Core の回数（30 回 = 0.5 秒）。過ぎると自動で出す</summary>
         public const int SMASH_FULL_HOLD_FRAMES = 30;
         /// <summary>スマッシュをためていられる Core の回数の上限（段が満タンにならなくても、これで出す。4 秒）</summary>

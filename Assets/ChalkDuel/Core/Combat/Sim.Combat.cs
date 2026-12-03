@@ -104,6 +104,21 @@ namespace ChalkDuel.Core
                 Emit(b);
                 return false;
             }
+            if (t.SmashMove != GroundMove.None && t.ArmorLeft > 0 && IsArmorHit(kind, src))
+            {
+                // スマッシュの振りかぶり・ための間のアーマー（JS にない。スマッシュは技パッドからしか出ないので、JS と同じ動きは変わらない）：
+                // 弱い当たりをはじめの SMASH_ARMOR_HITS 回まで無いものにする。ダメージ 0、ひるみなし、ためは続く、当てた側の気も増えない
+                t.ArmorLeft--;
+                SimEvent b = SimEvent.Make(SimEventType.Blocked, t.Id, t.Pos);
+                b.Other = srcId;
+                b.Value = dmg;
+                b.Kind = kind;
+                b.Reason = BlockReason.Armor;
+                b.Count = t.ArmorLeft;
+                Emit(b);
+                Popup(t, "こらえた", PopupColor.Chalk, 22f);
+                return false;
+            }
             if (t.Shield > 0f && !IsGrabKind(kind)) // つかみ攻撃・投げはシールドに止められない（JS にない）
             {
                 SimEvent b = SimEvent.Make(SimEventType.Blocked, t.Id, t.Pos);
@@ -115,6 +130,7 @@ namespace ChalkDuel.Core
                 Popup(t, "ガード", PopupColor.Shield, 22f);
                 return false;
             }
+            bool intoCharge = t.SmashMove != GroundMove.None; // ログ用（ための間に当てられた）
             t.Hp -= dmg;
             t.Stun = Rules.HIT_STUN;
             t.Flash = Rules.HIT_FLASH;
@@ -136,6 +152,8 @@ namespace ChalkDuel.Core
             h.Other = srcId;
             h.Value = dmg;
             h.Kind = kind;
+            h.IntoCharge = intoCharge;
+            if (src != null && kind == HitKind.Smash) h.Count = src.LastMoveStage;
             Emit(h);
             GrabOnDamaged(t); // 持っている側が攻撃を受けたら、つかみは終わる（JS にない）
             if (Practice != null)
@@ -150,6 +168,16 @@ namespace ChalkDuel.Core
                 KnockOut(t);
             }
             return true;
+        }
+
+        /// <summary>
+        /// スマッシュのアーマーではじける弱い当たりか：剣士の斬りの 1・2 段目、弓使いのはたき、空中のチョーク弾、矢。
+        /// 斬りの 3 段目・強攻撃・スマッシュ・ダッシュ攻撃・描く技・いなずま・大ジャンプの着地・つかみ攻撃・投げは、はじけない
+        /// </summary>
+        private static bool IsArmorHit(HitKind kind, Fighter src)
+        {
+            if (kind == HitKind.Slash) return src == null || src.Combo != 2;
+            return kind == HitKind.Bash || kind == HitKind.Air || kind == HitKind.Arrow;
         }
 
         /// <summary>JS: knockOut（点を足し、ゆっくり再生にして、2.4 秒後に次へ）</summary>
