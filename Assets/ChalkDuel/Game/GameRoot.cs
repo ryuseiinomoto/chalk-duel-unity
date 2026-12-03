@@ -153,13 +153,28 @@ namespace ChalkDuel.Game
             }
         }
 
+        /// <summary>練習モードの決まり（メニューで変える。試合をまたいで覚えておく）</summary>
+        public readonly PracticeConfig PracticeCfg = new PracticeConfig();
+
+        /// <summary>練習モードで始める（タイトルの「れんしゅう」）。相手は動かない。メニューから出るまで続く</summary>
+        public void StartPractice()
+        {
+            StartMatch(1, true);
+        }
+
         /// <summary>JS: startMatch（1人用。相手は CPU の剣士）。TeamSize が 2 なら 2対2（味方と相手の2人目も CPU の剣士）</summary>
         public void StartMatch(int difficulty)
         {
-            Difficulty = difficulty;
+            StartMatch(difficulty, false);
+        }
+
+        private void StartMatch(int difficulty, bool practice)
+        {
+            if (!practice) Difficulty = difficulty;
             matchCounter++;
             uint seed = unchecked((uint)System.Environment.TickCount * 2654435761u + matchCounter);
-            Match = TeamSize > 1 ? new Sim(difficulty, MyChara, seed, TeamSize) : new Sim(difficulty, MyChara, seed);
+            // 練習モードは 1対1 だけ（相手が動かない決まりは2人用）
+            Match = TeamSize > 1 && !practice ? new Sim(difficulty, MyChara, seed, TeamSize) : new Sim(difficulty, MyChara, seed);
             EnsureViews(Match.Fighters.Length);
             WinCounted = false;
             NewTitle = null;
@@ -167,6 +182,7 @@ namespace ChalkDuel.Game
             // 装備している武器の段（ポイントで解放したもの）。CPU は 1 段目のまま
             Match.SetWeaponLevel(0, Progress.Equipped(ProfileStore.Current, MyChara));
             LastReward = 0;
+            if (practice) Match.StartPractice(PracticeCfg);
             Log.MatchStarted(Match, difficulty, MyChara);
             fx.Clear();
             moveFx.Clear();
@@ -247,6 +263,19 @@ namespace ChalkDuel.Game
             if (st >= Rules.CHARGE_STAGES) sfx.Play("cast", 1.3f, e.Who == 0 ? 0.5f : 0.3f); // 満タン
             if (e.Who == 0) Haptics.Stage(st);
             moveFx.StageUp(e.Who, st);
+        }
+
+        /// <summary>練習モード：気を減らさない／ふつう</summary>
+        public void TogglePracticeKi()
+        {
+            PracticeCfg.KeepKi = !PracticeCfg.KeepKi;
+        }
+
+        /// <summary>練習モード：相手のようすを 立っているだけ → シールド → ため → … と切りかえる</summary>
+        public void CyclePracticeDummy()
+        {
+            PracticeCfg.Dummy = PracticeCfg.Dummy == DummyMode.Stand ? DummyMode.Shield : PracticeCfg.Dummy == DummyMode.Shield ? DummyMode.Charge : DummyMode.Stand;
+            if (Match != null && Match.Practice != null && PracticeCfg.Dummy != DummyMode.Shield) Match.P2.Shield = 0f;
         }
 
         public void ToggleHaptics()

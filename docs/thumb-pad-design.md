@@ -186,3 +186,42 @@ CPU は新しい技を使わない。受けたときは `Damage` を通るので
 4. ため：段の音と振動が、段が上がったと分かるか。1段（0.2 秒）が早すぎて「はじいただけで1段」になっていないか（`pad` の `stage` と `stageMs`）。振動を切ると止まるか。
 5. 連打：弱を速く連打して、気ためが混じらないか。逆に、弱のあとすぐ気ためしたいのにタップになってしまう回がないか（`pad` の `mash: true` で `result: "jab"` のうち `ms` が長いもの）。
 6. 親指の届きやすさ（ジャンプの丸、画面の右上まで指が届くか）と、重さ（60 fps が出ているか）を書きとめる。
+
+## 7. 練習モード（相手が動かない）
+
+実機で技パッドを試すためのモード。タイトルの「れんしゅう（相手は動かない）」で始める。メニューの「やめてタイトルへ」まで続く。
+
+| 決まり | 中身（数字は仮。`Rules.PRACTICE_*`） |
+| --- | --- |
+| 相手 | CPU が動かさない。メニューで「立っているだけ（はじめ）／まるのシールドを張りつづける／ためつづける」を選ぶ |
+| 体力 | 減って見えるが 1 より下がらない。KO・点数・試合の終わりはない。1.5 秒 攻撃が当たらなければ満タン（自分も相手も） |
+| 気 | メニューの「気：減らさない」（はじめ）なら、自分の気が減ってから 1.0 秒で満タン。「気：ふつう」なら今のまま |
+| ふっとんだ相手 | 元の場所から 1.5 より離れて、ひるみ・すきが終わり地面にいる状態が 1.0 秒続いたら、元の場所（+8, 0, 0）に戻る |
+
+- Core の `Sim.Practice`（`PracticeConfig`）で切りかえる。`null`（ふつうの試合）のときは何も変わらない（JS との一致テストはそのまま）。
+- 見分けた技の名前・指の線・「調整」は、ふつうの試合と同じように使える。
+- タッチのログ：`match_start.mode` が `"practice"`、練習の試合の行には `"practice": true` がつく。
+
+## 8. iPhone 向けのビルド（`tools/ios-build.sh`）
+
+```bash
+tools/ios-build.sh device --run     # 実機用にビルドして、つながっている iPhone に入れて起動する
+tools/ios-build.sh device           # 実機用にビルドだけ
+tools/ios-build.sh sim --run        # シミュレータ用（シミュレータのランタイムが要る）
+```
+
+- Unity をバッチで動かして Xcode プロジェクトを `Builds/ios-<device|sim>/xcode` に書き出し（`Assets/ChalkDuel/Editor/IosBuild.cs`）、`xcodebuild` でビルドする。`Builds/` は git に入らない。ログもそこに残る。
+- 署名は自動署名。チームの ID はリポジトリに書かず、環境変数 `CHALKDUEL_IOS_TEAM` でわたす。無ければ Xcode に登録してあるチームが1つのときだけそれを使う（値は表示しない）。
+- bundle identifier は ProjectSettings の値。Unity のはじめの値（`com.DefaultCompany.…`）か空なら、仮に `jp.chalkduel.game`。`CHALKDUEL_IOS_BUNDLE` で変えられる。
+- 横持ち固定（左右どちらの横向きにも回る）。
+- 入れる iPhone は `xcrun devicectl` で見つけたつながっている iPhone の1台目（`CHALKDUEL_IOS_DEVICE` で選べる）。つながっていなければ止まる。
+
+### ほかの Mac でビルドするのに要るもの
+
+くわしい手順（はじめての Mac で上から順にやるもの）は [docs/ios-device-build.md](ios-device-build.md)。
+
+- Unity 6000.3.29f1 と、その iOS Build Support（Unity Hub で足す）。
+- Xcode（16.4 で試した）。`xcode-select -p` が Xcode を指していること。シミュレータ用には iOS のシミュレータのランタイム（`xcodebuild -downloadPlatform iOS`）。
+- 実機用には、Xcode の Settings > Accounts に Apple ID でサインインしてあり、署名の証明書（Apple Development）があること。無いと `xcodebuild` が「No Accounts」「No profiles for 'jp.chalkduel.game'」で止まる（2026-12-03 にこの Mac で実際に出た）。
+- iPhone は USB でつなぎ、「このコンピュータを信頼」と、設定のデベロッパモードを ON にしておく。
+- 環境変数（どれも無くてもよい）：`CHALKDUEL_IOS_TEAM`（チームの ID）、`CHALKDUEL_IOS_DEVICE`、`CHALKDUEL_IOS_SIM`、`CHALKDUEL_IOS_BUNDLE`、`UNITY`（Unity の場所）。人ごとにちがう値はリポジトリに入れない。

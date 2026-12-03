@@ -11,8 +11,8 @@ namespace ChalkDuel.EditorTools
     /// iPhone 向けにビルドしたあと、Info.plist に UIFileSharingEnabled と LSSupportsOpeningDocumentsInPlace を true で足す。
     /// これでアプリの Documents（Application.persistentDataPath。プレイログの logs/ がある）が
     /// 「ファイル」アプリと Mac の Finder から見える（docs/touch-log-design.md の3章）。
-    /// NOTE: この Mac の Unity には iOS のビルド部品が無いので、UnityEditor.iOS.Xcode は使わず、plist を XML としてそのまま直す。
-    ///       iPhone 向けのビルドでの動きは未確認（XML の直し方は EditMode テストで確かめている）。
+    /// UnityEditor.iOS.Xcode は使わず、plist を XML としてそのまま直す（iOS の部品が無い Unity でもコンパイルが通るように）。
+    /// tools/ios-build.sh で書き出した Info.plist に2つのキーが true で入るのを確かめた（2026-12-03）。実機の「ファイル」アプリで見えるかは未確認。
     /// </summary>
     public static class IosFileSharing
     {
