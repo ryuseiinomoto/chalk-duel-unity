@@ -9,7 +9,9 @@ namespace ChalkDuel.Core
         /// </summary>
         private void UpdateFighter(Fighter f, FighterInput inp, float dt)
         {
-            Fighter o = FoeOf(f);
+            // つかみの最中（つかんでいる・つかまれている）は、つかみの相手を相手にする。2対2 で近くにほかの人がいても入れかわらない。
+            // 1対1 ではどちらも「1 - 自分」なので今までと同じ。GrabPartner は null を返さない（いなければ FoeOf）
+            Fighter o = f.InGrab ? GrabPartner(f) : FoeOf(f);
             f.AtkCd = M.Max(0f, f.AtkCd - dt);
             f.ComboT = M.Max(0f, f.ComboT - dt);
             f.Swing = M.Max(0f, f.Swing - dt);

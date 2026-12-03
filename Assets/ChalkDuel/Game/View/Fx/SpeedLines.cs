@@ -128,9 +128,9 @@ namespace ChalkDuel.Game.View
                         break;
                     case SimEventType.Hit:
                     {
-                        // 剣士の3つ目（Combo == 2）は「しめ」（GameRoot と同じ見分け方）
+                        // 弱のコンボの最後（剣士は3つ目、墨は2つ目）は「しめ」（GameRoot と同じ見分け方）
                         Fighter atk = e.Other >= 0 && sim != null ? sim.Fighters[e.Other] : null;
-                        bool finisher = e.Kind == HitKind.Slash && atk != null && atk.Combo == 2;
+                        bool finisher = e.Kind == HitKind.Slash && atk != null && atk.Combo == CharaTable.JabHits(atk.Chara) - 1;
                         if (finisher || e.Value >= BIG_HIT_DMG) Burst(At(e.Pos, 1.1f), BIG_HIT_POWER, BIG_HIT_LIFE);
                         break;
                     }

@@ -151,7 +151,7 @@ namespace ChalkDuel.Game.Cameras
             if (p.Ko && sim.TeamSize > 1) p = sim.Fighters[2];
             Vector3 want = new Vector3(p.Pos.x, p.Pos.y * CamConfig.TARGET_Y_MUL + CamConfig.TARGET_Y_ADD, p.Pos.z);
             CamTarget = Vector3.Lerp(CamTarget, want, Mathf.Min(1f, dt * CamConfig.FOLLOW_RATE));
-            if (LockOnActive) LockOnStep(sim, dt, assistActive);
+            if (LockOnActive) LockOnStep(sim, p, dt, assistActive);
             else
             {
                 AimAssistStep(sim, dt, assistActive, moveX, moveZ);
@@ -174,12 +174,15 @@ namespace ChalkDuel.Game.Cameras
         /// 暴れないように：すぐ近く・真上では回らない、真後ろでは前の回と同じ向きに回り続ける、速さに上限がある。
         /// 相手が高いところにいるときは、見る点を上へ寄せる。
         /// active = false（線を描いている・止めている）のときは回さない。
+        /// p = カメラが追っている人（いつもは P1。チーム戦で P1 が倒れて味方を追っているときはその味方）。
+        /// 向く相手は p から見た sim.FoeOf(p)（チーム戦では、いちばん近い立っている相手。1対1 ではいつも P2）。
+        /// 相手がいない・どちらかが倒れているときは回さない。
         /// </summary>
-        private void LockOnStep(Sim sim, float dt, bool active)
+        private void LockOnStep(Sim sim, Fighter p, float dt, bool active)
         {
-            Fighter p = sim.P1, o = sim.P2;
+            Fighter o = sim.FoeOf(p);
             float wantY = 0f;
-            if (active && !p.Ko && !o.Ko)
+            if (active && o != null && !p.Ko && !o.Ko)
             {
                 float ox = o.Pos.x - p.Pos.x, oz = o.Pos.z - p.Pos.z;
                 float d = Mathf.Sqrt(ox * ox + oz * oz);

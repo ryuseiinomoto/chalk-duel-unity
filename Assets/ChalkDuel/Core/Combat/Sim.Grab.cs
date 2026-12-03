@@ -22,9 +22,9 @@ namespace ChalkDuel.Core
 
         /// <summary>
         /// 外から入力をもらっていない側か（CPU・練習の相手・止まったままの相手）。つかまれたとき一定の速さでふりほどく。
-        /// StepCore のはじめに決める
+        /// 戦う人数（Fighters.Length）ぶん。コンストラクタで作り、StepCore のはじめに決める（2対2 の番号 2・3 はいつも CPU なので true）
         /// </summary>
-        private readonly bool[] autoInput = new bool[2];
+        private readonly bool[] autoInput;
 
         /// <summary>
         /// UpdateFighter から、つかみに関係する入力・状態があるときだけ呼ぶ。

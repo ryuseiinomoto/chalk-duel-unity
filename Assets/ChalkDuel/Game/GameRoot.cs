@@ -417,7 +417,17 @@ namespace ChalkDuel.Game
         public void ToggleControlMode()
         {
             PadSettings.SetMode(PadSettings.Mode == ControlMode.Button ? ControlMode.Gesture : ControlMode.Button);
+            CancelHeldSmash();
             Reader.Reset();
+        }
+
+        /// <summary>
+        /// ためているスマッシュを取り消す（技は出ない。すきもない）。メニューを開いた・閉じた・操作を切りかえたときに、
+        /// Reader.Reset で指を離した扱いになってスマッシュが勝手に出ないようにする
+        /// </summary>
+        private void CancelHeldSmash()
+        {
+            if (Match != null && !Match.CpuP1) Match.CancelHeldSmash(0);
         }
 
         // ---- 練習（サンドバッグ）のダメージの記録（見た目だけ。Core は変えない）----
@@ -527,6 +537,7 @@ namespace ChalkDuel.Game
             if (State != AppState.Play) return;
             Paused = true;
             InputReader.Unlock();
+            CancelHeldSmash();
             Reader.Reset();
         }
 
@@ -535,6 +546,7 @@ namespace ChalkDuel.Game
         {
             PadSettings.Save();
             Paused = false;
+            CancelHeldSmash();
             Reader.Reset();
             if (Match != null) Match.ClearPending(0);
             acc = 0f;

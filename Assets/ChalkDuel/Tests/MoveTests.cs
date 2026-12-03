@@ -391,6 +391,62 @@ namespace ChalkDuel.Tests
             Assert.AreEqual(GroundMove.None, sim.P1.SmashMove);
         }
 
+        // メニューを開いた・閉じた・操作を切りかえた（GameRoot が Sim.CancelHeldSmash を呼ぶ）
+
+        [Test]
+        public void CancelHeldSmash_WhileCharging_NoMoveNoLag()
+        {
+            float hp0 = sim.P2.Hp;
+            Step(In(GroundMove.SmashSide, true));
+            Steps(20, Hold());
+            Assert.AreEqual(GroundMove.SmashSide, sim.P1.SmashMove, "ためている");
+            sim.CancelHeldSmash(0);
+            Assert.IsTrue(sim.Events.Exists(e => e.Type == SimEventType.SmashCancel), "取り消しのできごと");
+            Assert.AreEqual(GroundMove.None, sim.P1.SmashMove);
+            Assert.AreEqual(0f, sim.P1.Lag, "すきはない");
+            // InputReader.Reset のあとは、指を離した入力（SmashHold なし）が来る
+            Steps(60, FrameInput.Idle);
+            Assert.AreEqual(0, Count(SimEventType.GroundMove), "スマッシュは出ない");
+            Assert.AreEqual(hp0, sim.P2.Hp);
+            Assert.AreEqual(0f, sim.P1.Lag, "すきはない");
+        }
+
+        [Test]
+        public void CancelHeldSmash_WhileBuffered_DropsIt()
+        {
+            sim.P1.AtkCd = 0.1f; // まだ出せない
+            Step(In(GroundMove.SmashUp, true));
+            Assert.AreEqual(GroundMove.SmashUp, sim.P1.BufMove, "覚えている");
+            sim.CancelHeldSmash(0);
+            Assert.AreEqual(GroundMove.None, sim.P1.BufMove);
+            Steps(30, FrameInput.Idle);
+            Assert.AreEqual(0, Count(SimEventType.GroundMove));
+            Assert.AreEqual(GroundMove.None, sim.P1.SmashMove);
+        }
+
+        [Test]
+        public void CancelHeldSmash_AfterRelease_StillFires()
+        {
+            // 指を離したあとの振りかぶりは止めない（指を戻して離す「取り消し」と同じ扱い）
+            Step(In(GroundMove.SmashSide)); // 指を置かずに出す → 振りかぶりに入る
+            Assert.AreEqual(GroundMove.SmashSide, sim.P1.SmashMove);
+            Step(FrameInput.Idle); // 離した扱いになる
+            sim.CancelHeldSmash(0);
+            Assert.AreEqual(GroundMove.SmashSide, sim.P1.SmashMove, "振りかぶりは続く");
+            Windup();
+            Assert.AreEqual(1, Count(SimEventType.GroundMove), "出る");
+        }
+
+        [Test]
+        public void CancelHeldSmash_NothingHeld_ChangesNothing()
+        {
+            Step(In(GroundMove.TiltSide));
+            Assert.AreEqual(1, Count(SimEventType.GroundMove));
+            ulong h = sim.StateHash();
+            sim.CancelHeldSmash(0);
+            Assert.AreEqual(h, sim.StateHash(), "強攻撃のすきなどは変えない");
+        }
+
         [Test]
         public void HitWhileCharging_CancelsTheSmash()
         {
