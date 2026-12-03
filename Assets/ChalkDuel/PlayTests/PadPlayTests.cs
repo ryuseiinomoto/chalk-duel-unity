@@ -199,9 +199,11 @@ namespace ChalkDuel.PlayTests
                 Assert.AreEqual(4, TouchLayout.ButtonCount);
 
                 // 攻撃ボタンのタップ → 弱
+                // 弱は今の攻撃（3連コンボ）なので LastMove には残らない。文字と振りで見る（EveryRow と同じ）
                 yield return Ready();
                 yield return Tap(400, BtnPos(TouchLayout.Attack));
-                Assert.AreEqual(GroundMove.Jab, Sim.P1.LastMove, "攻撃ボタン → 弱" + State());
+                Assert.AreEqual("弱", PadToast.Text, "攻撃ボタン → 弱" + State());
+                Assert.Greater(Sim.P1.Swing + Sim.P1.AtkCd, 0f, "弱を振った");
 
                 // 攻撃ボタンを長く押しても気ためにならず、離すと弱
                 yield return Ready();
@@ -210,9 +212,11 @@ namespace ChalkDuel.PlayTests
                 Send(401, TouchPhase.Began, ap, Now());
                 yield return new WaitForSecondsRealtime(PadConfig.HOLD_TIME + 0.2f);
                 Assert.IsFalse(Sim.P1.Charging, "攻撃ボタンでは気をためない");
+                int toasts = PadToast.Count;
                 Send(401, TouchPhase.Ended, ap, Now());
                 yield return Frames(4);
-                Assert.AreEqual(GroundMove.Jab, Sim.P1.LastMove, "長く押しても弱");
+                Assert.Greater(PadToast.Count, toasts, "離したら文字が出る");
+                Assert.AreEqual("弱", PadToast.Text, "長く押しても弱");
 
                 // ダッシュ
                 yield return Ready();
