@@ -84,6 +84,8 @@ namespace ChalkDuel.Game
         /// <summary>最後に当てた相手（チーム戦では相手が2人いるので覚えておく）</summary>
         private readonly int[] comboVictim = new int[MaxFighters];
         private FighterView[] fviews;
+        /// <summary>集中線（決めの瞬間だけ）</summary>
+        private SpeedLines lines;
         /// <summary>床の塗料（確かめ用）</summary>
         public FloorPaint Paint { get { return paint; } }
         public MangaLook Manga { get { return manga; } }
@@ -93,6 +95,8 @@ namespace ChalkDuel.Game
         public ElementFx Elem { get { return elem; } }
         /// <summary>キャラの見た目（当たったところに色を塗るなど、ほかの見た目から使う）</summary>
         public FighterView ViewOf(int id) { return fviews[id]; }
+        /// <summary>集中線（確かめ用）</summary>
+        public SpeedLines Lines { get { return lines; } }
         private SfxPlayer sfx;
         private GameGui gui;
         private float acc;
@@ -124,6 +128,7 @@ namespace ChalkDuel.Game
             moveFx = new MoveFx(transform);
             PadSettings.Load(); // 技パッドとロックオンの「調整」の値
             CamRig = new OrbitCamera(cam);
+            lines = new SpeedLines(this); // 集中線（マンガの見た目のあとにかける。GameRoot が消えたら自分で外れる）
             Reader = new InputReader();
             Log = new PlayLog();
             Reader.LogSink = Log; // 記録するだけ（入力の動きは変えない）
@@ -564,6 +569,7 @@ namespace ChalkDuel.Game
                 CamRig.UpdateTitle();
             }
             post.Update(State == AppState.Play ? Match : null, dt); // タイトルにもどったら KO の画面の効果は消す
+            lines.Update(State == AppState.Play && !Paused ? Match : null, dt);
 
             // 当たったときの粒は、止めている間は止まり、KO のゆっくり再生ではゆっくり動く
             float fxScale = 1f;
@@ -861,6 +867,7 @@ namespace ChalkDuel.Game
                         break;
                 }
             }
+            lines.React(Match, events); // 集中線（一本・大きい当たり・自分の技やダッシュ）
         }
 
         private void OnDestroy()

@@ -64,3 +64,4 @@ PR には、この表と「手で確かめたこと」（エディタで Play・
 - フォント：M PLUS Rounded 1c（Copyright 2016 The Rounded M+ Project Authors）。[SIL Open Font License 1.1](Assets/ChalkDuel/Resources/Fonts/OFL.txt)。`Assets/ChalkDuel/Resources/Fonts/` に入れてある
 - スキン「ねこ耳パーカー」のモデル：`VRM1_Constraint_Twist_Sample` (c) 2022 pixiv Inc.、[VRM Public License 1.0](https://vrm.dev/licenses/1.0/)。配布元は [vrm-c/vrm-specification](https://github.com/vrm-c/vrm-specification/tree/master/samples/VRM1_Constraint_Twist_Sample)。Web 版と同じファイル（絵を小さくしたもの）を `Assets/ChalkDuel/Art/Avatar/Resources/Avatar/girl.vrm` に入れてある。髪と目の色はゲームの中で変えている
 - [UniVRM](https://github.com/vrm-c/UniVRM) v0.131.4（`com.vrmc.gltf`・`com.vrmc.vrm`、MIT License）。VRM のモデルを読みこみ、表情・ばね骨・コンストレイントを動かすのに使う
+- 集中線（`Game/View/Fx/SpeedLines.cs`・`Resources/Shaders/SpeedLines.shader`）：[MirzaBeig/Anime-Speed-Lines](https://github.com/MirzaBeig/Anime-Speed-Lines)（Unlicense）の考え方（角度で線を分けて乱数で太さ・始まりを決める）を参考にした。コードはそのまま使わず、Unity 6 の render graph 用に書き直している
