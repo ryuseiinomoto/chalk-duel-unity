@@ -114,6 +114,23 @@ namespace ChalkDuel.Game
             // アプリを開いたら、タイトルを出さずにひとりの練習場（相手なし）から始める（オーナーの指示 2026-12-03）。
             // タイトル（試合・強さ・キャラ選び）へは、画面の「メニュー」→「タイトルへ」で行く
             StartPractice();
+            OpenDevScreen(System.Environment.GetEnvironmentVariable("CHALKDUEL_SCREEN"));
+        }
+
+        /// <summary>
+        /// 開発用：起動したときに開く画面（シミュレータで画面の収まりを撮るため。環境変数 CHALKDUEL_SCREEN。ふだんは何もしない）。
+        /// title = タイトル、match = 試合のはじめ（「ラウンド 1」）、menu = メニュー、tune = 「調整」。
+        /// シミュレータでは SIMCTL_CHILD_CHALKDUEL_SCREEN=tune xcrun simctl launch … でわたす
+        /// </summary>
+        private void OpenDevScreen(string screen)
+        {
+            switch (screen)
+            {
+                case "title": QuitMatch(); break;
+                case "match": StartMatch(1); break;
+                case "menu": OpenMenu(); break;
+                case "tune": OpenMenu(); gui.OpenTune(); break;
+            }
         }
 
         // ================= 画面の切りかえ（JS: match.js・menu.js・screens.js）=================
