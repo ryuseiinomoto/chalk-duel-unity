@@ -414,12 +414,15 @@ namespace ChalkDuel.PlayTests
                 Assert.Greater(root.Fx.ArcScale(0), 0f, "振りの線");
             }
 
-            // はじいて、置いた点の近くに戻して離しても、取り消しにならずに出る（取り消しの距離ははじめ 0）
+            // 取り消しの距離を 0 にしたとき：はじいて、置いた点の近くに戻して離しても、取り消しにならずに出る
+            // （はじめの値は 15px。「調整」で 0 にした人の動きを確かめる）
+            PadSettings.Cfg.CancelDist = 0f;
             yield return Ready();
             yield return Flick(30, Side, 0.2f, true);
             Assert.AreEqual(GroundMove.SmashSide, Sim.P1.LastMove, "戻して離しても出る");
             Assert.AreEqual(GroundMove.None, Sim.P1.SmashMove, "ためは終わった");
             Assert.AreNotEqual("取り消し", PadToast.Text);
+            PadSettings.Cfg.CancelDist = PadConfig.CANCEL_DIST;
 
             // ダッシュ攻撃（スティックをはじいて、すぐタップ）
             yield return Ready();

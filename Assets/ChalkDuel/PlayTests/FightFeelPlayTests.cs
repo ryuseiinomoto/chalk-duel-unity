@@ -74,6 +74,7 @@ namespace ChalkDuel.PlayTests
             last = InputState.currentTime;
             PadSettings.Load();
             PadSettings.Cfg.Reset();
+            PadSettings.SetMode(ControlMode.Gesture, false); // このテストはジェスチャー（技パッド・2本指のつかみ）の確認。はじめの操作はボタンなので切りかえる（端末には書かない）
             PadSettings.LockRate = CamConfig.LOCK_RATE;
             oldLock = root.CamRig.LockOn;
             if (!oldLock) root.CamRig.SetLockOn(true);

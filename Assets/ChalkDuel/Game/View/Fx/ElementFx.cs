@@ -220,7 +220,7 @@ namespace ChalkDuel.Game.View
                     if (Chance(0.4f))
                         fx.Emit(PaintBrushes.SP_GLOW, true, p, v * 0.15f + Vector3.up * Rand(0.6f, 1.8f) + RandDir() * 0.4f, Lit(core, 1.1f),
                             Rand(0.25f, 0.4f), 0.04f, Rand(0.22f, 0.4f), -2.5f, 2.5f, 0f, 0f, 0f, 1.3f);
-                    
+
                     // 火の粉
                     if (Chance(0.35f))
                         fx.Emit(PaintBrushes.SP_SPARK, true, p, v * 0.3f + RandDir() * 1.8f + Vector3.up * 1.5f, Lit(hot, 1.6f),
