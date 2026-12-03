@@ -248,6 +248,55 @@ namespace ChalkDuel.Tests
             Assert.AreEqual(GroundMove.None, sim.P1.BufMove);
         }
 
+        [Test]
+        public void HeldSmash_DuringStun_IsKept_AndStartsWhenFree_ThenFires()
+        {
+            // B-4（言い直し）：ひるみ・ほかの技の途中でも、指を置いている間のスマッシュは捨てない
+            sim.P1.Stun = 0.5f;
+            Step(In(GroundMove.SmashSide, true));
+            int n = 0;
+            while (sim.P1.SmashMove == GroundMove.None && n < 120)
+            {
+                Step(Hold(0));
+                n++;
+            }
+            Assert.AreEqual(0, Count(SimEventType.MoveDropped), "ひるみの間も捨てない");
+            Assert.AreEqual(GroundMove.SmashSide, sim.P1.SmashMove, "ひるみが終わった回にためはじめる");
+            Assert.Greater(n * Rules.STEP_DT, Rules.MOVE_BUFFER, "MOVE_BUFFER より長く待った");
+            Steps(Rules.SMASH_WINDUP_FRAMES, Hold(1));
+            Step(FrameInput.Idle); // 離す
+            Assert.AreEqual(1, Count(SimEventType.GroundMove), "離したら出る");
+            Assert.AreEqual(1, sim.P1.LastMoveStage);
+        }
+
+        [Test]
+        public void Scenario_A_TwoFoeSlashesDuringCharge_ChargeGoesOn_ThenFires()
+        {
+            // 通しの確認 (a)：ためている間に相手の斬りを 2 回もらっても、ためは続き、離すと出る（相手は本当に斬る）
+            sim.PadRules = true;
+            StartCharge();
+            float hp = sim.P1.Hp;
+            FrameInput atk = new FrameInput();
+            atk.Attack = true;
+            int slashes = 0;
+            for (int i = 0; i < 120 && slashes < 2; i++)
+            {
+                bool ready = sim.P2.AtkCd <= 0f && sim.HitStop <= 0f;
+                sim.P2.Pos = new Vec3(0f, 0f, 2f);
+                sim.P2.Vel = Vec3.Zero;
+                sim.P2.Yaw = M.PI;
+                Step(Hold(2), ready ? atk : FrameInput.Idle);
+                if (ready && log.Exists(e => e.Type == SimEventType.Swing && e.Who == 1 && e.Value == slashes)) slashes++;
+            }
+            Assert.AreEqual(2, slashes, "相手が 2 回斬った");
+            Assert.AreEqual(2, log.FindAll(e => e.Type == SimEventType.Blocked && e.Reason == BlockReason.Armor).Count, "2 回ともこらえた");
+            Assert.AreEqual(hp, sim.P1.Hp);
+            Assert.AreEqual(GroundMove.SmashSide, sim.P1.SmashMove, "ためは続く");
+            Step(FrameInput.Idle); // 離す
+            Assert.AreEqual(1, Count(SimEventType.GroundMove), "離したら出る");
+            Assert.AreEqual(2, sim.P1.LastMoveStage);
+        }
+
         // ---------------- I. 技パッドの決まりでの斬りの数字 ----------------
 
         [TestCase(true)]
