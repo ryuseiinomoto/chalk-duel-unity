@@ -45,11 +45,11 @@ namespace ChalkDuel.PlayTests
                 Assert.IsTrue(Sim.FoeAbsent);
                 Transform mark = root.transform.Find("SoloMark");
                 Assert.IsNotNull(mark, "床の印がない");
-                // 自分を印の手前（少し横。自分の体が印にかぶらないように）に置いて、カメラが落ち着くのを待つ
+                // 自分を印の手前に置いて（まっすぐ前。ロックオンで自分と的が一直線になる、いちばん隠れやすい置き方）、カメラが落ち着くのを待つ
                 Vec3 h = Sim.PracticeHome;
                 for (int i = 0; i < 60; i++)
                 {
-                    Sim.P1.Pos = new Vec3(h.x - 3.5f, 0f, h.z + 1.6f);
+                    Sim.P1.Pos = new Vec3(h.x - 4f, 0f, h.z);
                     Sim.P1.Vel = Vec3.Zero;
                     yield return null;
                 }
@@ -57,6 +57,15 @@ namespace ChalkDuel.PlayTests
                 Assert.IsTrue(mark.gameObject.activeSelf, "床の印が出ている");
                 Assert.AreEqual(h.x, mark.position.x, 1e-3f);
                 Assert.AreEqual(h.z, mark.position.z, 1e-3f);
+                Transform post = mark.Find("Post");
+                Assert.IsNotNull(post, "柱がない");
+                Assert.IsNull(post.GetComponent<Collider>(), "柱は見た目だけ");
+                // ゲームのカメラから柱のてっぺんが見えるか（画面の中・カメラの前）
+                Vector3 top = new Vector3(h.x, 1.8f, h.z);
+                Vector3 vp = Camera.main.WorldToViewportPoint(top);
+                Debug.Log("[SoloPractice] 柱のてっぺんの画面の位置 " + vp);
+                Assert.Greater(vp.z, 0f, "カメラの前");
+                Assert.IsTrue(vp.x > 0f && vp.x < 1f && vp.y > 0f && vp.y < 1f, "画面の中 " + vp);
                 SaveShot("52-solo-arena");
                 SaveTopShot("52-solo-mark-top", mark.position);
 

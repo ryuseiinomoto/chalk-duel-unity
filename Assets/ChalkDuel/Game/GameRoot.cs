@@ -164,8 +164,9 @@ namespace ChalkDuel.Game
         }
 
         /// <summary>
-        /// 床のチョークの「×」（練習の相手なしのときのロックオンの的）。Core の相手の元の場所（Sim.PracticeHome）に置く。
-        /// 細長い板を2枚、斜めに重ねるだけ。当たりはない（Prim.Make がコライダーを消す）
+        /// 練習の相手なしのときのロックオンの的：床のチョークの「×」と、その真ん中に立てた細いチョークの柱。
+        /// Core の相手の元の場所（Sim.PracticeHome）に置く。見た目だけで、当たりはない（Prim.Make がコライダーを消す）。
+        /// 柱は、ロックオンのカメラで床の「×」が自分の体のうしろに隠れるため（設計の返事 2026-12-03）
         /// </summary>
         private static GameObject BuildSoloMark(Transform parent)
         {
@@ -180,12 +181,17 @@ namespace ChalkDuel.Game
                 bar.transform.localRotation = Quaternion.Euler(0f, k == 0 ? 45f : -45f, 0f);
                 bar.transform.localScale = new Vector3(SoloMarkLen, 0.01f, SoloMarkW);
             }
+            // 柱（円柱の高さは scale.y の 2 倍なので、半分をわたして、床から立つように半分の高さに置く）
+            GameObject post = Prim.Make(PrimitiveType.Cylinder, g.transform, m, "Post");
+            post.transform.localPosition = new Vector3(0f, SoloPostH / 2f, 0f);
+            post.transform.localScale = new Vector3(SoloPostW, SoloPostH / 2f, SoloPostW);
             g.SetActive(false);
             return g;
         }
 
-        // 床の「×」の大きさ（見た目だけ。数字は仮）
+        // 床の「×」と柱の大きさ（見た目だけ。数字は仮）
         private const float SoloMarkLen = 1.3f, SoloMarkW = 0.12f, SoloMarkY = 0.015f;
+        private const float SoloPostH = 1.8f, SoloPostW = 0.08f;
 
         public void SetChara(CharaId c)
         {
