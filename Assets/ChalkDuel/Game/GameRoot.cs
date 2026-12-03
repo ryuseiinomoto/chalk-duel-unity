@@ -345,7 +345,6 @@ namespace ChalkDuel.Game
         /// <summary>Core で起きたことから、音・粒・ゆれ・文字を出す（JS ではルールの関数の中に直接書いてあった）</summary>
         private void HandleEvents(List<SimEvent> events)
         {
-            lines.React(Match, events); // 集中線（一本・大きい当たり・自分の技やダッシュ）
             for (int i = 0; i < events.Count; i++)
             {
                 SimEvent e = events[i];
@@ -451,6 +450,7 @@ namespace ChalkDuel.Game
                         break;
                 }
             }
+            lines.React(Match, events); // 集中線（一本・大きい当たり・自分の技やダッシュ）
         }
 
         private void OnGUI()
