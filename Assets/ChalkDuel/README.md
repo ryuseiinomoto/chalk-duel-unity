@@ -56,7 +56,7 @@ P・M・Esc メニュー、H 技の表。
   `Game/View/Fx/MangaLook.cs`・`Resources/Shaders/MangaLook.shader`、数値は `FxConfig` の `MANGA_*`。タイトルとメニューの「見た目：マンガ／ふつう」で切りかえる（PlayerPrefs `chalkduel-look`）
 - カメラは肩ごし（右へ 0.85 m、距離 6 m。`CamConfig.SHOULDER`・`DIST0`）、照準はまん中をあけた十字
 
-確かめ方：エディタを閉じて `tools/unity-check.sh`（コンパイル・EditMode・PlayMode の場面の絵を `Logs/unity-check/shots/` に出す）。
+確かめ方：エディタを閉じて `tools/unity-check.sh`（コンパイル・EditMode・PlayMode の場面の絵を `Logs/unity-check/shots/` に出す）。画面なし（`-batchmode`）で動くあいだは音を出さない（`Bootstrap.MuteWhenBatchMode`）。
 Mac 用のアプリは ChalkDuel > 開発 > Mac 用のアプリを作る（`Builds/ChalkDuel.app`）。
 アプリの自動撮影（開発用、`Game/AutoShot.cs`）：`Builds/ChalkDuel.app/Contents/MacOS/chalk-duel-unity -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -chalkduel-autoshot 保存先`。
 タイトル → 試合（自分も CPU）→ 当たった直後 → メニュー → 結果 を文字やボタンごと PNG に撮って、アプリを閉じる。`-chalkduel-skin chalk|sumi|neko`・`-chalkduel-chara ken|yumi`・`-chalkduel-mode 1v1|2v2` も付けられる（選んだスキンはアプリに覚えられる）。
