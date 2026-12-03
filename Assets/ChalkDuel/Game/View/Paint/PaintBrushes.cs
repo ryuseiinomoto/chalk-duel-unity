@@ -23,6 +23,8 @@ namespace ChalkDuel.Game.View
         public const int SPRITE_COLS = 4, SPRITE_ROWS = 2;
         public const int SPRITE_CELL = 64;
         public const int SP_GLOW = 0, SP_STAR = 1, SP_RING = 2, SP_PUFF = 3, SP_DROP = 4, SP_SPARK = 5;
+        /// <summary>横にまっすぐな光の線（はしだけ少しうすい。いなずま・氷のとげ用）</summary>
+        public const int SP_BEAM = 6;
 
         private static Texture2D brushes, sprites;
 
@@ -282,6 +284,9 @@ namespace ChalkDuel.Game.View
                                 break;
                             case SP_SPARK:
                                 a = Mathf.Exp(-(u * u * 3f + v * v * 60f)) * Mathf.Clamp01(1f - Mathf.Abs(u));
+                                break;
+                            case SP_BEAM:
+                                a = (Mathf.Exp(-v * v * 45f) * 0.6f + Mathf.Exp(-v * v * 400f) * 0.4f) * Mathf.Clamp01((1f - Mathf.Abs(u)) / 0.12f);
                                 break;
                         }
                         if (x == 0 || y == 0 || x == SPRITE_CELL - 1 || y == SPRITE_CELL - 1) a = 0f;
