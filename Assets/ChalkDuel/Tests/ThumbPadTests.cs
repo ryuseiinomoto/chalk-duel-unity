@@ -594,6 +594,28 @@ namespace ChalkDuel.Tests
             CollectionAssert.Contains(a, PadEvent.DrawEnd);
         }
 
+        // ---------------- ボタン操作の攻撃ボタン（NoHold） ----------------
+
+        [Test]
+        public void NoHold_LongPressIsJab_NotHold()
+        {
+            pad.Down(t, O, false, true);
+            Stay(O, PadConfig.HOLD_TIME + 0.4);
+            Assert.AreEqual(PadPhase.Pending, pad.Phase, "攻撃ボタンでは長押しにならない");
+            Assert.AreEqual(PadEvent.Jab, Up(O), "長く押しても離せば弱");
+        }
+
+        [Test]
+        public void NoHold_StillTiltsAndSmashes()
+        {
+            pad.Down(t, O, false, true);
+            Slide(O, P(60f, 0f), 250f);
+            Assert.AreEqual(PadEvent.Tilt, Up(P(60f, 0f)), "なでる → 強");
+            pad.Down(t, O, false, true);
+            Slide(O, P(60f, 0f), 1500f);
+            Assert.AreEqual(PadEvent.SmashStart, seen, "はじく → スマッシュ");
+        }
+
         // ---------------- スティックをはじく ----------------
 
         [Test]
@@ -611,6 +633,19 @@ namespace ChalkDuel.Tests
             Assert.IsFalse(sf.Update(1.1, 0.5f));
             Assert.IsFalse(sf.Update(1.2, 0.7f));
             Assert.IsFalse(sf.Update(1.3, 0.9f), "ゆっくり倒したのはダッシュにならない");
+        }
+
+        [Test]
+        public void StickFlick_EasierThanBefore()
+        {
+            // iPhone で「ダッシュがしづらい」(2026-12-03)：0.15 秒で 8 割まで倒しても出る（前は 0.12 秒で 85% が要った）
+            StickFlick sf = new StickFlick(cfg);
+            sf.Reset(0.0);
+            Assert.IsFalse(sf.Update(0.05, 0.3f));
+            Assert.IsTrue(sf.Update(0.2, 0.8f), "0.15 秒で 80%");
+            // 歩いている途中（4 割ちょっとまで戻す）からでも、またはじける
+            Assert.IsFalse(sf.Update(0.5, 0.44f));
+            Assert.IsTrue(sf.Update(0.6, 0.8f), "半分くらいまで戻せば、またはじける");
         }
     }
 }

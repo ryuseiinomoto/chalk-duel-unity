@@ -294,6 +294,8 @@ namespace ChalkDuel.Game.Inputs
             int stage = PadStageNow();
             // 技パッドの長押し：1段目に入るまでは気をためない（JS: chargeHold !== null）
             if (padCharge && stage >= 1) charge = true;
+            // ボタン操作の「ため」ボタン（押している間すぐ。Web 版と同じ）
+            if (chargeBtnId != NoTouch) charge = true;
             float fx = Mathf.Sin(camYaw), fz = Mathf.Cos(camYaw);
             float rx = fz, rz = -fx;
             float mx = fx * iy + rx * ix, mz = fz * iy + rz * ix;

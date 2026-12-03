@@ -84,12 +84,15 @@ namespace ChalkDuel.Game.Inputs
             float s = Mathf.Clamp(Mathf.Min(cw, ch * ViewConfig.HUD_ASPECT) / ViewConfig.HUD_BASE, ViewConfig.HUD_MIN, ViewConfig.HUD_MAX) * k;
             float lw = LINE_W * k;
 
-            // ボタン（ジャンプだけ）
+            bool buttons = PadSettings.Mode == ControlMode.Button;
+            // ボタン（ジェスチャーはジャンプだけ。ボタン操作は 攻撃・ジャンプ・ダッシュ・ため）
             for (int i = 0; i < TouchLayout.ButtonCount; i++)
             {
                 Vector2 c;
                 float r;
                 TouchLayout.Button(i, sw, sh, out c, out r);
+                bool held = (i == TouchLayout.Charge && rd.ChargeButtonHeld) || (i == TouchLayout.Attack && buttons && rd.PadPhase != PadPhase.Idle);
+                if (held) Disc(c, r, A(i == TouchLayout.Charge ? cCharge : cDim, ALPHA)); // 押している間（ためは黄色）
                 Ring(c, r, lw, A(cChalk, ALPHA));
                 Txt(TouchLayout.Labels[i], c.x, c.y, Mathf.Max(11f * k, r * 0.42f), A(cChalk, ALPHA), TextAnchor.MiddleCenter);
             }
@@ -108,6 +111,22 @@ namespace ChalkDuel.Game.Inputs
                 Txt("ここで移動（はじくとダッシュ）", sw * 0.18f, sh * 0.78f, 14f * s, A(cDim, ALPHA), TextAnchor.MiddleCenter);
             }
 
+            // ボタン操作の案内（描いていないとき）。ボタンより上の、右側のまん中あたり
+            if (buttons)
+            {
+                if (!rd.StrokeActive && rd.PadTrail.Count == 0)
+                {
+                    float x = sw * (TouchLayout.STICK_ZONE + 1f) * 0.5f;
+                    float size = Mathf.Max(10f * k, 12f * s);
+                    Color hc = A(cDim, ALPHA);
+                    bool ok = sim.P1.Ki >= Rules.SKILL_COST;
+                    Txt("右側をなぞると気の技：まっすぐ・まる・ジグザグ", x, sh * 0.30f, size, hc, TextAnchor.MiddleCenter);
+                    Txt(ok ? "（今出せる！）" : "（気が半分いる。「ため」を押したままでたまる）", x, sh * 0.30f + size * 1.7f, size, ok ? A(cP1, ALPHA) : hc, TextAnchor.MiddleCenter);
+                }
+                DrawTrail(rd.PadTrail, k);
+                return;
+            }
+
             // 技パッドの案内（指を置いていないとき）
             if (rd.PadPhase == PadPhase.Idle && rd.PadTrail.Count == 0 && !rd.StrokeActive)
             {
@@ -115,7 +134,7 @@ namespace ChalkDuel.Game.Inputs
                 float size = Mathf.Max(10f * k, 12f * s);
                 Color hc = A(cDim, ALPHA);
                 Txt("タップ＝弱　なでる＝強　はじく＝スマッシュ", x, sh * 0.52f, size, hc, TextAnchor.MiddleCenter);
-                Txt(sim.P1.Ki >= Rules.SKILL_COST ? "長押し＝ため　長押しして描く＝技" : "長押し＝ため（描く技は気が半分いる）", x, sh * 0.52f + size * 1.7f, size, hc, TextAnchor.MiddleCenter);
+                Txt(sim.P1.Ki >= Rules.SKILL_COST ? "長押し＝ため　長押しして描く＝技（まる・ジグザグはなぞるだけでも）" : "長押し＝ため（描く技は気が半分いる）", x, sh * 0.52f + size * 1.7f, size, hc, TextAnchor.MiddleCenter);
             }
 
             // 長押しのため中

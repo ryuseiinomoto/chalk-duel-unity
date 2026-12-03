@@ -90,6 +90,8 @@ namespace ChalkDuel.PlayTests
             set.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             set.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             ts = InputSystem.AddDevice<Touchscreen>();
+            ControlMode oldMode = PadSettings.Mode;
+            PadSettings.SetMode(ControlMode.Gesture, false); // このテストはジェスチャー（技パッド）の指を流す
             GameRoot root = null;
             string path = null;
             try
@@ -174,6 +176,7 @@ namespace ChalkDuel.PlayTests
             {
                 if (root != null) root.Log.Close();
                 if (ts != null) InputSystem.RemoveDevice(ts);
+                PadSettings.SetMode(oldMode, false);
                 set = InputSystem.settings;
                 set.backgroundBehavior = oldBg;
                 set.editorInputBehaviorInPlayMode = oldEd;

@@ -7,6 +7,15 @@ namespace ChalkDuel.Game.Inputs
     /// 技パッドとロックオンの「調整」の値（docs/thumb-pad-design.md）。端末（PlayerPrefs）に覚えさせる。
     /// メニューの「調整」のスライダーがこの Items を読んで書く。
     /// </summary>
+    /// <summary>スマホの右手の操作のしかた</summary>
+    public enum ControlMode
+    {
+        /// <summary>ボタン：攻撃・ジャンプ・ダッシュ・ためのボタン＋右側をなぞると描く技（Web 版に近い）</summary>
+        Button,
+        /// <summary>ジェスチャー：右側の技パッド（タップ・なでる・はじく・長押し・長押しして描く）</summary>
+        Gesture,
+    }
+
     public static class PadSettings
     {
         /// <summary>技パッド・スティックの分け目の数字（InputReader が使う）</summary>
@@ -15,7 +24,31 @@ namespace ChalkDuel.Game.Inputs
         public static float LockRate = CamConfig.LOCK_RATE;
 
         private const string Prefix = "chalkduel-pad-";
+        private const string ModeKey = Prefix + "mode";
         private static bool loaded;
+        private static ControlMode mode = ControlMode.Button;
+
+        /// <summary>
+        /// スマホの右手の操作（はじめはボタン。iPhone で「ボタンを戻してみよ」(2026-12-03)）。メニューで切りかえ、端末に覚えさせる。
+        /// テストは SetMode(m, false) で、端末に書かずに切りかえる。
+        /// </summary>
+        public static ControlMode Mode
+        {
+            get
+            {
+                Load();
+                return mode;
+            }
+        }
+
+        public static void SetMode(ControlMode m, bool save = true)
+        {
+            Load();
+            mode = m;
+            if (!save) return;
+            PlayerPrefs.SetInt(ModeKey, (int)m);
+            PlayerPrefs.Save();
+        }
 
         /// <summary>スライダー1つぶん</summary>
         public sealed class Item
@@ -54,6 +87,8 @@ namespace ChalkDuel.Game.Inputs
             new Item("pinch", "つかみのちぢめる割合", "", 0.1f, 0.7f, 0.01f, PadConfig.PINCH_SHRINK, () => Cfg.PinchShrink, v => Cfg.PinchShrink = v),
             new Item("pinchtime", "つかみの時間", "秒", 0.2f, 1.5f, 0.05f, PadConfig.PINCH_TIMEOUT, () => Cfg.PinchTimeout, v => Cfg.PinchTimeout = v),
             new Item("pinchmin", "つかみの2本の最小の間", "px", 10f, 120f, 1f, PadConfig.PINCH_MIN_START, () => Cfg.PinchMinStart, v => Cfg.PinchMinStart = v),
+            new Item("stickt", "ダッシュ：はじく時間", "秒", 0.08f, 0.4f, 0.01f, PadConfig.STICK_FLICK_TIME, () => Cfg.StickFlickTime, v => Cfg.StickFlickTime = v),
+            new Item("stickf", "ダッシュ：倒す深さ", "（輪の割合）", 0.55f, 1.0f, 0.05f, PadConfig.STICK_FLICK_FRAC, () => Cfg.StickFlickFrac, v => Cfg.StickFlickFrac = v),
             new Item("lock", "ロックオンの回る速さ", "/秒", 1f, 20f, 0.5f, CamConfig.LOCK_RATE, () => LockRate, v => LockRate = v),
         };
 
@@ -62,6 +97,8 @@ namespace ChalkDuel.Game.Inputs
         {
             if (loaded) return;
             loaded = true;
+            int m = PlayerPrefs.GetInt(ModeKey, (int)ControlMode.Button);
+            mode = m == (int)ControlMode.Gesture ? ControlMode.Gesture : ControlMode.Button;
             for (int i = 0; i < Items.Length; i++)
             {
                 Item it = Items[i];

@@ -98,6 +98,11 @@ namespace ChalkDuel.Core
         /// 置いたときに決め、離すまで変えない（連打の時間が切れても長押しにならない）
         /// </summary>
         public bool Mash { get; private set; }
+        /// <summary>
+        /// この指は長押し（気ため・描く）にしない（ボタン操作の「攻撃」ボタンの指。ためと描くは別のボタン・場所でする）。
+        /// 動かさずに離したら、押していた長さに関係なくタップ。なでる・はじくは見分ける
+        /// </summary>
+        public bool NoHold { get; private set; }
         /// <summary>最後にタップ（Jab）で離した時刻</summary>
         private double lastJabT = double.NegativeInfinity;
         /// <summary>秒をくらべるときのゆとり。float の 0.3f は 0.3 より少し大きいので、ちょうど 0.3 秒で長押しになるように</summary>
@@ -115,9 +120,10 @@ namespace ChalkDuel.Core
         public bool Active { get { return Phase != PadPhase.Idle; } }
 
         /// <summary>指を置いた。comboActive = 弱のコンボが続いている（Core の Fighter.ComboT）</summary>
-        public PadEvent Down(double t, Vec2 p, bool comboActive = false)
+        public PadEvent Down(double t, Vec2 p, bool comboActive = false, bool noHold = false)
         {
             Mash = comboActive || t - lastJabT <= Cfg.MashWindow;
+            NoHold = noHold;
             Phase = PadPhase.Pending;
             Dir = PadDir.None;
             Start = p;
@@ -198,7 +204,7 @@ namespace ChalkDuel.Core
         /// <summary>時間が進んだ（指が動いていないコマでも毎コマ呼ぶ）。動かさずに HoldTime たったら長押し</summary>
         public PadEvent Tick(double t)
         {
-            if (Phase != PadPhase.Pending || Mash) return PadEvent.None;
+            if (Phase != PadPhase.Pending || Mash || NoHold) return PadEvent.None;
             if (t - T0 + Eps >= Cfg.HoldTime && MaxDist < Cfg.TapDist)
             {
                 Phase = PadPhase.Hold;
@@ -221,7 +227,7 @@ namespace ChalkDuel.Core
                 case PadPhase.Pending:
                     if (MaxDist < Cfg.TapDist)
                     {
-                        if (Mash || t - T0 + Eps < Cfg.TapTime) r = PadEvent.Jab; // 連打中は長さに関係なくタップ
+                        if (Mash || NoHold || t - T0 + Eps < Cfg.TapTime) r = PadEvent.Jab; // 連打中・攻撃ボタンは長さに関係なくタップ
                         else if (t - T0 + Eps >= Cfg.HoldTime) r = PadEvent.HoldEnd; // Tick を待たずに離した長押し
                         else r = PadEvent.Miss;
                     }

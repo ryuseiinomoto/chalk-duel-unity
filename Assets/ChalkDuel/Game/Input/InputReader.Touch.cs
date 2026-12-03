@@ -14,10 +14,14 @@ namespace ChalkDuel.Game.Inputs
     /// タッチ（スマホ）の操作。カメラは自動のロックオン、右親指は技だけ（docs/thumb-pad-design.md）。
     /// 指を置いた場所で役目が決まる：
     ///  - 画面の上の「≡ メニュー」：GameGui が受ける
-    ///  - 右下のすみの丸：ジャンプ
+    ///  - 右下のボタン：ジャンプ（ボタン操作のときは 攻撃・ダッシュ・ため も）
     ///  - 左 40%：スティック（指を置いたところが中心）。はじくとダッシュ
-    ///  - のこりの右側：技パッド（タップ＝弱、なでる＝強、はじく＝スマッシュ、長押し＝ため、長押しから描く＝描く技）
-    ///  - 右側に2本目の指：つかみの構え（2本の間をちぢめるとつかむ。docs/thumb-pad-design.md の 9 章）
+    ///  - のこりの右側：
+    ///    - ジェスチャー：技パッド（タップ＝弱、なでる＝強、はじく＝スマッシュ、長押し＝ため、長押しから描く＝描く技。
+    ///      長押しせずに「まる」「ジグザグ」を描いても描く技になる）
+    ///    - ボタン操作：なぞると描く技（ちょんと触ると攻撃）。攻撃ボタンの指はタップ＝弱、なでる＝強、はじく＝スマッシュ（長押しはない）
+    ///  どちらにするかは PadSettings.Mode（メニューの「操作」で切りかえる）。
+    ///  - 右側に2本目の指（ジェスチャーのときだけ）：つかみの構え（2本の間をちぢめるとつかむ。docs/thumb-pad-design.md の 9 章）
     /// 指は何本でも同時に使える。技パッドは指1本だけ。右側の2本目はつかみの構えだけに使い、3本目は何もしない。
     /// 技パッドの見分けは Core の ThumbPad（UnityEngine を使わないので EditMode でテストできる）。
     /// 長さ・速さは TouchLayout.CssPx で CSS ピクセルにそろえてから ThumbPad にわたす。時刻は指のできごとの時刻（InputState の秒）。
@@ -37,7 +41,12 @@ namespace ChalkDuel.Game.Inputs
 
         private int joyId = NoTouch;           // JS: joy
         private Vector2 joyOrigin, joyPos;
-        private int padId = NoTouch;           // 技パッドの指
+        private int padId = NoTouch;           // 技パッドの指（ボタン操作では攻撃ボタンの指）
+        private int chargeBtnId = NoTouch;     // ボタン操作の「ため」ボタンの指
+        // 技パッドの指の通った点（画面のピクセル、左上が原点）と時刻（Time.unscaledTimeAsDouble）。長押しせずに描いた線を見分けるのに使う
+        private readonly List<Vec2> padPts = new List<Vec2>(256);
+        private readonly List<double> padPtsT = new List<double>(256);
+        private const int PadPtsMax = 600;
         private int strokeTouchId = NoTouch;   // 技パッドで描いている線の指（= padId）
         private bool strokeFromPad;
         private double lastTouchPoll;
@@ -72,6 +81,8 @@ namespace ChalkDuel.Game.Inputs
         public Vector2 JoyPos { get { return joyPos; } }
         /// <summary>技パッドで気をためている（長押し）</summary>
         public bool PadCharging { get { return padCharge; } }
+        /// <summary>ボタン操作の「ため」ボタンを押している</summary>
+        public bool ChargeButtonHeld { get { return chargeBtnId != NoTouch; } }
         /// <summary>技パッドのいまの段階（TouchOverlay・テスト用）</summary>
         public PadPhase PadPhase { get { return pad != null ? pad.Phase : PadPhase.Idle; } }
 
@@ -101,6 +112,9 @@ namespace ChalkDuel.Game.Inputs
         {
             joyId = NoTouch;
             padId = NoTouch;
+            chargeBtnId = NoTouch;
+            padPts.Clear();
+            padPtsT.Clear();
             if (pad != null) pad.Cancel();
             grabA = NoTouch;
             grabB = NoTouch;
@@ -132,7 +146,7 @@ namespace ChalkDuel.Game.Inputs
 
         private bool Tracked(int id)
         {
-            return id == joyId || id == padId || id == strokeTouchId || id == grabA || id == grabB;
+            return id == joyId || id == padId || id == strokeTouchId || id == chargeBtnId || id == grabA || id == grabB;
         }
 
         /// <summary>指を読む。指が1本でも画面にふれていれば true（そのコマはマウスのボタンを読まない）</summary>
@@ -193,6 +207,26 @@ namespace ChalkDuel.Game.Inputs
                 pendJump = true;
                 return TouchRole.Jump;
             }
+            bool buttons = PadSettings.Mode == ControlMode.Button;
+            if (buttons)
+            {
+                if (TouchLayout.HitButton(TouchLayout.Attack, p, sw, sh))
+                {
+                    if (padId != NoTouch) return TouchRole.None;
+                    StartPad(id, p, t, k, true);
+                    return TouchRole.Attack;
+                }
+                if (TouchLayout.HitButton(TouchLayout.Dash, p, sw, sh))
+                {
+                    pendDash = true;
+                    return TouchRole.Dash;
+                }
+                if (TouchLayout.HitButton(TouchLayout.Charge, p, sw, sh))
+                {
+                    if (chargeBtnId == NoTouch) chargeBtnId = id;
+                    return TouchRole.Charge;
+                }
+            }
             if (!TouchLayout.InPad(p, sw))
             {
                 if (joyId != NoTouch) return TouchRole.None;
@@ -202,7 +236,15 @@ namespace ChalkDuel.Game.Inputs
                 stickFlick.Reset(t);
                 return TouchRole.Stick;
             }
-            // 構えの2本がまだ置いてある間は、右側のほかの指は何もしない（右側の2本指は、ほかの操作に使わない）
+            if (buttons)
+            {
+                // ボタン操作：右側はなぞると描く技（ちょんと触るだけなら攻撃。Web 版の描くエリアと同じ）
+                if (StrokeActive) return TouchRole.DrawBusy;
+                BeginStroke(p, false);
+                strokeTouchId = id;
+                return TouchRole.Draw;
+            }
+            // ジェスチャー：構えの2本がまだ置いてある間は、右側のほかの指は何もしない（右側の2本指は、ほかの操作に使わない）
             if (grabA != NoTouch || grabB != NoTouch)
             {
                 GrabStray("extra");
@@ -211,13 +253,79 @@ namespace ChalkDuel.Game.Inputs
             // 右側に2本目：つかみの構え
             if (padId != NoTouch) return GrabDown(id, p, t, k);
             if (StrokeActive) return TouchRole.None;
+            StartPad(id, p, t, k, false);
+            return TouchRole.Pad;
+        }
+
+        /// <summary>技パッドの指にする。noHold = 長押し（気ため・描く）にしない（ボタン操作の攻撃ボタン）</summary>
+        private void StartPad(int id, Vector2 p, double t, float k, bool noHold)
+        {
             padId = id;
             padPos = p;
-            pad.Down(t, Css(p, k), ComboActive);
+            pad.Down(t, Css(p, k), ComboActive, noHold);
             padSent = GroundMove.None;
             PadTrail.Clear();
             AddTrail(p);
-            return TouchRole.Pad;
+            padPts.Clear();
+            padPtsT.Clear();
+            AddPadPt(p, k);
+        }
+
+        /// <summary>技パッドの指の点をためる（前の点から 3 CSS ピクセルより動いたときだけ。描く線と同じ）</summary>
+        private void AddPadPt(Vector2 p, float k)
+        {
+            if (padPts.Count >= PadPtsMax) return;
+            if (padPts.Count > 0)
+            {
+                Vec2 l = padPts[padPts.Count - 1];
+                float dx = p.x - l.x, dy = p.y - l.y;
+                float min = GestureConfig.STROKE_MIN_STEP * k;
+                if (dx * dx + dy * dy <= min * min) return;
+            }
+            padPts.Add(new Vec2(p.x, p.y));
+            padPtsT.Add(Time.unscaledTimeAsDouble);
+        }
+
+        /// <summary>
+        /// 長押しせずに描いた線か（ジェスチャーのとき、なでる・はじくと見分けた指を離したときに見る）。
+        /// 「まる」と、角が2つ以上の「ジグザグ」だけ（まっすぐは強攻撃・スマッシュと区別できないので、長押ししてから描く）。
+        /// 角1つのジグザグは、はじいて戻した指と見分けられないので入れない。
+        /// </summary>
+        private bool IsDirectDraw(PadEvent r)
+        {
+            if (pad.NoHold) return false;
+            if (r != PadEvent.Tilt && r != PadEvent.SmashRelease && r != PadEvent.SmashCancel) return false;
+            if (padPts.Count < 6) return false;
+            GestureResult g = ChalkDuel.Core.Gesture.Recognize(padPts, Screen.width, Screen.height);
+            return g.Type == GestureType.Circle || (g.Type == GestureType.Zigzag && g.Corners >= GestureConfig.ZIG_MIN_CORNERS);
+        }
+
+        /// <summary>長押しせずに描いた線を、描く技としてわたす。はじいてスマッシュをためていたら取り消す</summary>
+        private void DirectDraw(int id, PadEvent r)
+        {
+            if (r != PadEvent.Tilt && !pad.UpStartedSmash)
+            {
+                // はじいた（SmashStart）ときにわたした技がまだ Core に届いていなければ、わたすのをやめるだけ。届いていれば取り消す
+                if (pendMove != GroundMove.None && pendMove == padSent) pendMove = GroundMove.None;
+                else pendCancel = true;
+            }
+            smashHeld = false;
+            padSmashT = -1;
+            pendStage = 0;
+            padCharge = false;
+            Stroke.Clear();
+            strokeTimes.Clear();
+            for (int i = 0; i < padPts.Count; i++)
+            {
+                Stroke.Add(padPts[i]);
+                strokeTimes.Add(padPtsT[i]);
+            }
+            strokeT0 = padPtsT.Count > 0 ? padPtsT[0] : Time.unscaledTimeAsDouble;
+            StrokeActive = true;
+            strokeFromKey = false;
+            strokeFromPad = false;
+            strokeTouchId = id;
+            FinishStroke();
         }
 
         private static Vec2 Css(Vector2 p, float k)
@@ -239,6 +347,7 @@ namespace ChalkDuel.Game.Inputs
             {
                 padPos = p;
                 AddTrail(p);
+                AddPadPt(p, k);
                 HandlePad(pad.Move(t, Css(p, k)), p, k);
             }
             if (id == grabA || id == grabB)
@@ -257,6 +366,7 @@ namespace ChalkDuel.Game.Inputs
         private void TouchUp(int id, Vector2 p, double t, float k)
         {
             if (id == joyId) joyId = NoTouch;
+            if (id == chargeBtnId) chargeBtnId = NoTouch;
             if (id == grabA || id == grabB)
             {
                 // どちらかを離したら構えは終わり。もう1本は離すまで何もしない
@@ -273,6 +383,14 @@ namespace ChalkDuel.Game.Inputs
             else if (id == padId)
             {
                 PadEvent r = pad.Up(t, Css(p, k));
+                AddPadPt(p, k);
+                if (IsDirectDraw(r))
+                {
+                    DirectDraw(id, r);
+                    LogPad(id, PadEvent.DrawEnd, GroundMove.None, t);
+                    padId = NoTouch;
+                    return;
+                }
                 if (pad.UpStartedSmash) HandlePad(PadEvent.SmashStart, p, k);
                 if (pad.UpStartedDraw) HandlePad(PadEvent.DrawStart, p, k);
                 HandlePad(r, p, k);
