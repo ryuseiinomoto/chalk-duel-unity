@@ -651,6 +651,7 @@ namespace ChalkDuel.Game.View
             if (f.DashT > 0f) { tx = dashDir.x * DASH_LEAN; tz = dashDir.y * DASH_LEAN; }
             if (!f.OnGround) { tx *= 0.5f; tz *= 0.5f; }
             if (f.ChargePose) tz += ViewConfig.CHARGE_TILT;
+            if (f.GrabStance || f.Holding) tz += 0.12f; // つかみの構え・持っている：前のめり（JS にない）
             if (f.Swing > 0f && !f.Shot) tz += 0.1f;
             if (f.Stun > 0f) { tx *= 0.3f; tz *= 0.3f; }
             if (nekoOn)
@@ -763,6 +764,7 @@ namespace ChalkDuel.Game.View
             tpy += 0.04f * Mathf.Sin(time * 1.7f + id);
             tpx += 0.03f * Mathf.Sin(time * 2.1f + id);
             if (f.ChargePose) { tpx = -0.85f; tpy = 0.25f; }   // ためは武器を高く
+            if (f.GrabStance || f.Holding) { tpx = -0.2f; tpy = 0.7f; } // つかみ：武器をわきへよけて前を空ける（JS にない）
             if (f.Stun > 0f || f.Ko) { tpx = 0.45f; tpy = 0.9f; } // ひるみ・KO は下がる
             Vector3 bowPos = new Vector3(0f, 0f, ViewConfig.BOW_Z);
             if (f.Swing > 0f && f.Shot)

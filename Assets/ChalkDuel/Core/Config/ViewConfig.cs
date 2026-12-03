@@ -62,6 +62,10 @@ namespace ChalkDuel.Core
         public const float SHAKE_KO = 0.6f;
         /// <summary>大ジャンプの着地のゆれ（JS: shake = 0.35）</summary>
         public const float SHAKE_BIG_LAND = 0.35f;
+        /// <summary>つかんだ瞬間にカメラが寄る角度（視野を度でせまくする。JS にない。仮）</summary>
+        public const float GRAB_ZOOM_DEG = 2.5f;
+        /// <summary>つかんだ瞬間にカメラを相手の方へ押す強さ（JS にない。仮）</summary>
+        public const float GRAB_PUNCH = 0.6f;
         /// <summary>いなずまのゆれ（JS: shake = 0.4）</summary>
         public const float SHAKE_BOLT = 0.4f;
         /// <summary>ゆれのおさまる速さ（／秒）（JS: shake - rawDt * 1.5）</summary>

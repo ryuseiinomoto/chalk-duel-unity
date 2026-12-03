@@ -231,6 +231,9 @@ namespace ChalkDuel.Core
             // 押した1回分を持っておく（JS では pendingAttack などがイベントで立つ）
             Latch(Fighters[0], p1);
             if (hasP2) Latch(Fighters[1], p2);
+            // つかまれたとき一定の速さでふりほどく側（外から入力をもらっていない側。JS にない）
+            autoInput[0] = cpu1;
+            autoInput[1] = !hasP2;
             // 描き終えた線（JS では keyup などのイベントで finishStroke が呼ばれる。update より前に起きたものとして扱う）
             if (p1.HasStroke) TryStroke(0, p1.StrokeType, p1.StrokeFromKey);
             if (hasP2 && p2.HasStroke) TryStroke(1, p2.StrokeType, p2.StrokeFromKey);
@@ -265,14 +268,14 @@ namespace ChalkDuel.Core
             if (cpu1)
             {
                 ClearPending(0);
-                pin = (RoundOver || RoundTimer > 0f || p.Ko) ? FighterInput.Zero : CpuInput(p, FoeOf(p), dt);
+                pin = (RoundOver || RoundTimer > 0f || p.Ko || p.Held) ? FighterInput.Zero : CpuInput(p, FoeOf(p), dt); // つかまれている間は考えない（JS にない）
             }
             else pin = Consume(p, p1);
             UpdateFighter(p, pin, dt);
             FighterInput cin;
             if (hasP2) cin = Consume(c, p2);
             else if (Practice != null) cin = PracticeInput(c); // 練習モード（JS にない）：CPU は動かさない
-            else if (CpuP2) cin = (RoundOver || RoundTimer > 0f || c.Ko) ? FighterInput.Zero : CpuInput(c, FoeOf(c), dt);
+            else if (CpuP2) cin = (RoundOver || RoundTimer > 0f || c.Ko || c.Held) ? FighterInput.Zero : CpuInput(c, FoeOf(c), dt); // つかまれている間は考えない（JS にない）
             else cin = FighterInput.Zero;
             UpdateFighter(c, cin, dt);
             // チーム戦の3人目から：いつも CPU。KO された CPU は考えない（乱数も引かない）
@@ -311,6 +314,9 @@ namespace ChalkDuel.Core
             }
             // ための段（ヒットストップの間に入った段も落とさない）
             if (inp.Stage > f.PendingStage) f.PendingStage = Rules.ClampStage(inp.Stage);
+            // つかみ（JS にない）。押した1回分
+            if (inp.GrabTry) f.PendingGrab = true;
+            if (inp.GrabCancel) f.PendingGrabCancel = true;
         }
 
         /// <summary>JS: playerInput のうしろ半分（押した1回分を使い切る）</summary>
@@ -339,6 +345,12 @@ namespace ChalkDuel.Core
             f.PendingAttack = false;
             f.PendingDash = false;
             f.PendingJump = false;
+            // つかみ（JS にない）
+            r.GrabStance = inp.GrabStance;
+            r.GrabTry = f.PendingGrab;
+            r.GrabCancel = f.PendingGrabCancel;
+            f.PendingGrab = false;
+            f.PendingGrabCancel = false;
             return r;
         }
 
@@ -353,6 +365,9 @@ namespace ChalkDuel.Core
             f.BufT = 0f;
             f.PendingCancel = false;
             f.PendingStage = 0;
+            f.PendingGrab = false;
+            f.PendingGrabCancel = false;
+            f.GrabBufT = 0f;
         }
 
         // ================= 弾といなずま（JS: update の後半）=================
@@ -497,6 +512,11 @@ namespace ChalkDuel.Core
                 Mix(ref h, f.Lag); Mix(ref h, f.DashAtkT); Mix(ref h, f.BufT);
                 Mix(ref h, (uint)f.BufMove | ((uint)f.SmashMove << 8) | (f.PendingCancel ? 1u << 16 : 0u));
                 Mix(ref h, (uint)f.SmashFrames); Mix(ref h, (uint)(f.SmashStage | (f.SmashFullFrames << 4) | (f.ChargeStage << 12) | (f.PendingStage << 16)));
+                // つかみの状態（JS にない。使わなければずっと初めの値）
+                Mix(ref h, f.HoldLeft); Mix(ref h, f.GrabBufT);
+                Mix(ref h, (uint)((f.GrabStance ? 1 : 0) | (f.Holding ? 2 : 0) | (f.Held ? 4 : 0) | (f.GrabStickArmed ? 8 : 0)
+                    | (f.PendingGrab ? 16 : 0) | (f.PendingGrabCancel ? 32 : 0)) | ((uint)f.ThrownDir << 8) | ((uint)(f.EscSector + 2) << 12));
+                Mix(ref h, (uint)f.GrabAttacks); Mix(ref h, (uint)f.EscapeInputs);
                 Mix(ref h, f.Ai.T); Mix(ref h, f.Ai.Mx); Mix(ref h, f.Ai.Mz); Mix(ref h, f.Ai.ChargeT); Mix(ref h, f.Ai.Strafe);
             }
             Mix(ref h, (uint)Bullets.Count);

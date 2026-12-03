@@ -114,7 +114,7 @@ namespace ChalkDuel.Core
                 Emit(b);
                 return false;
             }
-            if (t.Shield > 0f)
+            if (t.Shield > 0f && !IsGrabKind(kind)) // つかみ攻撃・投げはシールドに止められない（JS にない）
             {
                 SimEvent b = SimEvent.Make(SimEventType.Blocked, t.Id, t.Pos);
                 b.Other = srcId;
@@ -147,6 +147,7 @@ namespace ChalkDuel.Core
             h.Value = dmg;
             h.Kind = kind;
             Emit(h);
+            GrabOnDamaged(t); // 持っている側が攻撃を受けたら、つかみは終わる（JS にない）
             if (Practice != null)
             {
                 // 練習モード（JS にない）：体力は 0 にならず、KO しない
@@ -169,6 +170,7 @@ namespace ChalkDuel.Core
         private void KnockOut(Fighter t, int srcId)
         {
             t.Ko = true;
+            if (t.InGrab || t.GrabStance || t.Thrown) GrabOnKo(t); // つかみを片づける（JS にない）
             int team = TeamOf(t.Id);
             SimEvent ko = SimEvent.Make(SimEventType.Ko, t.Id, t.Pos);
             ko.Other = srcId;
@@ -240,6 +242,8 @@ namespace ChalkDuel.Core
         {
             Fighter me = Fighters[who];
             if (me.Ko || RoundOver || MatchOver) return StrokeOutcome.Ignored;
+            // つかみの最中は描く技を出さない。タップだけ（つかみ攻撃・ふりほどき）（JS にない）
+            if (me.InGrab && type != GestureType.Tap) return StrokeOutcome.Ignored;
             if (type == GestureType.Tap)
             {
                 if (fromKey)

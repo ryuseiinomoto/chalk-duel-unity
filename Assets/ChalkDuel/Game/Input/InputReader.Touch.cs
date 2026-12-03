@@ -17,7 +17,8 @@ namespace ChalkDuel.Game.Inputs
     ///  - 右下のすみの丸：ジャンプ
     ///  - 左 40%：スティック（指を置いたところが中心）。はじくとダッシュ
     ///  - のこりの右側：技パッド（タップ＝弱、なでる＝強、はじく＝スマッシュ、長押し＝ため、長押しから描く＝描く技）
-    /// 指は何本でも同時に使える。技パッドは指1本だけ（2本目は何もしない）。
+    ///  - 右側に2本目の指：つかみの構え（2本の間をちぢめるとつかむ。docs/thumb-pad-design.md の 9 章）
+    /// 指は何本でも同時に使える。技パッドは指1本だけ。右側の2本目はつかみの構えだけに使い、3本目は何もしない。
     /// 技パッドの見分けは Core の ThumbPad（UnityEngine を使わないので EditMode でテストできる）。
     /// 長さ・速さは TouchLayout.CssPx で CSS ピクセルにそろえてから ThumbPad にわたす。時刻は指のできごとの時刻（InputState の秒）。
     /// 指の読み取りは EnhancedTouch（TouchOverlay が有効にする）。有効でなければ何もしない。
@@ -48,6 +49,14 @@ namespace ChalkDuel.Game.Inputs
         private double padSmashT = -1;
         /// <summary>スマッシュを離したときの段（離したコマの次の FrameInput で1回わたす）</summary>
         private int pendStage;
+        // つかみ（右側の2本指。Core の Pinch で見分ける）
+        private Pinch pinch;
+        private int grabA = NoTouch, grabB = NoTouch; // 構えの2本の指（A は前から置いていた技パッドの指）
+        private Vector2 grabPosA, grabPosB, padPos;
+        private bool pendGrabTry, pendGrabCancel;
+
+        /// <summary>自分が相手をつかんで持っている（GameRoot が毎コマ Core の Fighter.Holding から入れる）。持っている間、右側の2本目は構えにしない</summary>
+        public bool Holding;
 
         /// <summary>弱のコンボが続いている（GameRoot が毎コマ Core の Fighter.ComboT から入れる）。連打中の見分けに使う</summary>
         public bool ComboActive;
@@ -84,6 +93,7 @@ namespace ChalkDuel.Game.Inputs
             PadSettings.Load();
             pad = new ThumbPad(PadSettings.Cfg);
             stickFlick = new StickFlick(PadSettings.Cfg);
+            pinch = new Pinch(PadSettings.Cfg);
         }
 
         /// <summary>指の状態をすべて捨てる（JS: openMenu の joy = null など）。置いたままの指は、離すまで何もしない</summary>
@@ -92,6 +102,11 @@ namespace ChalkDuel.Game.Inputs
             joyId = NoTouch;
             padId = NoTouch;
             if (pad != null) pad.Cancel();
+            grabA = NoTouch;
+            grabB = NoTouch;
+            if (pinch != null) pinch.Reset();
+            pendGrabTry = false;
+            pendGrabCancel = false;
             pendMove = GroundMove.None;
             smashHeld = false;
             pendCancel = false;
@@ -117,7 +132,7 @@ namespace ChalkDuel.Game.Inputs
 
         private bool Tracked(int id)
         {
-            return id == joyId || id == padId || id == strokeTouchId;
+            return id == joyId || id == padId || id == strokeTouchId || id == grabA || id == grabB;
         }
 
         /// <summary>指を読む。指が1本でも画面にふれていれば true（そのコマはマウスのボタンを読まない）</summary>
@@ -187,8 +202,17 @@ namespace ChalkDuel.Game.Inputs
                 stickFlick.Reset(t);
                 return TouchRole.Stick;
             }
-            if (padId != NoTouch || StrokeActive) return TouchRole.None;
+            // 構えの2本がまだ置いてある間は、右側のほかの指は何もしない（右側の2本指は、ほかの操作に使わない）
+            if (grabA != NoTouch || grabB != NoTouch)
+            {
+                GrabStray("extra");
+                return TouchRole.None;
+            }
+            // 右側に2本目：つかみの構え
+            if (padId != NoTouch) return GrabDown(id, p, t, k);
+            if (StrokeActive) return TouchRole.None;
             padId = id;
+            padPos = p;
             pad.Down(t, Css(p, k), ComboActive);
             padSent = GroundMove.None;
             PadTrail.Clear();
@@ -213,8 +237,19 @@ namespace ChalkDuel.Game.Inputs
             if (id == strokeTouchId && StrokeActive) AddPoint(p, GestureConfig.STROKE_MIN_STEP * k);
             if (id == padId)
             {
+                padPos = p;
                 AddTrail(p);
                 HandlePad(pad.Move(t, Css(p, k)), p, k);
+            }
+            if (id == grabA || id == grabB)
+            {
+                if (id == grabA) grabPosA = p;
+                else grabPosB = p;
+                if (pinch.Active && pinch.Move(t, Css(grabPosA, k), Css(grabPosB, k)))
+                {
+                    pendGrabTry = true;
+                    LogGrab(false);
+                }
             }
         }
 
@@ -222,7 +257,20 @@ namespace ChalkDuel.Game.Inputs
         private void TouchUp(int id, Vector2 p, double t, float k)
         {
             if (id == joyId) joyId = NoTouch;
-            if (id == padId)
+            if (id == grabA || id == grabB)
+            {
+                // どちらかを離したら構えは終わり。もう1本は離すまで何もしない
+                PinchResult r = pinch.Up(t);
+                if (r != PinchResult.Fired)
+                {
+                    pendGrabCancel = true;
+                    PadToast.Show("つかみ やめた");
+                    LogGrab(true);
+                }
+                grabA = NoTouch;
+                grabB = NoTouch;
+            }
+            else if (id == padId)
             {
                 PadEvent r = pad.Up(t, Css(p, k));
                 if (pad.UpStartedSmash) HandlePad(PadEvent.SmashStart, p, k);
@@ -241,7 +289,7 @@ namespace ChalkDuel.Game.Inputs
             {
                 case PadEvent.Jab:
                     pendMove = padSent = GroundMove.Jab;
-                    PadToast.Show("弱"); // ダッシュ攻撃になったときは Core の GroundMove で上書きされる
+                    PadToast.Show(Holding ? "つかみ攻撃" : "弱"); // ダッシュ攻撃になったときは Core の GroundMove で上書きされる
                     break;
                 case PadEvent.Tilt:
                     pendMove = padSent = ThumbPad.MoveOf(pad.Dir, false);
@@ -286,6 +334,85 @@ namespace ChalkDuel.Game.Inputs
                     break;
             }
         }
+
+        /// <summary>
+        /// 右側に2本目の指を置いた。構えに入れば、右親指でやっていたこと（ため・長押し・描きかけ）は捨てる。
+        /// 持っている間・2本が近すぎるときは構えにしない（その指は離すまで何もしない）。
+        /// </summary>
+        private TouchRole GrabDown(int id, Vector2 p, double t, float k)
+        {
+            if (Holding)
+            {
+                GrabStray("holding");
+                return TouchRole.None;
+            }
+            if (!pinch.Begin(t, Css(padPos, k), Css(p, k)))
+            {
+                GrabStray("too-close");
+                return TouchRole.None;
+            }
+            int a = padId;
+            AbortThumb(a, t);
+            grabA = a;
+            grabB = id;
+            grabPosA = padPos;
+            grabPosB = p;
+            PadTrail.Clear();
+            PadToast.Show("つかみの構え");
+            return TouchRole.Grab;
+        }
+
+        /// <summary>右親指でやっていたことを、技を出さずに捨てる（つかみの構えに入ったとき）</summary>
+        private void AbortThumb(int id, double t)
+        {
+            PadPhase ph = pad.Abort();
+            if (LogSink != null && ph != PadPhase.Idle)
+            {
+                PadLogInfo info = new PadLogInfo();
+                info.TouchId = id;
+                info.Result = "grab";
+                info.Move = GroundMove.None;
+                info.PeakSpeed = pad.PeakSpeed;
+                info.DecideSpeed = pad.DecideSpeed;
+                info.MaxDist = pad.MaxDist;
+                info.PathLen = pad.PathLen;
+                info.Ms = (t - pad.T0) * 1000.0;
+                info.PhaseMs = pad.PhaseT >= 0 ? (t - pad.PhaseT) * 1000.0 : -1;
+                info.StillMs = pad.StillSec * 1000.0;
+                info.Stage = -1;
+                info.Mash = pad.Mash;
+                info.Canceled = true;
+                LogSink.PadFinished(info);
+            }
+            // スマッシュのためは Core が構えで取り消す（SmashHold を送らなくなる）
+            smashHeld = false;
+            padSmashT = -1;
+            padCharge = false;
+            pendStage = 0;
+            if (StrokeActive && strokeFromPad && strokeTouchId == id) CancelStroke();
+            padId = NoTouch;
+        }
+
+        /// <summary>つかみの指の記録（fired = つまんで出した、でなければ取り消し）</summary>
+        private void LogGrab(bool up)
+        {
+            if (LogSink == null) return;
+            GrabPinchInfo g = new GrabPinchInfo();
+            g.Result = pinch.Fired ? "fired" : pinch.Result == PinchResult.TooSlow ? "too-slow" : "cancel";
+            g.StartDist = pinch.StartDist;
+            g.Shrink = pinch.MaxShrink;
+            g.Ms = pinch.Elapsed * 1000.0;
+            g.LateShrink = pinch.LateShrink;
+            LogSink.GrabPinch(g);
+        }
+
+        private void GrabStray(string why)
+        {
+            if (LogSink != null) LogSink.GrabStray(why);
+        }
+
+        /// <summary>つかみの構えの指が2本置いてある（TouchOverlay・テスト用）</summary>
+        public bool GrabStanceActive { get { return pinch != null && pinch.Stance; } }
 
         private void LogPad(int id, PadEvent r, GroundMove sent, double t)
         {

@@ -51,6 +51,9 @@ namespace ChalkDuel.Game.Inputs
             new Item("stagefull", "ため満タンの時間", "秒", 0.3f, 2.0f, 0.05f, PadConfig.STAGE_FULL_TIME, () => Cfg.StageFullTime, v => Cfg.StageFullTime = v),
             // 鍵を "cancel2" にした：前の版で覚えた 30 px が残って、戻すと取り消しになるのを防ぐ（はじめは 0＝取り消しなし）
             new Item("cancel2", "取り消しの距離（0＝なし）", "px", 0f, 80f, 1f, PadConfig.CANCEL_DIST, () => Cfg.CancelDist, v => Cfg.CancelDist = v),
+            new Item("pinch", "つかみのちぢめる割合", "", 0.1f, 0.7f, 0.01f, PadConfig.PINCH_SHRINK, () => Cfg.PinchShrink, v => Cfg.PinchShrink = v),
+            new Item("pinchtime", "つかみの時間", "秒", 0.2f, 1.5f, 0.05f, PadConfig.PINCH_TIMEOUT, () => Cfg.PinchTimeout, v => Cfg.PinchTimeout = v),
+            new Item("pinchmin", "つかみの2本の最小の間", "px", 10f, 120f, 1f, PadConfig.PINCH_MIN_START, () => Cfg.PinchMinStart, v => Cfg.PinchMinStart = v),
             new Item("lock", "ロックオンの回る速さ", "/秒", 1f, 20f, 0.5f, CamConfig.LOCK_RATE, () => LockRate, v => LockRate = v),
         };
 

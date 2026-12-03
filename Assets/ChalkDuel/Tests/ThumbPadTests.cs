@@ -446,6 +446,154 @@ namespace ChalkDuel.Tests
             Assert.AreEqual(PadConfig.MASH_WINDOW, cfg.MashWindow);
         }
 
+        // ---------------- つかみの構えで指を捨てる（Abort） ----------------
+
+        [Test]
+        public void Abort_DuringHold_NoMoreCharge()
+        {
+            Down(O);
+            Stay(O, cfg.HoldTime + 0.05);
+            Assert.AreEqual(PadEvent.HoldStart, seen);
+            Assert.AreEqual(PadPhase.Hold, pad.Abort(), "捨てる前の段階を返す");
+            Assert.AreEqual(PadPhase.Idle, pad.Phase);
+            Assert.IsFalse(pad.Active, "気ためを続けない（Game は Phase == Hold を見て段を出す）");
+            seen = PadEvent.None;
+            Stay(O, 0.5);
+            Assert.AreEqual(PadEvent.None, seen, "捨てたあとは Tick・Move で何も起きない");
+            Assert.AreEqual(PadEvent.None, Up(O), "離しても HoldEnd を出さない");
+        }
+
+        [Test]
+        public void Abort_DuringSmashHold_NoRelease()
+        {
+            Down(O);
+            Slide(O, P(60f, 0f), 1500f);
+            Assert.AreEqual(PadEvent.SmashStart, seen);
+            Stay(P(60f, 0f), 0.3);
+            Assert.AreEqual(PadPhase.Smash, pad.Abort());
+            Assert.AreEqual(PadPhase.Idle, pad.Phase, "スマッシュのためをやめる");
+            seen = PadEvent.None;
+            Slide(P(60f, 0f), P(120f, 0f), 1500f);
+            Assert.AreEqual(PadEvent.None, seen);
+            Assert.AreEqual(PadEvent.None, Up(P(120f, 0f)), "離してもスマッシュを出さない");
+            Assert.IsFalse(pad.UpStartedSmash);
+        }
+
+        [Test]
+        public void Abort_DuringDraw_NoStroke()
+        {
+            Down(O);
+            Stay(O, cfg.HoldTime + 0.05);
+            Slide(O, P(cfg.DrawStart + 2f, 0f), 300f);
+            Assert.AreEqual(PadEvent.DrawStart, seen);
+            Assert.AreEqual(PadPhase.Draw, pad.Abort());
+            seen = PadEvent.None;
+            Slide(P(cfg.DrawStart + 2f, 0f), P(200f, 0f), 600f);
+            Assert.AreEqual(PadEvent.None, seen);
+            Assert.AreEqual(PadEvent.None, Up(P(200f, 0f)), "離しても線を見分けない（DrawEnd を出さない）");
+            Assert.IsFalse(pad.UpStartedDraw);
+        }
+
+        [Test]
+        public void Abort_DuringPending_NoJab()
+        {
+            Down(O);
+            Slide(O, P(4f, 0f), 100f);
+            Assert.AreEqual(PadPhase.Pending, pad.Abort());
+            Assert.AreEqual(PadEvent.None, Up(P(4f, 0f), 0.05), "タップの途中で捨てたら弱を出さない");
+        }
+
+        [Test]
+        public void Abort_ClearsUpStartedFlags()
+        {
+            // 前の指が「離す点ではじいた」で終わっていても、捨てたあとに古い印が残らない
+            Down(O);
+            t += 0.03;
+            Assert.AreEqual(PadEvent.SmashRelease, pad.Up(t, P(45f, 0f)));
+            Assert.IsTrue(pad.UpStartedSmash);
+            t += 0.5;
+            Down(O);
+            pad.Abort();
+            Assert.IsFalse(pad.UpStartedSmash);
+            Assert.IsFalse(pad.UpStartedDraw);
+        }
+
+        [Test]
+        public void Abort_WhenIdle_DoesNothing()
+        {
+            Assert.AreEqual(PadPhase.Idle, pad.Abort());
+            Assert.AreEqual(PadPhase.Idle, pad.Phase);
+            Down(O);
+            Assert.AreEqual(PadEvent.Jab, Up(O, 0.05));
+        }
+
+        [Test]
+        public void Abort_NextDown_StartsFresh()
+        {
+            Down(O);
+            Stay(O, cfg.HoldTime + 0.05);
+            pad.Abort();
+            t += 0.2;
+            seen = PadEvent.None;
+            Down(P(10f, 10f));
+            Assert.AreEqual(PadPhase.Pending, pad.Phase);
+            Assert.AreEqual(0f, pad.MaxDist);
+            Assert.AreEqual(-1.0, pad.PhaseT);
+            Slide(P(10f, 10f), P(70f, 10f), 1500f);
+            Assert.AreEqual(PadEvent.SmashStart, seen, "次の指はふつうに見分ける");
+            Assert.AreEqual(PadEvent.SmashRelease, Up(P(70f, 10f)));
+            Assert.AreEqual(PadDir.Side, pad.Dir);
+        }
+
+        [Test]
+        public void Abort_KeepsMash()
+        {
+            // 連打中に置いた指を捨てても、前のタップの時刻は残る（次の指も連打中）
+            TapThenWait(0.1);
+            Down(O);
+            Assert.IsTrue(pad.Mash);
+            pad.Abort();
+            Assert.IsTrue(pad.Mash, "Mash はそのまま");
+            t += 0.1;
+            Down(O);
+            Assert.IsTrue(pad.Mash, "前のタップから 0.2 秒 → 連打中");
+            Stay(O, 0.5);
+            Assert.AreEqual(PadEvent.None, seen, "長押しにならない");
+            Assert.AreEqual(PadEvent.Jab, Up(O, 0.0));
+        }
+
+        [Test]
+        public void WithoutAbort_SameAsBefore()
+        {
+            // 指がないときに Abort を呼んだ pad と、呼ばない pad に同じ指の動きを流すと、答えは同じ
+            ThumbPad other = new ThumbPad(cfg);
+            System.Collections.Generic.List<PadEvent> a = new System.Collections.Generic.List<PadEvent>();
+            System.Collections.Generic.List<PadEvent> b = new System.Collections.Generic.List<PadEvent>();
+            double tt = 20.0;
+            System.Action<double, Vec2> down = (x, p) => { pad.Down(x, p); other.Down(x, p); other.Abort(); other.Down(x, p); };
+            System.Action<double, Vec2> move = (x, p) => { a.Add(pad.Move(x, p)); b.Add(other.Move(x, p)); a.Add(pad.Tick(x)); b.Add(other.Tick(x)); };
+            System.Action<double, Vec2> up = (x, p) => { a.Add(pad.Up(x, p)); b.Add(other.Up(x, p)); other.Abort(); };
+            // タップ
+            down(tt, O); up(tt += 0.05, O);
+            // はじいてためて離す
+            tt += 0.5;
+            down(tt, O);
+            for (int i = 1; i <= 6; i++) move(tt += Dt, P(i * 12f, 0f));
+            for (int i = 0; i < 40; i++) move(tt += Dt, P(72f, 0f));
+            up(tt += Dt, P(72f, 0f));
+            // 長押しして描く
+            tt += 0.5;
+            down(tt, O);
+            for (int i = 0; i < 45; i++) move(tt += Dt, O);
+            for (int i = 1; i <= 20; i++) move(tt += Dt, P(0f, i * 3f));
+            up(tt += Dt, P(0f, 60f));
+            Assert.AreEqual(a, b);
+            CollectionAssert.Contains(a, PadEvent.Jab);
+            CollectionAssert.Contains(a, PadEvent.SmashRelease);
+            CollectionAssert.Contains(a, PadEvent.HoldStart);
+            CollectionAssert.Contains(a, PadEvent.DrawEnd);
+        }
+
         // ---------------- スティックをはじく ----------------
 
         [Test]

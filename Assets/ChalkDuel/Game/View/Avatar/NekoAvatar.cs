@@ -694,6 +694,27 @@ namespace ChalkDuel.Game.View.Avatar
                 Set(RF, 0.4f, 0f, 0f);
                 rate = 30f;
             }
+            else if (f.GrabStance || f.Holding)
+            {
+                // つかみの構え・持っている：腰を少し落として、両手を前に大きく開く（相手から見える前ぶれ。JS にない）
+                float w = Mathf.Sin(t * 9f) * 0.03f;
+                Set(HIPS, 0.18f, 0f, 0f);
+                Set(SPINE, 0.12f, 0f, 0f);
+                Set(CHEST, 0.08f, 0f, 0f);
+                Set(HEAD, -0.22f, 0f, 0f);
+                Set(LUL, -0.7f, 0.3f, 0.2f);
+                Set(LLL, 1.0f, 0f, 0f);
+                Set(LF, -0.4f, 0f, 0f);
+                Set(RUL, -0.7f, -0.3f, -0.2f);
+                Set(RLL, 1.0f, 0f, 0f);
+                Set(RF, -0.4f, 0f, 0f);
+                Set(LUA, -0.15f, -0.7f, -0.75f + w);
+                Set(LLA, 0f, -0.45f, 0f);
+                Set(LH, 0f, 0f, 0.2f);
+                Set(RUA, -0.15f, 0.7f, 0.75f - w);
+                Set(RLA, 0f, 0.45f, 0f);
+                Set(RH, 0f, 0f, -0.2f);
+            }
             else if (f.ChargePose)
             {
                 // ため：腰を落として、チョークを両手で前にかまえる

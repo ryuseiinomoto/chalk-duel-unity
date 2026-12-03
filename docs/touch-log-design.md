@@ -88,6 +88,7 @@ PlayLog → LogWriter（文字をためて約3秒おきに、メインスレッ�
 | `charge` | ためが始まった・終わった（`who` つき） | 同じ名前・同じ意味。気は小数2桁にした |
 | `pad` | 技パッド（右親指）の指1本の見分けの結果（4.9） | Unity で足した（技パッドの版から） |
 | `move` | Core が技パッドの技を出した・取り消した・出せなかった（4.9） | Unity で足した（技パッドの版から） |
+| `grab` | 自分のつかみ1回ぶん（右側の2本指。4.10） | Unity で足した（つかみの版から） |
 | `log_cap` | 1セッションの大きさの上限に達した（以後は書かない） | Unity で足した |
 | `session_end` | アプリを閉じる | 同じ名前 |
 
@@ -218,6 +219,33 @@ Core の `Fighter.Charging` が切りかわった Step のあとに書く（押�
 | `canceled` | 取り消したか |
 
 `move.phase` は `fire`（出た）／`cancel`（スマッシュのためを取り消した。攻撃を受けて消えたときも）／`dropped`（先に入れたが 0.15 秒の間に出せなかった）。`move.stage` は出たスマッシュのための段（0〜3。スマッシュ以外と、`cancel`・`dropped` は `null`）。弱（タップ）は今の攻撃なので `move` の行は書かない（`pad.result: "jab"` を見る）。`who` は `player`／`cpu`（CPU は今は技パッドの技を使わない）。
+
+### 4.10 つかみ：`grab`
+
+つかみの決まりは docs/thumb-pad-design.md の 9 章。自分（player）が構えて、取り消した・外した・投げた・ふりほどかれたときに1行。
+
+```json
+{"type":"grab","result":"throw","startDist":118.4,"shrink":0.412,"pinchMs":233.0,"lateShrink":false,"hit":true,"missWhy":null,"holdMs":416.7,"attacks":1,"recenterMs":0.0,"throw":"forward","throwMs":416.7,"brokeFree":false,"end":null,"canceled":false,"st":{…}}
+```
+
+| キー | 意味 |
+| --- | --- |
+| `result` | `cancel`（ちぢめずに離した）／`too-slow`（時間を過ぎた）／`miss`（外した）／`dropped`（動けない間につまみ、出せなかった）／`throw`（投げた）／`break`（ふりほどかれた・時間切れ・弾が当たった・KO） |
+| `startDist` | 2本目を置いたときの2本の間（CSS ピクセル） |
+| `shrink` | いちばんちぢんだ割合（0〜1。0.35 で出る） |
+| `pinchMs` | 2本目を置いてから、つかみを出した・離したまで |
+| `lateShrink` | 時間を過ぎてから分け目までちぢめた |
+| `hit` | 当たったか（`miss`・`throw`・`break` のときだけ。ほかは `null`） |
+| `missWhy` | 外れた理由（`Dash`・`Airborne`・`Invincible`・`OutOfReach`・`None`） |
+| `holdMs` | 持っていた時間（`throw`・`break` のときだけ） |
+| `attacks` | つかみ攻撃の回数 |
+| `recenterMs` | つかんでからスティックをまん中に戻すまで（つかんだときまん中なら 0、戻さなかったら -1） |
+| `throw` | 投げた向き（`forward`・`back`・`left`・`right`） |
+| `throwMs` | つかんでから投げるまで |
+| `brokeFree` / `end` | ふりほどかれたか、その理由（`timeout`・`escaped`・`interrupted`・`ko`） |
+| `canceled` | 取り消しか（`cancel`・`too-slow`） |
+
+`match_end.grabFingers` に、その試合で右側に2本目を置いた数を書く：`stance`（構えになった）・`tooClose`（2本が近すぎて構えにしなかった）・`holding`（持っている間で構えにしなかった）・`extra`（構えの最中の3本目）・`cancel`・`tooSlow`。構えに入って捨てた右親指の指は `pad.result: "grab"`。
 
 ## 5. コマの間の細かい動き（調べたこと）
 

@@ -266,6 +266,22 @@ namespace ChalkDuel.Core
             Phase = PadPhase.Idle;
         }
 
+        /// <summary>
+        /// つかみの構え（右側に2本目の指）に入ったので、いまの指を捨てる。技も線も出さない。
+        /// 捨てる前の段階を返す（Pending・Smash・Hold・Draw。指がなければ Idle）。
+        /// 呼ぶ側はこれを見て、スマッシュのため・気ため・描きかけを止める（ThumbPad 自身はため・描く線を持たない）。
+        /// このあとこの指の Move・Tick・Up は何も返さない。次の Down からはふつうに見分ける。
+        /// 連打（Mash と、前のタップの時刻）はそのまま残す（いまの指だけを捨てる）。
+        /// </summary>
+        public PadPhase Abort()
+        {
+            PadPhase was = Phase;
+            Phase = PadPhase.Idle;
+            UpStartedSmash = false;
+            UpStartedDraw = false;
+            return was;
+        }
+
         /// <summary>ずれを3つの向きに丸める（横の大きさ ≧ 縦の大きさなら横。上は画面の上＝ -y）</summary>
         public static PadDir DirOf(float dx, float dy)
         {

@@ -319,6 +319,12 @@ namespace ChalkDuel.Game.Inputs
             f.SmashHold = smashHeld;
             f.SmashCancel = pendCancel;
             f.Stage = stage;
+            // つかみ（JS にない）
+            f.GrabStance = pinch != null && pinch.Stance;
+            f.GrabTry = pendGrabTry;
+            f.GrabCancel = pendGrabCancel;
+            pendGrabTry = false;
+            pendGrabCancel = false;
             pendMove = GroundMove.None;
             pendCancel = false;
             pendStage = 0;
