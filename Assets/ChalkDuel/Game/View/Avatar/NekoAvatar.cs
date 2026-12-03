@@ -64,6 +64,21 @@ namespace ChalkDuel.Game.View.Avatar
         private float lastX, lastZ;
         private readonly System.Random rng = new System.Random(4242);
 
+        // ---- 動きの手ざわり（見た目だけ。ルールの数値・当たりは変えない）----
+        private float prevSwing;          // 前のコマの f.Swing（振り終わりを知る）
+        private int followCombo;          // 振りぬいたあとの残りの形（どの段の振りか）
+        private float followT;            // 振りぬいたあとの残りの時間
+        private float airT;               // 空中にいる時間（とびあがりの伸び・宙返りの丸まりに使う）
+        private bool prevGround = true;
+        private float landK;              // 着地の沈み（0〜1、すぐ沈んでゆっくり戻る）
+        private float prevVelY;
+        private const float FOLLOW_TIME = 0.2f;   // 振りぬいたあと、その形を残す秒（入力は止めない。つぎの振りがすぐ上書きする）
+        private const float TAKEOFF_TIME = 0.14f; // とびあがりで体がのびきる秒
+        private const float LAND_TIME = 0.24f;    // 着地で沈んで戻る秒
+        private bool followShot;          // 振りぬいたのが矢か（矢はフォロースルーなし）
+        private float flipT = -1f;        // 大ジャンプの前宙の経過（-1 = していない）
+        private bool prevBig;
+
         // ---- 当たったときの光 ----
         private readonly List<Material> mats = new List<Material>();
         private readonly List<Color> baseEmission = new List<Color>();
@@ -452,6 +467,61 @@ namespace ChalkDuel.Game.View.Avatar
             P[k * 3 + 2] = z;
         }
 
+        /// <summary>目ざす回転を (x, y, z) へ w だけ寄せる（w = 1 で Set と同じ）</summary>
+        private void Mix(int k, float x, float y, float z, float w)
+        {
+            int o = k * 3;
+            P[o] += (x - P[o]) * w;
+            P[o + 1] += (y - P[o + 1]) * w;
+            P[o + 2] += (z - P[o + 2]) * w;
+        }
+
+        /// <summary>
+        /// 斬りの形。e = 振りの進み（MotionFeel.Slash：-0.14 で引き、1.12 で行き過ぎ、1 で振りぬき）。w = 今の形へ寄せる重み。
+        /// 横なぎ：腰 → 背骨 → 胸の順に大きく回し（体のうねり）、頭は相手を見たまま残す。前の足へ踏みこんで体重をのせる。
+        /// 振りおろし：一瞬胸をそらせて腕を高く引き、胸を丸めながら深く沈んで振りおろす
+        /// </summary>
+        private void SlashPose(int combo, float e, float w)
+        {
+            float s = Mathf.Clamp01(e);                       // 振りぬいた量（踏みこみ・体重の移り）
+            if (combo == 2)
+            {
+                Mix(HIPS, 0.04f + 0.28f * s, 0f, 0f, w);
+                Mix(SPINE, 0.05f + 0.12f * s, 0f, 0f, w);
+                Mix(CHEST, -0.3f + 0.8f * e, 0f, 0f, w);
+                Mix(HEAD, -0.04f - 0.3f * s, 0f, 0f, w);
+                Mix(RUA, -0.7f + 2.3f * e, 0.2f, -1.25f, w);
+                Mix(RLA, 0f, 0.9f - 0.8f * e, 0f, w);
+                Mix(RH, -0.3f + 0.9f * e, 0f, 0f, w);
+                Mix(LUA, 0.4f - 0.5f * s, 0f, -1.0f + 0.2f * s, w);
+                Mix(LUL, -0.34f - 0.7f * s, 0.3f - 0.1f * s, 0.08f, w);
+                Mix(LLL, 0.46f + 0.75f * s, 0f, 0f, w);
+                Mix(LF, -0.12f - 0.1f * s, 0f, 0f, w);
+                Mix(RUL, 0.16f + 0.35f * s, 0.18f, -0.08f, w);
+                Mix(RLL, 0.3f + 0.55f * s, 0f, 0f, w);
+                Mix(RF, -0.4f - 0.15f * s, 0f, 0f, w);
+                return;
+            }
+            float d = combo == 1 ? 1f - e : e;
+            float hy = -0.18f + 0.36f * d, sy = -0.25f + 0.5f * d, cy = -0.4f + 0.8f * d;
+            float body = hy + sy + cy;                        // 胸までで回った量（頭はこれを打ち消して相手を見る）
+            Mix(HIPS, 0.04f + 0.16f * s, hy, 0f, w);
+            Mix(SPINE, 0.05f, sy, 0f, w);
+            Mix(CHEST, 0.08f + 0.06f * s, cy, 0f, w);
+            Mix(NECK, 0.02f, -body * 0.35f, 0f, w);
+            Mix(HEAD, -0.04f, -body * 0.45f, 0f, w);
+            Mix(RUA, 0f, -0.25f + 2.0f * d, 0.2f, w);
+            Mix(RLA, 0f, 0.25f + 0.3f * (1f - s), 0f, w);
+            Mix(RH, 0f, 0.2f, 0f, w);
+            Mix(LUA, 0.5f - 0.6f * d, 0f, -1.1f, w);
+            Mix(LUL, -0.34f - 0.55f * s, 0.3f - 0.15f * s, 0.08f, w);
+            Mix(LLL, 0.46f + 0.35f * s, 0f, 0f, w);
+            Mix(LF, -0.12f + 0.2f * s, 0f, 0f, w);
+            Mix(RUL, 0.16f + 0.4f * s, 0.18f, -0.08f, w);
+            Mix(RLL, 0.3f + 0.15f * s, 0f, 0f, w);
+            Mix(RF, -0.4f - 0.1f * s, 0f, 0f, w);
+        }
+
         // ================= 毎コマ（avatar.js の sync）=================
 
         /// <summary>
@@ -468,6 +538,25 @@ namespace ChalkDuel.Game.View.Avatar
             float rate = 16f;
             float hipDrop = 0f;
             bool ground = true;
+            if (warp)
+            {
+                // ラウンドのはじめなど：前の動き（着地の沈み・振りの残り・前宙）を持ちこさない
+                followT = 0f;
+                landK = 0f;
+                flipT = -1f;
+                prevSwing = f.Swing;
+                prevGround = f.OnGround;
+                prevBig = f.BigJump;
+                prevVelY = f.Vel.y;
+            }
+            airT = f.OnGround ? 0f : airT + dt;
+            if (f.BigJump && !prevBig) flipT = 0f;
+            prevBig = f.BigJump;
+            if (flipT >= 0f)
+            {
+                flipT += dt;
+                if (flipT > MotionFeel.BIG_FLIP_TIME || f.OnGround || f.Ko) flipT = -1f;
+            }
 
             // 立ち（かまえ）
             Set(HIPS, 0.04f, 0f, 0f);
@@ -531,6 +620,58 @@ namespace ChalkDuel.Game.View.Avatar
                 Set(RLA, 0f, 1.1f, 0f);
                 ground = false;
                 rate = 14f;
+
+                // 落ちるとき：着地にそなえて足を下へのばし、腕を横に広げてつり合いをとる
+                float fall = Mathf.Clamp01((-f.Vel.y - 2f) / 10f);
+                if (fall > 0f)
+                {
+                    Mix(LUL, -0.4f, 0.1f, 0.06f, fall);
+                    Mix(LLL, 0.55f, 0f, 0f, fall);
+                    Mix(LF, -0.05f, 0f, 0f, fall);
+                    Mix(RUL, -0.05f, 0f, -0.06f, fall);
+                    Mix(RLL, 0.5f, 0f, 0f, fall);
+                    Mix(RF, 0f, 0f, 0f, fall);
+                    Mix(LUA, 0.1f, -0.2f, -0.35f, fall);
+                    Mix(HEAD, -0.2f, 0f, 0f, fall);
+                }
+                // とびあがり：地面をけって体がのびきる（ひざ・足首をのばし、左腕を前上へ振り上げる）
+                if (f.Vel.y > 0f && airT < TAKEOFF_TIME)
+                {
+                    float kx = 1f - airT / TAKEOFF_TIME;
+                    kx = kx * kx * (3f - 2f * kx);
+                    Mix(HIPS, -0.06f, 0f, 0f, kx);
+                    Mix(SPINE, -0.06f, 0f, 0f, kx);
+                    Mix(CHEST, -0.1f, 0f, 0f, kx);
+                    Mix(HEAD, 0.08f, 0f, 0f, kx);
+                    Mix(LUL, -0.2f, 0.05f, 0.04f, kx);
+                    Mix(LLL, 0.12f, 0f, 0f, kx);
+                    Mix(LF, 0.75f, 0f, 0f, kx);
+                    Mix(RUL, 0.3f, 0f, -0.04f, kx);
+                    Mix(RLL, 0.2f, 0f, 0f, kx);
+                    Mix(RF, 0.85f, 0f, 0f, kx);
+                    Mix(LUA, -1.0f, -0.2f, -0.55f, kx);
+                    Mix(LLA, 0f, -0.3f, 0f, kx);
+                    rate = 26f;
+                }
+                // 大ジャンプ：前宙（体ごと回すのは FighterView）。ひざを胸に引きつけて丸まる
+                if (flipT >= 0f)
+                {
+                    float tk = Mathf.Sin(Mathf.PI * Mathf.Clamp01(flipT / MotionFeel.BIG_FLIP_TIME));
+                    Mix(HIPS, 0.55f, 0f, 0f, tk);
+                    Mix(SPINE, 0.3f, 0f, 0f, tk);
+                    Mix(CHEST, 0.3f, 0f, 0f, tk);
+                    Mix(NECK, 0.2f, 0f, 0f, tk);
+                    Mix(HEAD, 0.25f, 0f, 0f, tk);
+                    Mix(LUL, -1.75f, 0.1f, 0.1f, tk);
+                    Mix(LLL, 2.1f, 0f, 0f, tk);
+                    Mix(LF, 0.4f, 0f, 0f, tk);
+                    Mix(RUL, -1.65f, -0.1f, -0.1f, tk);
+                    Mix(RLL, 2.1f, 0f, 0f, tk);
+                    Mix(RF, 0.4f, 0f, 0f, tk);
+                    Mix(LUA, -0.7f, -0.2f, -0.9f, tk);
+                    Mix(LLA, 0f, -1.3f, 0f, tk);
+                    rate = 22f;
+                }
             }
             else if (f.DashT > 0f || speed > 15f)
             {
@@ -608,31 +749,69 @@ namespace ChalkDuel.Game.View.Avatar
                 Set(RUA, 0.3f, -0.3f, 0.6f);
                 rate = 26f;
             }
-            if (!f.Ko && f.Swing > 0f)
+            // 振りぬいたあと：その形を少し残してから、かまえへ戻る（フォロースルー。つぎの振りがすぐ上書きするので入力は遅れない）
+            if (prevSwing > 0f && f.Swing <= 0f && !f.Ko)
             {
-                // チョークを振る。1・2発目は横なぎ（右→左、左→右）、3発目は上から振りおろす
+                followT = FOLLOW_TIME;
+                followCombo = f.Combo;
+                followShot = f.Shot;
+            }
+            if (f.Swing > 0f || f.Ko || f.Stun > 0f) followT = 0f;
+            followT = Mathf.Max(0f, followT - dt);
+            prevSwing = f.Swing;
+
+            if (!f.Ko && f.Swing > 0f && f.Shot)
+            {
+                // 矢を撃つ：はなした反動で胸と頭が少し後ろへはねる
                 float k = 1f - f.Swing / Rules.SWING_TIME;
-                float e = k * k * (3f - 2f * k);
-                if (f.Combo == 2)
-                {
-                    Set(CHEST, -0.3f + 0.8f * e, 0f, 0f);
-                    Set(RUA, -0.7f + 2.3f * e, 0.2f, -1.25f);
-                    Set(RLA, 0f, 0.9f - 0.8f * e, 0f);
-                    Set(RH, -0.3f + 0.9f * e, 0f, 0f);
-                    Set(LUA, 0.4f, 0f, -1.0f);
-                }
-                else
-                {
-                    float d = f.Combo == 1 ? 1f - e : e;
-                    Set(SPINE, 0.05f, -0.3f + 0.6f * d, 0f);
-                    Set(CHEST, 0.08f, -0.45f + 0.9f * d, 0f);
-                    Set(RUA, 0f, -0.25f + 2.0f * d, 0.2f);
-                    Set(RLA, 0f, 0.25f, 0f);
-                    Set(RH, 0f, 0.2f, 0f);
-                    Set(LUA, 0.5f - 0.6f * d, 0f, -1.1f);
-                }
+                float r = Mathf.Sin(Mathf.PI * Mathf.Sqrt(k));
+                P[HIPS * 3] -= 0.05f * r;
+                P[SPINE * 3] -= 0.08f * r;
+                P[CHEST * 3] -= 0.18f * r;
+                P[HEAD * 3] -= 0.1f * r;
+                rate = Mathf.Max(rate, 30f);
+            }
+            else if (!f.Ko && f.Swing > 0f)
+            {
+                // チョークを振る。1・2発目は横なぎ（右→左、左→右）、3発目は上から振りおろす。
+                // 一瞬引いて → 腰から回して踏みこみ、体重を前の足へ → 振りぬいて少し行き過ぎる
+                float k = 1f - f.Swing / Rules.SWING_TIME;
+                SlashPose(f.Combo, MotionFeel.Slash(k), 1f);
                 rate = 60f;
             }
+            else if (followT > 0f && !followShot)
+            {
+                float w = followT / FOLLOW_TIME;
+                SlashPose(followCombo, 1f, w * w * (3f - 2f * w));
+            }
+
+            // 着地：ひざを曲げて腰が沈み、腕を少し広げる（すぐ沈んで、ゆっくり戻る。動き出したらその形に重ねる）
+            if (!prevGround && f.OnGround && !f.Ko)
+            {
+                float imp = Mathf.Clamp01(-prevVelY / 20f);
+                landK = Mathf.Max(landK, 0.4f + 0.6f * imp);
+            }
+            if (!f.OnGround || f.Ko) landK = 0f;
+            float legRate = rate;
+            if (landK > 0f)
+            {
+                float w = landK * landK * (3f - 2f * landK);
+                P[HIPS * 3] += 0.32f * w;
+                P[SPINE * 3] += 0.1f * w;
+                P[HEAD * 3] -= 0.14f * w;
+                P[LUL * 3] -= 0.55f * w;
+                P[LLL * 3] += 1.0f * w;
+                P[LF * 3] -= 0.4f * w;
+                P[RUL * 3] -= 0.55f * w;
+                P[RLL * 3] += 1.0f * w;
+                P[RF * 3] -= 0.4f * w;
+                P[LUA * 3 + 2] += 0.35f * w;
+                if (f.Swing <= 0f) P[RUA * 3 + 2] -= 0.2f * w;
+                if (landK > 0.6f) legRate = Mathf.Max(rate, 40f);
+                landK = Mathf.Max(0f, landK - dt / LAND_TIME);
+            }
+            prevGround = f.OnGround;
+            prevVelY = f.Vel.y;
 
             // 足が地面につくように腰の高さを決める（ひざを曲げたぶんだけ腰が下がる）
             if (ground)
@@ -641,22 +820,24 @@ namespace ChalkDuel.Game.View.Avatar
                 float reachL = Reach(hx, LUL, LLL), reachR = Reach(hx, RUL, RLL);
                 hipDrop = L1 + L2 - Mathf.Max(reachL, reachR);
             }
-            float a = 1f - Mathf.Exp(-rate * dt);
+            float aUp = 1f - Mathf.Exp(-rate * dt);
+            float aLeg = 1f - Mathf.Exp(-legRate * dt);
             if (first)
             {
-                a = 1f; // はじめは目ざす形にすぐする
+                aUp = aLeg = 1f; // はじめは目ざす形にすぐする
             }
             for (int i = 0; i < NB; i++)
             {
                 Transform bn = bones[i];
                 int o = i * 3;
+                float a = i >= LUL ? aLeg : aUp;
                 cur[o] += (P[o] - cur[o]) * a;
                 cur[o + 1] += (P[o + 1] - cur[o + 1]) * a;
                 cur[o + 2] += (P[o + 2] - cur[o + 2]) * a;
                 if (bn == null) continue;
                 bn.localRotation = parentRestInv[i] * Rot(cur[o], cur[o + 1], cur[o + 2]) * parentRest[i] * restLocal[i];
             }
-            hipY += (-hipDrop - hipY) * a;
+            hipY += (-hipDrop - hipY) * aLeg;
             if (bones[HIPS] != null) bones[HIPS].localPosition = hipsRestPos + parentRestInv[HIPS] * new Vector3(0f, hipY, 0f);
 
             // 顔
@@ -708,6 +889,13 @@ namespace ChalkDuel.Game.View.Avatar
         public void ResetPose()
         {
             first = true;
+            followT = 0f;
+            landK = 0f;
+            flipT = -1f;
+            prevSwing = 0f;
+            prevGround = true;
+            prevBig = false;
+            airT = 0f;
         }
 
         /// <summary>当たったときに白く光る（avatar.js は 0x8a8a8a）・ためで少し光る。変わったときだけ材質を変える</summary>

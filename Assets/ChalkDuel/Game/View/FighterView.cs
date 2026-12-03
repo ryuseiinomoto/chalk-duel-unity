@@ -81,6 +81,10 @@ namespace ChalkDuel.Game.View
         private float stringZ, stringV;        // 弓の弦（つがえる点の前後）
         private float lastFlashE = -1f, lastGlowE = -1f;
         private readonly float[] koSph = new float[6]; // 倒れたとき床にめりこまないための球（高さ・半径）
+        private float bank, bankV, accLean, accLeanV; // 曲がるときのかたむき・前へ速くなるときの前のめり
+        private float prevYaw, prevFwd;
+        private float flipT = -1f;             // 大ジャンプの前宙の経過（-1 = していない）
+        private bool prevBig;
 
         // 見た目だけの数
         private const float LEAN_SPEED = 0.018f;      // 速さ 1 あたりのかたむき（ラジアン）
@@ -447,17 +451,10 @@ namespace ChalkDuel.Game.View
             if (sumiRig != null) foreach (ClothTail t in sumiRig.Tails) t.SetVisible(on && rig == sumiRig);
         }
 
-        /// <summary>振りの進み（0〜1）を、ため（少し後ろへ）→ 一気に振りぬく（少し行き過ぎる）にする</summary>
+        /// <summary>振りの進み（0〜1）を、ごく短い引き → 一気に振りぬいて行き過ぎる → 振りぬいた形へ落ちつく、にする（MotionFeel.Slash）</summary>
         private static float SwingCurve(float t)
         {
-            if (t < 0.16f)
-            {
-                float k = t / 0.16f;
-                return -0.1f * k * k * (3f - 2f * k);
-            }
-            float u = (t - 0.16f) / 0.84f;
-            float e = 1f - (1f - u) * (1f - u) * (1f - u);
-            return -0.1f + 1.18f * e;
+            return MotionFeel.Slash(t);
         }
 
         /// <summary>JS: syncMesh。timeMs は本当の時間（ミリ秒）、frameDt は見た目の1コマの秒</summary>
@@ -507,6 +504,11 @@ namespace ChalkDuel.Game.View
                 prevKo = f.Ko;
                 sq = sqV = lx = lxV = lz = lzV = tw = twV = hx = hxV = hz = hzV = 0f;
                 koA = koAV = koSpin = koSpinV = 0f;
+                bank = bankV = accLean = accLeanV = 0f;
+                prevYaw = f.Yaw;
+                prevFwd = 0f;
+                prevBig = f.BigJump;
+                flipT = -1f;
                 ResetDynamics();
             }
             root.localPosition = pos;
@@ -548,6 +550,7 @@ namespace ChalkDuel.Game.View
                 else
                 {
                     lzV += 2.2f; // ふみこみ
+                    sqV -= 1.4f; // 踏みこんだ足に体重がのって少し沈む
                     twV -= (f.Combo % 2 != 0 ? -1f : 1f) * 2f;
                     trail.Clear();
                 }
@@ -564,6 +567,12 @@ namespace ChalkDuel.Game.View
             if (!f.Ko && prevKo)
             {
                 koA = koAV = koSpin = koSpinV = 0f;
+            }
+            if (f.BigJump && !prevBig) flipT = 0f; // 大ジャンプ：前宙
+            if (flipT >= 0f)
+            {
+                flipT += gdt;
+                if (flipT > MotionFeel.BIG_FLIP_TIME || f.OnGround || f.Ko) flipT = -1f;
             }
             if (f.DashT > prevDashT + 0.01f)
             {
@@ -587,6 +596,18 @@ namespace ChalkDuel.Game.View
             // かたむき（走る向きへ）
             float tx = Mathf.Clamp(lv.x * LEAN_SPEED, -LEAN_MAX, LEAN_MAX);
             float tz = Mathf.Clamp(lv.z * LEAN_SPEED, -LEAN_MAX, LEAN_MAX);
+            // 曲がるときは内側へ、前へ速くなる途中は前へかたむく（走りの重さ）
+            float bankT = 0f, accT = 0f;
+            if (gdt > 0f && f.OnGround && !f.Ko && f.Swing <= 0f && f.DashT <= 0f && hs > ViewConfig.WALK_MIN_SPEED)
+            {
+                float yawRate = MotionFeel.AngleDiff(f.Yaw, prevYaw) / gdt;
+                bankT = Mathf.Clamp(yawRate * hs * MotionFeel.BANK_PER, -MotionFeel.BANK_MAX, MotionFeel.BANK_MAX);
+                accT = Mathf.Clamp((lv.z - prevFwd) / gdt * MotionFeel.ACCEL_LEAN_PER, -MotionFeel.ACCEL_LEAN_MAX * 0.5f, MotionFeel.ACCEL_LEAN_MAX);
+            }
+            FSpring.Step(ref bank, ref bankV, bankT, 9f, 0.8f, gdt);
+            FSpring.Step(ref accLean, ref accLeanV, accT, 9f, 0.8f, gdt);
+            tx += bank;
+            tz += accLean;
             if (f.DashT > 0f) { tx = dashDir.x * DASH_LEAN; tz = dashDir.y * DASH_LEAN; }
             if (!f.OnGround) { tx *= 0.5f; tz *= 0.5f; }
             if (f.Charging) tz += ViewConfig.CHARGE_TILT;
@@ -595,8 +616,8 @@ namespace ChalkDuel.Game.View
             if (nekoOn)
             {
                 // ねこ耳パーカーは骨で前のめり・ダッシュの形を作るので、体ごとはかたむけない（Web 版はためだけ 0.15）。当たった・着地のはずみは残す
-                tx = 0f;
-                tz = f.Charging ? ViewConfig.CHARGE_TILT : 0f;
+                tx = bank;
+                tz = (f.Charging ? ViewConfig.CHARGE_TILT : 0f) + accLean * 0.6f;
             }
             FSpring.Step(ref lx, ref lxV, tx, 11f, 0.42f, gdt);
             FSpring.Step(ref lz, ref lzV, tz, 11f, 0.42f, gdt);
@@ -655,6 +676,14 @@ namespace ChalkDuel.Game.View
                 jit = new Vector3(((float)rng.NextDouble() - 0.5f) * a, 0f, ((float)rng.NextDouble() - 0.5f) * a);
             }
             lean.localPosition = new Vector3(jit.x, liftY, jit.z);
+            if (flipT >= 0f)
+            {
+                // 前宙：体のまんなかを中心に前へ1回転（体の形はそのまま、まわりの見た目だけ）
+                Quaternion fq = Quaternion.AngleAxis(360f * MotionFeel.Flip(flipT / MotionFeel.BIG_FLIP_TIME), Vector3.right);
+                Vector3 c = new Vector3(0f, MotionFeel.BIG_FLIP_CENTER_Y, 0f);
+                lean.localRotation = fq * lean.localRotation;
+                lean.localPosition += c - fq * c;
+            }
 
             // のび・つぶれ（体積をたもつ）とダッシュののび
             float sy = Mathf.Max(0.6f, 1f + sq);
@@ -818,6 +847,9 @@ namespace ChalkDuel.Game.View
             prevDashT = f.DashT;
             prevKo = f.Ko;
             prevPos = pos;
+            prevYaw = f.Yaw;
+            prevFwd = lv.z;
+            prevBig = f.BigJump;
         }
 
         /// <summary>値を決めた値へ動かし、そのときの速さをおぼえる（あとのばねに勢いを渡す）</summary>
