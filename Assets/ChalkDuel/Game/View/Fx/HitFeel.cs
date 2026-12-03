@@ -28,7 +28,7 @@ namespace ChalkDuel.Game.View
 
         public static Color PlayerColor(int id)
         {
-            return Prim.Hex(id == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2);
+            return Prim.Hex((id & 1) == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2); // 色はチームで決まる
         }
 
         private static Vector3 V(Vec3 v)
@@ -91,7 +91,8 @@ namespace ChalkDuel.Game.View
         /// <summary>KO（e.Who = KO された側）。KO した側の色で大きくはじける</summary>
         public void Ko(Sim sim, SimEvent e)
         {
-            int killer = 1 - e.Who;
+            // チーム戦では KO した側は e.Other（いなければ、相手チームの1人目）
+            int killer = e.Other >= 0 ? e.Other : 1 - (e.Who & 1);
             Color col = PlayerColor(killer);
             Vector3 vp = V(e.Pos);
             Vector3 dir = Flat(V(sim.Fighters[killer].Pos), vp);
@@ -106,7 +107,7 @@ namespace ChalkDuel.Game.View
             cam.Punch(dir == Vector3.zero ? Vector3.down : dir, FxConfig.KO_PUNCH);
             cam.Zoom(FxConfig.KO_ZOOM);
             cam.Flash(Color.white, FxConfig.KO_SCREEN_FLASH);
-            cam.Ko(vp);
+            if (sim.RoundOver) cam.Ko(vp); // チーム戦で味方が残っている KO では、カメラを寄せない（ラウンドが続くため）
             post.Kick(1f);
         }
 
@@ -132,7 +133,7 @@ namespace ChalkDuel.Game.View
         public void Reflect(SimEvent e)
         {
             Vector3 p = V(e.Pos);
-            Color col = PlayerColor(1 - e.Who);
+            Color col = PlayerColor((e.Who & 1) ^ 1);
             Color sc = Prim.Hex(ViewConfig.C_SHIELD);
             fx.Flash(p, sc, 1.8f, 0.14f);
             fx.Sparks(p, Vector3.zero, sc, 16, FxConfig.SPARK_SPEED, 1f);

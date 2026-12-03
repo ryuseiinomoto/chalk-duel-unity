@@ -34,6 +34,7 @@
 
 - [docs/unity-migration-plan.md](docs/unity-migration-plan.md)：Unity 移行の進め方。7章が、Unity 版だけのリポジトリにしたときの決めごと
 - [docs/unity-porting-map.md](docs/unity-porting-map.md)：Web 版のどこが Unity 版のどこになるかの対応表と、数値の一覧
+- [docs/team-battle-spec.md](docs/team-battle-spec.md)：2対2 のチーム戦（Unity 版だけ）の仕様
 - [docs/ranged-character-spec.md](docs/ranged-character-spec.md)：弓使い（遠距離キャラ）の設計書
 - [docs/titles-spec.md](docs/titles-spec.md)：称号（通算 10・100・1000 勝）の決まり
 - [docs/progress-spec.md](docs/progress-spec.md)：ポイント・セーブ・武器のレベル（Unity 版だけの機能）の設計書

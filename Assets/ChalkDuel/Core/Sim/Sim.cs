@@ -13,8 +13,16 @@ namespace ChalkDuel.Core
     /// </summary>
     public sealed partial class Sim
     {
-        /// <summary>0 = 自分（p1）、1 = 相手（p2 / CPU）</summary>
-        public readonly Fighter[] Fighters = new Fighter[2];
+        /// <summary>
+        /// 0 = 自分（p1）、1 = 相手（p2 / CPU）。チーム戦（TeamSize = 2）では 2 = 味方の CPU、3 = 相手の2人目の CPU。
+        /// 番号が偶数なら自分のチーム（0）、奇数なら相手のチーム（1）。
+        /// </summary>
+        public readonly Fighter[] Fighters;
+        /// <summary>
+        /// 1チームの人数。1 = 1対1（JS と同じ）、2 = 2対2（JS にない。自分＋味方の CPU 対 相手の CPU 2人）。
+        /// NOTE: 2対2 は JS にない。1対1 のときのふるまいは変えていない（ねらう相手・当たり・押し合いは「相手チームの全員」を見るが、1対1 では相手は1人）
+        /// </summary>
+        public readonly int TeamSize;
         public readonly List<Bullet> Bullets = new List<Bullet>();
         public readonly List<Bolt> Bolts = new List<Bolt>();
         /// <summary>この Step で起きたこと（次の Step のはじめに消える）</summary>
@@ -67,12 +75,26 @@ namespace ChalkDuel.Core
         /// cpuP2 = true なら相手は CPU。JS と同じく、CPU はいつも剣士にする（p2Chara は見ない）。
         /// </summary>
         public Sim(int difficulty, CharaId p1Chara, CharaId p2Chara, uint seed, bool cpuP2)
+            : this(difficulty, p1Chara, p2Chara, seed, cpuP2, 1)
+        {
+        }
+
+        /// <summary>
+        /// 1人用のチーム戦（teamSize = 2 なら 2対2）。自分のほかは全員 CPU の剣士。teamSize = 1 なら1人用の1対1と同じ。
+        /// </summary>
+        public Sim(int difficulty, CharaId p1Chara, uint seed, int teamSize)
+            : this(difficulty, p1Chara, CharaId.Ken, seed, true, teamSize)
+        {
+        }
+
+        private Sim(int difficulty, CharaId p1Chara, CharaId p2Chara, uint seed, bool cpuP2, int teamSize)
         {
             Difficulty = difficulty < 0 ? 0 : difficulty > 2 ? 2 : difficulty;
             CpuP2 = cpuP2;
+            TeamSize = teamSize < 1 ? 1 : teamSize > Rules.TEAM_SIZE_MAX ? Rules.TEAM_SIZE_MAX : teamSize;
             Rng = new Rng(seed);
-            Fighters[0] = new Fighter(0);
-            Fighters[1] = new Fighter(1);
+            Fighters = new Fighter[TeamSize * 2];
+            for (int i = 0; i < Fighters.Length; i++) Fighters[i] = new Fighter(i);
             TimeScale = 1f;
             RoundMsg = "";
             StartMatch(p1Chara, cpuP2 ? CharaId.Ken : p2Chara);
@@ -90,6 +112,54 @@ namespace ChalkDuel.Core
             Fighters[who].WeaponLv = WeaponTable.Clamp(lv);
         }
 
+        // ================= チーム（JS にない）=================
+
+        /// <summary>キャラの番号からチーム（0 = 自分のチーム、1 = 相手のチーム）</summary>
+        public static int TeamOf(int id)
+        {
+            return id & 1;
+        }
+
+        /// <summary>
+        /// f がねらう相手：相手チームで、まだ立っている、いちばん近い（横と奥の距離）キャラ。
+        /// 全員 KO なら相手チームの1人目。1対1 ではいつも相手（JS: fighters[1 - f.id]）。
+        /// </summary>
+        public Fighter FoeOf(Fighter f)
+        {
+            if (TeamSize == 1) return Fighters[1 - f.Id];
+            int team = TeamOf(f.Id);
+            Fighter best = null;
+            float bd = 0f;
+            for (int i = 0; i < Fighters.Length; i++)
+            {
+                Fighter g = Fighters[i];
+                if (TeamOf(g.Id) == team || g.Ko) continue;
+                float d = Vec3.DistXZ(f.Pos, g.Pos);
+                if (best == null || d < bd)
+                {
+                    best = g;
+                    bd = d;
+                }
+            }
+            return best != null ? best : Fighters[1 - team];
+        }
+
+        /// <summary>チームに、まだ立っているキャラがいるか</summary>
+        public bool TeamAlive(int team)
+        {
+            for (int i = 0; i < Fighters.Length; i++)
+            {
+                if (TeamOf(i) == team && !Fighters[i].Ko) return true;
+            }
+            return false;
+        }
+
+        /// <summary>ラウンドのはじめの奥行きの位置（1対1 は 0。2対2 は TEAM_GAP_Z だけ離して並ぶ）</summary>
+        private float StartZ(int id)
+        {
+            return ((id >> 1) - (TeamSize - 1) / 2f) * Rules.TEAM_GAP_Z;
+        }
+
         // ================= 試合とラウンド（JS: match.js）=================
 
         /// <summary>JS: startMatch（点数を 0 にして1ラウンド目へ）</summary>
@@ -101,16 +171,18 @@ namespace ChalkDuel.Core
             MatchOver = false;
             Fighters[0].ApplyChara(p1Chara);
             Fighters[1].ApplyChara(p2Chara);
+            for (int i = 2; i < Fighters.Length; i++) Fighters[i].ApplyChara(CharaId.Ken); // 味方と相手の2人目の CPU も、いつも剣士
             StartRound();
         }
 
         /// <summary>JS: startRound（2人を -8 と +8 に置き、「ラウンド N」を 1.3 秒出す）</summary>
         private void StartRound()
         {
-            Fighters[0].Place(-Rules.START_X);
-            Fighters[1].Place(Rules.START_X);
-            Fighters[0].DashesThisRound = 0;
-            Fighters[1].DashesThisRound = 0;
+            for (int i = 0; i < Fighters.Length; i++)
+            {
+                Fighters[i].Place(TeamOf(i) == 0 ? -Rules.START_X : Rules.START_X, StartZ(i));
+                Fighters[i].DashesThisRound = 0;
+            }
             // JS: clearShots
             Bullets.Clear();
             Bolts.Clear();
@@ -168,7 +240,8 @@ namespace ChalkDuel.Core
                 HitStop -= rawDt;
                 return;
             }
-            bool drawing = p1.Drawing || (hasP2 && p2.Drawing);
+            // KO されたあと（2対2 で味方がまだ戦っている間）に描いても、ゆっくりにはしない。1対1 では KO = ラウンドの終わりなので同じ
+            bool drawing = (p1.Drawing && !Fighters[0].Ko) || (hasP2 && p2.Drawing && !Fighters[1].Ko);
             float target = RoundOver ? Rules.KO_TIME_SCALE : drawing ? Rules.DRAW_TIME_SCALE : 1f;
             TimeScale += (target - TimeScale) * M.Min(1f, rawDt * Rules.TIME_SCALE_EASE);
             float dt = rawDt * TimeScale;
@@ -192,15 +265,22 @@ namespace ChalkDuel.Core
             if (cpu1)
             {
                 ClearPending(0);
-                pin = (RoundOver || RoundTimer > 0f) ? FighterInput.Zero : CpuInput(p, c, dt);
+                pin = (RoundOver || RoundTimer > 0f || p.Ko) ? FighterInput.Zero : CpuInput(p, FoeOf(p), dt);
             }
             else pin = Consume(p, p1);
             UpdateFighter(p, pin, dt);
             FighterInput cin;
             if (hasP2) cin = Consume(c, p2);
-            else if (CpuP2) cin = (RoundOver || RoundTimer > 0f) ? FighterInput.Zero : CpuInput(c, p, dt);
+            else if (CpuP2) cin = (RoundOver || RoundTimer > 0f || c.Ko) ? FighterInput.Zero : CpuInput(c, FoeOf(c), dt);
             else cin = FighterInput.Zero;
             UpdateFighter(c, cin, dt);
+            // チーム戦の3人目から：いつも CPU。KO された CPU は考えない（乱数も引かない）
+            for (int i = 2; i < Fighters.Length; i++)
+            {
+                Fighter f = Fighters[i];
+                FighterInput fin = (RoundOver || RoundTimer > 0f || f.Ko) ? FighterInput.Zero : CpuInput(f, FoeOf(f), dt);
+                UpdateFighter(f, fin, dt);
+            }
 
             UpdateBullets(dt);
             UpdateBolts(dt, rawDt);
@@ -254,10 +334,14 @@ namespace ChalkDuel.Core
                 Bullet b = Bullets[i];
                 b.Pos = b.Pos + b.V * dt;
                 b.Life -= dt;
-                Fighter t = Fighters[1 - b.Owner];
-                Vec3 tc = new Vec3(t.Pos.x, t.Pos.y + Rules.BULLET_HIT_Y, t.Pos.z);
-                if (!t.Ko && Vec3.Distance(b.Pos, tc) < b.R + Rules.BULLET_HIT_PAD)
+                // 持ち主の相手チームの全員を見る（味方には当たらない）。1対1 では相手は1人（JS: fighters[1 - b.owner]）
+                int ownerTeam = TeamOf(b.Owner);
+                for (int k = 0; k < Fighters.Length; k++)
                 {
+                    Fighter t = Fighters[k];
+                    if (TeamOf(t.Id) == ownerTeam) continue;
+                    Vec3 tc = new Vec3(t.Pos.x, t.Pos.y + Rules.BULLET_HIT_Y, t.Pos.z);
+                    if (t.Ko || !(Vec3.Distance(b.Pos, tc) < b.R + Rules.BULLET_HIT_PAD)) continue;
                     if (t.Shield > 0f)
                     {
                         // シールドではね返す：持ち主が変わり、向きが逆で 1.15 倍。残り時間は戻らない
@@ -267,12 +351,14 @@ namespace ChalkDuel.Core
                         e.Kind = b.Kind;
                         Emit(e);
                         Popup(t, "はね返し！", PopupColor.Shield, 24f);
+                        break; // 持ち主が変わったので、この回はもう当たりを見ない
                     }
-                    else if (Damage(t.Id, b.Owner, b.Dmg, true, new Vec3(b.V.x * Rules.BULLET_KB, 0f, b.V.z * Rules.BULLET_KB), b.Kind))
+                    if (Damage(t.Id, b.Owner, b.Dmg, true, new Vec3(b.V.x * Rules.BULLET_KB, 0f, b.V.z * Rules.BULLET_KB), b.Kind))
                     {
                         b.Life = 0f;
                         b.End = BulletEnd.Hit;
                         b.EndSet = true;
+                        break;
                     }
                     // ダッシュ中・無敵中の相手に当たっても、弾は消えずに飛び続ける（JS と同じ）
                 }
@@ -313,9 +399,14 @@ namespace ChalkDuel.Core
                     SimEvent e = SimEvent.Make(SimEventType.BoltStrike, b.Owner, new Vec3(b.X, 0f, b.Z));
                     Emit(e);
                     // 当たりは横と奥だけの距離（ジャンプではよけられない）。押し返しはない
-                    Fighter t = Fighters[1 - b.Owner];
-                    float bd = M.Hypot(t.Pos.x - b.X, t.Pos.z - b.Z);
-                    if (bd < Rules.BOLT_HIT_R) Damage(t.Id, b.Owner, Rules.BOLT_DMG, false, Vec3.Zero, HitKind.Zigzag);
+                    // 相手チームで輪の中にいる全員に当たる（1対1 では相手は1人）
+                    for (int k = 0; k < Fighters.Length; k++)
+                    {
+                        Fighter t = Fighters[k];
+                        if (TeamOf(t.Id) == TeamOf(b.Owner)) continue;
+                        float bd = M.Hypot(t.Pos.x - b.X, t.Pos.z - b.Z);
+                        if (bd < Rules.BOLT_HIT_R) Damage(t.Id, b.Owner, Rules.BOLT_DMG, false, Vec3.Zero, HitKind.Zigzag);
+                    }
                 }
                 else
                 {
@@ -349,20 +440,20 @@ namespace ChalkDuel.Core
         /// <summary>キャラの色（JS: f.css）</summary>
         private static PopupColor ColorOf(Fighter f)
         {
-            return f.Id == 0 ? PopupColor.P1 : PopupColor.P2;
+            return TeamOf(f.Id) == 0 ? PopupColor.P1 : PopupColor.P2;
         }
 
-        /// <summary>CPU か（JS: f.id === 1 && !online）。CpuP1 のときは自分も CPU</summary>
+        /// <summary>CPU か（JS: f.id === 1 && !online）。CpuP1 のときは自分も CPU。チーム戦の3人目からはいつも CPU</summary>
         private bool IsCpu(Fighter f)
         {
-            return f.Id == 1 ? CpuP2 : CpuP1;
+            return f.Id == 0 ? CpuP1 : f.Id == 1 ? CpuP2 : true;
         }
 
         /// <summary>状態をまとめた数（同じ入力なら同じになるかのテスト用）</summary>
         public ulong StateHash()
         {
             ulong h = 1469598103934665603UL;
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < Fighters.Length; i++)
             {
                 Fighter f = Fighters[i];
                 Mix(ref h, f.Pos.x); Mix(ref h, f.Pos.y); Mix(ref h, f.Pos.z);

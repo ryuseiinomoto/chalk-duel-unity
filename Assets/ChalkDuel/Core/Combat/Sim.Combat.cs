@@ -68,17 +68,25 @@ namespace ChalkDuel.Core
             Emit(se);
             f.Vel.x += M.Sin(f.Yaw) * Rules.LUNGE;
             f.Vel.z += M.Cos(f.Yaw) * Rules.LUNGE;
-            float da = M.Abs(toO - f.Yaw);
-            if (da > M.PI) da = M.TAU - da;
             // NOTE: 武器の段（JS にない）。1段目は倍率 1・足す長さ 0 なので JS と同じ数になる
             WeaponLevel sword = WeaponTable.Get(f.Chara, f.WeaponLv);
-            bool inReach = dO < Rules.SLASH_REACH + sword.ReachAdd && da < Rules.SLASH_ANGLE && M.Abs(o.Pos.y - f.Pos.y) < Rules.MELEE_DY;
-            if (inReach)
+            // 斬りは、届く中にいる相手チームの全員に当たる（1対1 では相手は1人）
+            for (int k = 0; k < Fighters.Length; k++)
             {
-                float dmg = Rules.SLASH_DMG[f.Combo] * sword.DmgMul;
-                float kbs = f.Combo == 2 ? Rules.SLASH_KB_FINISH : Rules.SLASH_KB;
-                Vec3 kb = new Vec3(M.Sin(f.Yaw) * kbs, f.Combo == 2 ? Rules.SLASH_UP_FINISH : 0f, M.Cos(f.Yaw) * kbs);
-                Damage(o.Id, f.Id, dmg, true, kb, HitKind.Slash);
+                Fighter g = Fighters[k];
+                if (TeamOf(g.Id) == TeamOf(f.Id)) continue;
+                float toG = g == o ? toO : M.Atan2(g.Pos.x - f.Pos.x, g.Pos.z - f.Pos.z);
+                float dG = g == o ? dO : Vec3.Distance(f.Pos, g.Pos);
+                float da = M.Abs(toG - f.Yaw);
+                if (da > M.PI) da = M.TAU - da;
+                bool inReach = dG < Rules.SLASH_REACH + sword.ReachAdd && da < Rules.SLASH_ANGLE && M.Abs(g.Pos.y - f.Pos.y) < Rules.MELEE_DY;
+                if (inReach)
+                {
+                    float dmg = Rules.SLASH_DMG[f.Combo] * sword.DmgMul;
+                    float kbs = f.Combo == 2 ? Rules.SLASH_KB_FINISH : Rules.SLASH_KB;
+                    Vec3 kb = new Vec3(M.Sin(f.Yaw) * kbs, f.Combo == 2 ? Rules.SLASH_UP_FINISH : 0f, M.Cos(f.Yaw) * kbs);
+                    Damage(g.Id, f.Id, dmg, true, kb, HitKind.Slash);
+                }
             }
         }
 
@@ -141,22 +149,35 @@ namespace ChalkDuel.Core
             if (t.Hp <= 0f)
             {
                 t.Hp = 0f;
-                KnockOut(t);
+                KnockOut(t, srcId);
             }
             return true;
         }
 
-        /// <summary>JS: knockOut（点を足し、ゆっくり再生にして、2.4 秒後に次へ）</summary>
-        private void KnockOut(Fighter t)
+        /// <summary>
+        /// JS: knockOut（点を足し、ゆっくり再生にして、2.4 秒後に次へ）。
+        /// チーム戦では、チームの全員が KO されたときにだけラウンドが終わる。まだ味方が立っていれば、倒れたままラウンドは続く。
+        /// Ko のイベントの Other は KO した側（いなければ -1）。
+        /// </summary>
+        private void KnockOut(Fighter t, int srcId)
         {
             t.Ko = true;
+            int team = TeamOf(t.Id);
+            SimEvent ko = SimEvent.Make(SimEventType.Ko, t.Id, t.Pos);
+            ko.Other = srcId;
+            if (TeamAlive(team))
+            {
+                Emit(ko);
+                Popup(t, "ダウン！", PopupColor.Dim, 24f);
+                return;
+            }
             RoundOver = true;
             TimeScale = Rules.KO_TIME_SCALE;
-            int w = 1 - t.Id;
+            int w = 1 - team;
             Score[w]++;
             RoundMsg = w == 0 ? "一本！" : "一本とられた…";
             RoundTimer = Rules.KO_WAIT;
-            Emit(SimEvent.Make(SimEventType.Ko, t.Id, t.Pos));
+            Emit(ko);
             Emit(SimEvent.Make(SimEventType.RoundEnd, w, t.Pos));
         }
 
@@ -170,7 +191,7 @@ namespace ChalkDuel.Core
         {
             if (type != GestureType.Line && type != GestureType.Circle && type != GestureType.Zigzag) return;
             Fighter f = Fighters[who];
-            Fighter o = Fighters[1 - who];
+            Fighter o = FoeOf(f);
             f.Ki -= Rules.SKILL_COST;
             SimEvent e = SimEvent.Make(SimEventType.Cast, f.Id, new Vec3(f.Pos.x, 1f, f.Pos.z));
             e.Skill = type;

@@ -94,7 +94,7 @@ namespace ChalkDuel.Game.View
         {
             this.id = id;
             this.parent = parent;
-            mineHex = id == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2;
+            mineHex = (id & 1) == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2; // 色はチームで決まる（2対2 の味方 = 2 は自分と同じ色）
             mine = Prim.Hex(mineHex);
             rng = new System.Random(1234 + id * 77);
             game = parent != null ? parent.GetComponentInParent<GameRoot>() : null;

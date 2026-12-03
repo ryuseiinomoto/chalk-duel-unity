@@ -19,7 +19,7 @@ namespace ChalkDuel.Core
     /// </summary>
     public sealed class Fighter
     {
-        /// <summary>0 = 自分（p1）、1 = 相手（p2 / CPU）</summary>
+        /// <summary>0 = 自分（p1）、1 = 相手（p2 / CPU）。チーム戦では 2 = 味方、3 = 相手の2人目（偶数が自分のチーム）</summary>
         public readonly int Id;
 
         public CharaId Chara;
@@ -77,9 +77,10 @@ namespace ChalkDuel.Core
             Chara = CharaId.Ken;
             MaxHp = Rules.MAX_HP;
             // JS: makeFighter
-            Pos = new Vec3(id != 0 ? Rules.START_X : -Rules.START_X, 0f, 0f);
+            bool away = (id & 1) != 0; // 相手のチーム
+            Pos = new Vec3(away ? Rules.START_X : -Rules.START_X, 0f, 0f);
             Vel = Vec3.Zero;
-            Yaw = id != 0 ? -M.PI / 2f : M.PI / 2f;
+            Yaw = away ? -M.PI / 2f : M.PI / 2f;
             Hp = Rules.MAX_HP;
             Ki = Rules.ROUND_START_KI;
             OnGround = true;
@@ -100,7 +101,13 @@ namespace ChalkDuel.Core
         /// <summary>JS: placeFighter（ラウンドのはじめに位置と状態を戻す）。AI と歩きは戻さない</summary>
         public void Place(float x)
         {
-            Pos = new Vec3(x, 0f, 0f);
+            Place(x, 0f);
+        }
+
+        /// <summary>チーム戦用：奥行きの位置も決める（向きは x で決まる。JS にない）</summary>
+        public void Place(float x, float z)
+        {
+            Pos = new Vec3(x, 0f, z);
             Vel = Vec3.Zero;
             Yaw = x < 0f ? M.PI / 2f : -M.PI / 2f;
             Hp = MaxHp;

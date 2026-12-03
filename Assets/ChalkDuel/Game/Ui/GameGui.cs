@@ -16,7 +16,7 @@ namespace ChalkDuel.Game.Ui
     /// </summary>
     public sealed class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, Weapon, ToggleAim, Resume, Quit, Again, Title, Menu }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, Weapon, ToggleAim, Resume, Quit, Again, Title, Menu, Mode1, Mode2 }
 
         private enum BtnKind { Main, Row, Opt }
 
@@ -157,13 +157,16 @@ namespace ChalkDuel.Game.Ui
         private int frame = -1;
         private Sim lastSim;
         private AppState lastState = AppState.Title;
-        private readonly float[] prevHp = new float[2];
-        private readonly float[] trail = new float[2];
-        private readonly float[] trailHold = new float[2];
-        private readonly float[] hitT = { -100f, -100f };
-        private readonly int[] comboN = new int[2];
-        private readonly float[] comboLast = { -100f, -100f };
-        private readonly float[] comboShow = { -100f, -100f };
+        // キャラごと（2対2 では 4人。0 = 自分、1 = 相手、2 = 味方、3 = 相手の2人目）
+        private const int MaxF = Rules.TEAM_SIZE_MAX * 2;
+        private readonly float[] prevHp = new float[MaxF];
+        private readonly float[] trail = new float[MaxF];
+        private readonly float[] trailHold = new float[MaxF];
+        private readonly float[] hitT = { -100f, -100f, -100f, -100f };
+        private readonly int[] comboN = new int[MaxF];
+        private readonly float[] comboLast = { -100f, -100f, -100f, -100f };
+        private readonly float[] comboShow = { -100f, -100f, -100f, -100f };
+        // チームごと（0 = 自分のチーム、1 = 相手のチーム）
         private readonly int[] lastScore = new int[2];
         private readonly float[] starT = { -100f, -100f };
         private string lastMsg;
@@ -249,6 +252,8 @@ namespace ChalkDuel.Game.Ui
                 case UiAction.Start0: root.StartMatch(0); break;
                 case UiAction.Start1: root.StartMatch(1); break;
                 case UiAction.Start2: root.StartMatch(2); break;
+                case UiAction.Mode1: root.SetTeamSize(1); break;
+                case UiAction.Mode2: root.SetTeamSize(2); break;
                 case UiAction.CharaKen: root.SetChara(CharaId.Ken); break;
                 case UiAction.CharaYumi: root.SetChara(CharaId.Yumi); break;
                 case UiAction.Skin: if (pendingSkin != null) Skins.Current = pendingSkin; break;
@@ -282,12 +287,17 @@ namespace ChalkDuel.Game.Ui
             if (sim != lastSim)
             {
                 lastSim = sim;
+                for (int i = 0; i < MaxF; i++)
+                {
+                    prevHp[i] = i < sim.Fighters.Length ? sim.Fighters[i].Hp : 0f;
+                    trail[i] = prevHp[i];
+                    trailHold[i] = 0f;
+                    hitT[i] = comboLast[i] = comboShow[i] = -100f;
+                    comboN[i] = 0;
+                }
                 for (int i = 0; i < 2; i++)
                 {
-                    prevHp[i] = sim.Fighters[i].Hp;
-                    trail[i] = prevHp[i];
-                    hitT[i] = comboLast[i] = comboShow[i] = starT[i] = -100f;
-                    comboN[i] = 0;
+                    starT[i] = -100f;
                     lastScore[i] = sim.Score[i];
                 }
                 lastMsg = null;
@@ -295,13 +305,13 @@ namespace ChalkDuel.Game.Ui
             }
 
             float dt = Time.unscaledDeltaTime;
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < sim.Fighters.Length && i < MaxF; i++)
             {
                 Fighter f = sim.Fighters[i];
                 float hp = f.Hp;
                 if (hp < prevHp[i] - 0.01f)
                 {
-                    // i が当たった（1対1なので、当てたのは相手）
+                    // i が当たった
                     trail[i] = Mathf.Max(trail[i], prevHp[i]);
                     trailHold[i] = now + TrailDelay;
                     hitT[i] = now;
@@ -314,7 +324,9 @@ namespace ChalkDuel.Game.Ui
                 if (now >= trailHold[i]) trail[i] = Mathf.MoveTowards(trail[i], hp, f.MaxHp * TrailSpeed * dt);
                 if (trail[i] < hp) trail[i] = hp;
                 prevHp[i] = hp;
-
+            }
+            for (int i = 0; i < 2; i++)
+            {
                 if (sim.Score[i] > lastScore[i]) starT[i] = now;
                 lastScore[i] = sim.Score[i];
             }
@@ -525,6 +537,22 @@ namespace ChalkDuel.Game.Ui
                 }
                 Txt("VS", SW / 2f, S(46f), S(18f), cChalk, TextAnchor.MiddleCenter);
 
+                // チーム戦（JS にない）：味方と、相手の2人目の体力を小さいバーで出す
+                bool team = sim.TeamSize > 1;
+                if (team)
+                {
+                    Fighter ally = sim.Fighters[2], c2 = sim.Fighters[3];
+                    float sbw = bw * 0.6f, sy = S(76f), sbh = S(10f), nw = S(58f);
+                    Vector2 o3 = Shake(2), o4 = Shake(3);
+                    Txt("なかま", pad + o3.x, sy + sbh / 2f + o3.y, S(13f), cP1, TextAnchor.MiddleLeft);
+                    HpBar(pad + nw + o3.x, sy + o3.y, sbw, sbh, ally, 2, cP1, false);
+                    Txt("CPU 2", SW - pad + o4.x, sy + sbh / 2f + o4.y, S(13f), cP2, TextAnchor.MiddleRight);
+                    HpBar(SW - pad - nw - sbw + o4.x, sy + o4.y, sbw, sbh, c2, 3, cP2, true);
+                    // 自分だけ倒れて、味方がまだ戦っている間
+                    if (p.Ko && !sim.RoundOver)
+                        Txt("やられた… なかまにまかせるで！", SW / 2f, SH * 0.3f, S(22f), cP2, TextAnchor.MiddleCenter);
+                }
+
                 // 自分が当たったとき、画面のふちを赤く（見た目だけ）
                 float et = now - hitT[0];
                 if (et >= 0f && et < EdgeTime)
@@ -540,10 +568,11 @@ namespace ChalkDuel.Game.Ui
 
                 Camera cam = root.CamRig.Cam;
                 DrawEnemyArrow(cam, c);
+                if (team) DrawEnemyArrow(cam, sim.Fighters[3]);
                 DrawPopups(cam);
                 DrawCombos(cam, sim);
                 DrawStroke(p);
-                DrawCommands(p, pad, touch);
+                DrawCommands(p, pad, touch, team ? S(14f) : 0f); // チーム戦では味方のバーの分だけ下げる
                 DrawDodgeHint(sim, p, touch);
 
                 // 照準の点（JS: if (!touchUI) arc(SW/2, SH/2, 2.5)）
@@ -654,7 +683,7 @@ namespace ChalkDuel.Game.Ui
         /// </summary>
         private void DrawCombos(Camera cam, Sim sim)
         {
-            for (int atk = 0; atk < 2; atk++)
+            for (int atk = 0; atk < sim.Fighters.Length && atk < MaxF; atk++)
             {
                 // 数えるのは GameRoot（Core の当たりのイベントから。2つ同時の当たりも、受けた側の続きが切れるのも正しく数える）
                 int cn = root.ComboCount(atk);
@@ -667,12 +696,14 @@ namespace ChalkDuel.Game.Ui
                 if (comboN[atk] < 2) continue;
                 float age = now - comboShow[atk], idle = now - comboLast[atk];
                 if (age < 0f || idle > ComboGap + ComboFade) continue;
-                Fighter v = sim.Fighters[1 - atk];
+                int vid = root.ComboVictim(atk); // 最後に当てた相手（チーム戦では相手が2人いる）
+                if (vid < 0 || vid >= sim.Fighters.Length) continue;
+                Fighter v = sim.Fighters[vid];
                 Vector3 sp = cam.WorldToScreenPoint(new Vector3(v.Pos.x, v.Pos.y + 3.5f, v.Pos.z));
                 if (sp.z < 0f) continue;
                 float a = idle > ComboGap ? 1f - (idle - ComboGap) / ComboFade : 1f;
                 float e = Mathf.Clamp01(1f - age / 0.15f);
-                Color col = atk == 0 ? cP1 : cP2;
+                Color col = Sim.TeamOf(atk) == 0 ? cP1 : cP2;
                 col.a *= Mathf.Clamp01(a);
                 int n = Mathf.Min(comboN[atk], hitTexts.Length - 1);
                 float x = sp.x + S(46f), y = SH - sp.y - S(10f);
@@ -713,13 +744,13 @@ namespace ChalkDuel.Game.Ui
             for (int i = 0; i < sim.Bolts.Count; i++)
             {
                 Bolt b = sim.Bolts[i];
-                if (b.Owner != 0 && !b.Struck && Mathf.Sqrt((b.X - p.Pos.x) * (b.X - p.Pos.x) + (b.Z - p.Pos.z) * (b.Z - p.Pos.z)) < ViewConfig.HINT_BOLT_R) inBolt = true;
+                if (Sim.TeamOf(b.Owner) != 0 && !b.Struck && Mathf.Sqrt((b.X - p.Pos.x) * (b.X - p.Pos.x) + (b.Z - p.Pos.z) * (b.Z - p.Pos.z)) < ViewConfig.HINT_BOLT_R) inBolt = true;
             }
             bool shot = false;
             for (int i = 0; i < sim.Bullets.Count; i++)
             {
                 Bullet b = sim.Bullets[i];
-                if (b.Owner == 0 || b.Kind != HitKind.Line) continue;
+                if (Sim.TeamOf(b.Owner) == 0 || b.Kind != HitKind.Line) continue;
                 float dx = p.Pos.x - b.Pos.x, dz = p.Pos.z - b.Pos.z;
                 if (dx * dx + dz * dz < ViewConfig.HINT_SHOT_R2 && dx * b.V.x + dz * b.V.z > 0f) shot = true;
             }
@@ -751,10 +782,10 @@ namespace ChalkDuel.Game.Ui
         }
 
         /// <summary>技の表（JS: drawCommands・paintCommands）</summary>
-        private void DrawCommands(Fighter p, float pad, bool touch)
+        private void DrawCommands(Fighter p, float pad, bool touch, float yShift)
         {
             float fs = touch ? Mathf.Max(P(9f), S(10f)) : Mathf.Max(P(11f), S(13f));
-            float lh = fs * 1.55f, x0 = pad, y0 = S(84f);
+            float lh = fs * 1.55f, x0 = pad, y0 = S(84f) + yShift;
             bool canSkill = p.Ki >= Rules.SKILL_COST, canBig = p.Ki >= Rules.BIG_JUMP_COST;
             if (!root.ShowCmd)
             {
@@ -949,6 +980,15 @@ namespace ChalkDuel.Game.Ui
 
             // キャラ（#charaRow：ラベル 16px、ボタンの字 0.8em = 12.8px、選んだものは opacity 1 と黄色の outline）
             float rf = P(12.8f), rh = rf * LineNormal + P(10f * 2f + 3f * 2f);
+
+            // モード（JS にない。キャラの行と同じ形）：1対1 か、2対2（自分＋味方の CPU 対 相手の CPU 2人）
+            if (draw)
+            {
+                bool two = root.TeamSize > 1;
+                if (RowOf2("モード", "1対1", "2対2（なかまの CPU つき）", !two, two, y, rh, rf, gap, out int mhit)) action = mhit == 0 ? UiAction.Mode1 : UiAction.Mode2;
+            }
+            y += rh + gap;
+
             if (draw)
             {
                 bool yumi = root.MyChara == CharaId.Yumi;

@@ -9,7 +9,7 @@ namespace ChalkDuel.Core
         /// </summary>
         private void UpdateFighter(Fighter f, FighterInput inp, float dt)
         {
-            Fighter o = Fighters[1 - f.Id];
+            Fighter o = FoeOf(f);
             f.AtkCd = M.Max(0f, f.AtkCd - dt);
             f.ComboT = M.Max(0f, f.ComboT - dt);
             f.Swing = M.Max(0f, f.Swing - dt);
@@ -121,10 +121,16 @@ namespace ChalkDuel.Core
                         // 大ジャンプの着地：横と奥で 3.6 より近く、相手が低いと 14 ダメージ
                         f.BigJump = false;
                         Emit(SimEvent.Make(SimEventType.BigLand, f.Id, f.Pos));
-                        if (Vec3.DistXZ(f.Pos, o.Pos) < Rules.BIG_LAND_RANGE && o.Pos.y < Rules.BIG_LAND_MAX_Y)
+                        // 相手チームで近くにいる全員に当たる（1対1 では相手は1人）
+                        for (int k = 0; k < Fighters.Length; k++)
                         {
-                            Vec3 kb = new Vec3((o.Pos.x - f.Pos.x) * Rules.BIG_LAND_KB, Rules.BIG_LAND_UP, (o.Pos.z - f.Pos.z) * Rules.BIG_LAND_KB);
-                            Damage(o.Id, f.Id, Rules.BIG_LAND_DMG, true, kb, HitKind.Land);
+                            Fighter g = Fighters[k];
+                            if (TeamOf(g.Id) == TeamOf(f.Id)) continue;
+                            if (Vec3.DistXZ(f.Pos, g.Pos) < Rules.BIG_LAND_RANGE && g.Pos.y < Rules.BIG_LAND_MAX_Y)
+                            {
+                                Vec3 kb = new Vec3((g.Pos.x - f.Pos.x) * Rules.BIG_LAND_KB, Rules.BIG_LAND_UP, (g.Pos.z - f.Pos.z) * Rules.BIG_LAND_KB);
+                                Damage(g.Id, f.Id, Rules.BIG_LAND_DMG, true, kb, HitKind.Land);
+                            }
                         }
                     }
                 }
@@ -139,13 +145,18 @@ namespace ChalkDuel.Core
                 f.Pos.x *= lim / r;
                 f.Pos.z *= lim / r;
             }
-            // 2人の押し合い（自分だけ半分動く。相手は相手の番で動く）
-            float sep = Vec3.DistXZ(f.Pos, o.Pos);
-            if (sep < Rules.PUSH_DIST && sep > 0f && !o.Ko && M.Abs(f.Pos.y - o.Pos.y) < Rules.PUSH_MAX_DY)
+            // 押し合い（自分だけ半分動く。相手は相手の番で動く）。チーム戦では味方とも押し合う
+            for (int k = 0; k < Fighters.Length; k++)
             {
-                float p = (Rules.PUSH_DIST - sep) / 2f;
-                f.Pos.x -= (o.Pos.x - f.Pos.x) / sep * p;
-                f.Pos.z -= (o.Pos.z - f.Pos.z) / sep * p;
+                Fighter g = Fighters[k];
+                if (g == f) continue;
+                float sep = Vec3.DistXZ(f.Pos, g.Pos);
+                if (sep < Rules.PUSH_DIST && sep > 0f && !g.Ko && M.Abs(f.Pos.y - g.Pos.y) < Rules.PUSH_MAX_DY)
+                {
+                    float p = (Rules.PUSH_DIST - sep) / 2f;
+                    f.Pos.x -= (g.Pos.x - f.Pos.x) / sep * p;
+                    f.Pos.z -= (g.Pos.z - f.Pos.z) / sep * p;
+                }
             }
             f.Walk += M.Hypot(f.Vel.x, f.Vel.z) * dt * Rules.WALK_RATE;
         }
