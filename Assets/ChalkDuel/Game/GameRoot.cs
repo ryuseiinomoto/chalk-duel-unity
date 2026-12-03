@@ -636,7 +636,14 @@ namespace ChalkDuel.Game
                         break;
                     }
                     case SimEventType.Blocked:
-                        if (e.Reason == BlockReason.Shield)
+                        if (e.Reason == BlockReason.Armor)
+                        {
+                            // スマッシュのアーマーではじいた：固い音・白い火花・軽い振動（自分がはじいたときだけ）。ポップ「こらえた」は Core が出す
+                            sfx.Play("block", 1.35f, 0.9f);
+                            fx.Dust(V(e.Pos, 1.2f), ViewConfig.C_CHALK, 10, 9f, 2f);
+                            if (e.Who == 0) Haptics.Play(HapticCue.ArmorBlock);
+                        }
+                        else if (e.Reason == BlockReason.Shield)
                         {
                             sfx.Play("block", Pitch(), 1f);
                             fx.Dust(V(e.Pos, 1.2f), ViewConfig.C_SHIELD, 6); // JS: dust(t.pos.setY(1.2), C.shield, 6)

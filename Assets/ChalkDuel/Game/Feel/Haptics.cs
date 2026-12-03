@@ -25,6 +25,8 @@ namespace ChalkDuel.Game.Feel
         GrabbedHit,
         /// <summary>つかまれた側：ふりほどきの操作1回ごとのごく軽い1回</summary>
         EscapeTick,
+        /// <summary>スマッシュのアーマーで弱い当たりをはじいた（自分がはじいたときだけ）：軽く固い1回</summary>
+        ArmorBlock,
     }
 
     /// <summary>
@@ -103,6 +105,11 @@ namespace ChalkDuel.Game.Feel
             new HapticEvent(0.07f, 0.9f, 0.6f),
         };
 
+        public static readonly HapticEvent[] ArmorBlockEvents =
+        {
+            new HapticEvent(0f, 0.4f, 0.85f),
+        };
+
         public static readonly HapticEvent[] EscapeTickEvents =
         {
             new HapticEvent(0f, 0.18f, 0.7f),
@@ -157,6 +164,7 @@ namespace ChalkDuel.Game.Feel
                 case HapticCue.ThrowLand: return ThrowLandEvents;
                 case HapticCue.GrabbedHit: return GrabbedHitEvents;
                 case HapticCue.EscapeTick: return EscapeTickEvents;
+                case HapticCue.ArmorBlock: return ArmorBlockEvents;
                 default: return System.Array.Empty<HapticEvent>();
             }
         }
