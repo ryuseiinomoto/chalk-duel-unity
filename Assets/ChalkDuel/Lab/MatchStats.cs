@@ -37,7 +37,10 @@ namespace ChalkDuel.Lab
     public sealed class SideStats
     {
         public readonly SortedDictionary<string, MoveStat> Moves = new SortedDictionary<string, MoveStat>(System.StringComparer.Ordinal);
-        /// <summary>止めた回数（守った側に数える）。キーは「ダッシュ」「無敵」「シールド」「アーマー」「はね返し」</summary>
+        /// <summary>
+        /// 止めた回数（守った側に数える）。キーは「ダッシュ」「無敵」「シールド」「アーマー」「はね返し」。
+        /// 知らない守りの種類（BlockReason が増えたとき）は、その名前のまま数える（列は増やさず、defense.csv の行が増える）
+        /// </summary>
         public readonly SortedDictionary<string, int> Defense = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
         public float DamageDealt;
 

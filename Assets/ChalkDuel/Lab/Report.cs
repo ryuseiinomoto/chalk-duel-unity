@@ -38,6 +38,7 @@ namespace ChalkDuel.Lab
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "matches.csv"), MatchesCsv(results), new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(dir, "moves.csv"), MovesCsv(sums), new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(dir, "defense.csv"), DefenseCsv(sums), new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(dir, "summary.md"), SummaryMd(info, sums, results), new UTF8Encoding(false));
         }
 
@@ -83,6 +84,26 @@ namespace ChalkDuel.Lab
                             .Append(m.Melee ? m.Whiffs.ToString(IC) : "").Append(',').Append(m.Melee ? m.Punished.ToString(IC) : "").Append(',')
                             .Append(m.Melee && m.Whiffs > 0 ? F((double)m.Punished / m.Whiffs, "0.000") : "").AppendLine();
                     }
+                }
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 守りごと（止めた側に数える）。1 行 = 組み合わせ・側・守りの種類。
+        /// moves.csv と同じく、技や守りの種類があとで増えても行が増えるだけで、列は変わらない
+        /// </summary>
+        public static string DefenseCsv(IList<MatchupSummary> sums)
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("matchup,side,entry,defense,count");
+            foreach (MatchupSummary s in sums)
+            {
+                for (int side = 0; side < 2; side++)
+                {
+                    string name = side == 0 ? s.M.A.Name : s.M.B.Name;
+                    foreach (KeyValuePair<string, int> kv in s.Sides[side].Defense)
+                        sb.Append(s.M.Key).Append(',').Append(side == 0 ? "A" : "B").Append(',').Append(name).Append(',').Append(kv.Key).Append(',').Append(kv.Value).AppendLine();
                 }
             }
             return sb.ToString();
