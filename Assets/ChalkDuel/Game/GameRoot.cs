@@ -52,6 +52,7 @@ namespace ChalkDuel.Game
         private CameraJuice camJuice;
         private PostKick post;
         private HitFeel feel;
+        private ElementFx elem;
         /// <summary>続けて当てた数（JS にない。「〇ヒット！」の文字用）と、最後に当てた時刻（本当の時間）</summary>
         private readonly int[] comboN = new int[2];
         private readonly float[] lastHitAt = { -99f, -99f };
@@ -60,6 +61,8 @@ namespace ChalkDuel.Game
         public FloorPaint Paint { get { return paint; } }
         /// <summary>当たったときの粒（確かめ用）</summary>
         public ImpactFx Impact { get { return impact; } }
+        /// <summary>剣の属性のエフェクト（確かめ用）</summary>
+        public ElementFx Elem { get { return elem; } }
         /// <summary>キャラの見た目（当たったところに色を塗るなど、ほかの見た目から使う）</summary>
         public FighterView ViewOf(int id) { return fviews[id]; }
         private SfxPlayer sfx;
@@ -85,6 +88,7 @@ namespace ChalkDuel.Game
             camJuice = new CameraJuice();
             post = new PostKick(transform);
             feel = new HitFeel(paint, impact, camJuice, post, fviews);
+            elem = new ElementFx(impact, camJuice, fviews);
             CamRig = new OrbitCamera(cam);
             Reader = new InputReader();
             PopupList = new Popups();
@@ -108,6 +112,7 @@ namespace ChalkDuel.Game
             fx.Clear();
             paint.Clear();
             impact.Clear();
+            elem.Clear();
             camJuice.Reset();
             post.Reset();
             fviews[0].ClearPaint();
@@ -257,6 +262,7 @@ namespace ChalkDuel.Game
             // 当たったときの粒は、止めている間は止まり、KO のゆっくり再生ではゆっくり動く
             float fxScale = 1f;
             if (State == AppState.Play && Match != null) fxScale = Paused ? 0f : Match.TimeScale;
+            elem.Update(State == AppState.Play ? Match : null, dt * fxScale); // 剣の属性：振っている間と、当たったあと体に残る粒
             impact.Update(dt * fxScale, CamRig.Cam);
             // 床の塗料：このコマにたまったしぶきを1回で書きこむ
             paint.Flush();
@@ -283,6 +289,20 @@ namespace ChalkDuel.Game
                 if (Paused) CloseMenu();
                 else OpenMenu();
             }
+            if (kb.tKey.wasPressedThisFrame && !Paused) CycleElement();
+        }
+
+        /// <summary>
+        /// 試合中に T で剣の属性を切りかえる（なし → 炎 → 氷 → 雷。仮の選び方。見た目だけ）。
+        /// NOTE: 将来は武器のレベルで決まる（Elements.ForFighter）。そのときはこのキーをなくす
+        /// </summary>
+        private void CycleElement()
+        {
+            Element e = Elements.Next(Elements.Current);
+            Elements.Current = e;
+            if (Match == null) return;
+            Color c = e == Element.None ? Popups.ColorOf(PopupColor.Chalk) : Elements.Hot(e);
+            PopupList.Add(new Vector3(Match.P1.Pos.x, Match.P1.Pos.y + 3f, Match.P1.Pos.z), "剣の属性：" + Elements.Label(e), c, 1.2f, 22f);
         }
 
         private float RandS(float s)
@@ -349,6 +369,7 @@ namespace ChalkDuel.Game
                         Reader.CancelStroke();
                         camJuice.Reset();
                         ResetCombo();
+                        elem.Clear();
                         break;
                     case SimEventType.Hit:
                     {
@@ -362,6 +383,8 @@ namespace ChalkDuel.Game
                         sfx.Play(hs, Pitch(), 1f);
                         fx.Dust(V(e.Pos, 1.2f), ColorOf(e.Who), 12, 8f); // JS: dust(t.pos.setY(1.2), t.color, 12, 8)（受けた側のチョークのかけら）
                         feel.Hit(Match, e, finisher);
+                        // 剣の属性（炎・氷・雷）：剣とはたきが当たったときだけ。当てた側に属性がなければ何も出ない
+                        if (e.Kind == HitKind.Slash || e.Kind == HitKind.Bash) elem.Hit(Match, e, finisher);
                         float dsize = ViewConfig.DMG_POPUP_SIZE * (1f + Mathf.Max(0f, e.Value - 9f) / 40f); // 大きいダメージほど大きい数字（JS にない）
                         PopupList.Add(new Vector3(e.Pos.x + RandS(ViewConfig.DMG_POPUP_JITTER), e.Pos.y + ViewConfig.DMG_POPUP_Y, e.Pos.z),
                             "-" + Mathf.RoundToInt(e.Value), Popups.ColorOf(PopupColor.Chalk), ViewConfig.DMG_POPUP_LIFE, dsize);

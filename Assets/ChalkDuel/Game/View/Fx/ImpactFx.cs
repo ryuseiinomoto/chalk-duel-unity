@@ -25,6 +25,8 @@ namespace ChalkDuel.Game.View
             Stretch,
             /// <summary>床に平たく（輪）</summary>
             Flat,
+            /// <summary>2点をむすぶ線（動かない。Vel に「まん中から はし まで」を入れる）</summary>
+            Beam,
         }
 
         private struct P
@@ -261,6 +263,45 @@ namespace ChalkDuel.Game.View
             Add(p);
         }
 
+        /// <summary>
+        /// 粒を1つ出す（属性のエフェクトなど、外で組み立てる演出用）。sprite は PaintBrushes.SP_*。add = 足し算で光る。
+        /// color はふつうの色（a は濃さ）で、1 より明るくしてもよい。stretch が 0 より大きいと、動く向きにのびる（火花）。
+        /// grav は下向きが正（マイナスなら上へのぼる）
+        /// </summary>
+        public void Emit(int sprite, bool add, Vector3 pos, Vector3 vel, Color color, float size0, float size1, float life,
+            float grav = 0f, float drag = 0f, float stretch = 0f, float rot = 0f, float rotV = 0f, float fadePow = 1f)
+        {
+            Color w = WorkHdr(color);
+            P p = new P
+            {
+                Pos = pos, Vel = vel, Life = life, Size0 = size0, Size1 = size1, Col = w, Sprite = sprite,
+                Mode = stretch > 0f ? Mode.Stretch : Mode.Face, Add = add, Grav = grav, Drag = drag, Stretch = stretch,
+                Rot = rot, RotV = rotV, FadePow = fadePow,
+            };
+            Add(p);
+        }
+
+        /// <summary>a から b への光る線（いなずまの1本・氷のとげ）。width0 → width1 は太さ（m）。動かずに消える</summary>
+        public void Beam(Vector3 a, Vector3 b, Color color, float width0, float width1, float life, float fadePow = 1f)
+        {
+            Vector3 half = (b - a) * 0.5f;
+            if (half.sqrMagnitude < 1e-8f) return;
+            P p = new P
+            {
+                Pos = a + half, Vel = half * 1.06f, Life = life, Size0 = width0, Size1 = width1, Col = WorkHdr(color),
+                Sprite = PaintBrushes.SP_BEAM, Mode = Mode.Beam, Add = true, FadePow = fadePow,
+            }; // 絵は両はしがうすいので、少し長くしてつなぎ目を重ねる。絵の線は四角の高さの 1/4 ほどなので、太さは見た目の 4 倍で渡す
+            Add(p);
+        }
+
+        /// <summary>1 より明るい色も、色あいを保ったまま描く空間に直す</summary>
+        private static Color WorkHdr(Color c)
+        {
+            float m = Mathf.Max(1f, Mathf.Max(c.r, Mathf.Max(c.g, c.b)));
+            Color w = FloorPaint.Work(new Color(c.r / m, c.g / m, c.b / m, c.a));
+            return new Color(w.r * m, w.g * m, w.b * m, c.a);
+        }
+
         // ================= 毎コマ =================
 
         /// <summary>動かして、メッシュを作り直す。dt は粒の時間（ゆっくり再生なら小さい）</summary>
@@ -272,6 +313,11 @@ namespace ChalkDuel.Game.View
                 P p = ps[i];
                 p.Life -= dt;
                 if (p.Life <= 0f) continue;
+                if (p.Mode == Mode.Beam)
+                {
+                    ps[n++] = p; // 線は動かない（Vel は長さ）
+                    continue;
+                }
                 p.Vel.y -= p.Grav * dt;
                 if (p.Drag > 0f) p.Vel *= 1f / (1f + p.Drag * dt);
                 p.Pos += p.Vel * dt;
@@ -320,6 +366,14 @@ namespace ChalkDuel.Game.View
                             Vector3 axis = len > 1e-4f ? v / len : right;
                             ax = axis * (s + len * p.Stretch);
                             ay = Vector3.Cross(fwd, axis) * s;
+                            break;
+                        }
+                        case Mode.Beam:
+                        {
+                            Vector3 side = Vector3.Cross(fwd, p.Vel);
+                            float sl = side.magnitude;
+                            ax = p.Vel;
+                            ay = (sl > 1e-5f ? side / sl : right) * s;
                             break;
                         }
                         case Mode.Flat:

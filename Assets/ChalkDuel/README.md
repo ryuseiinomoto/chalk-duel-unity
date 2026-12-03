@@ -113,5 +113,6 @@ JS と同じ数になるか（`JsParityTests`。場面は `JsScenario`、答え�
 | `Game/Ui/GameGui.cs`（タイトル） | HTML の説明から、トラックパッドとオンライン対戦の話をはずした。スマホの行はタッチのときだけ出す |
 | `Game/Ui/GameGui.cs`（ゲーム中） | 体力の減った分が遅れて縮む、当たった側のゆれ、「2 HIT!」などは JS にない（見た目だけ） |
 | `Game/View/Paint/`・`Game/View/Fx/` | 床と体に当てた側の色の塗料を残す、粒・カメラのパンチ・画面の効果は JS にない（見た目だけ。ルールは変えていない） |
+| `Game/View/Fx/Element.cs`・`ElementFx.cs` | 剣の属性（炎・氷・雷）のエフェクトは JS にない（見た目だけ。ダメージ・当たりは変えていない）。選び方は仮（タイトルの「剣の属性」の行か、試合中の T キー）。くわしくは `docs/element-fx.md` |
 
 ほかに、JS で「1コマごとに何割」の式（KO 中の 0.9、ため中の 0.8、ひるみ中などの 0.92）は、Core の1回（1/60 秒）ごとに同じ倍率をかけている。JS を 60 fps で動かしたときと同じ効き方になる（`Core/Config/Rules.cs` と `Core/Sim/Sim.Fighter.cs` にコメント）。

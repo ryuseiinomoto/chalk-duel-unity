@@ -16,7 +16,7 @@ namespace ChalkDuel.Game.Ui
     /// </summary>
     public sealed class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, SetElement, ToggleAim, Resume, Quit, Again, Title, Menu }
 
         private enum BtnKind { Main, Row, Opt }
 
@@ -116,6 +116,7 @@ namespace ChalkDuel.Game.Ui
         private bool paint;
         private UiAction action;
         private string pendingSkin;
+        private Element pendingElement;
         private float titleScroll;
 
         private readonly Color cChalk, cP1, cP2, cDim, cShield, cBolt;
@@ -228,6 +229,7 @@ namespace ChalkDuel.Game.Ui
                 case UiAction.CharaKen: root.SetChara(CharaId.Ken); break;
                 case UiAction.CharaYumi: root.SetChara(CharaId.Yumi); break;
                 case UiAction.Skin: if (pendingSkin != null) Skins.Current = pendingSkin; break;
+                case UiAction.SetElement: Elements.Current = pendingElement; break;
                 case UiAction.ToggleAim: root.ToggleAim(); break;
                 case UiAction.Resume: root.CloseMenu(); break;
                 case UiAction.Quit: root.QuitMatch(); break;
@@ -925,6 +927,32 @@ namespace ChalkDuel.Game.Ui
                     {
                         pendingSkin = all[i];
                         action = UiAction.Skin;
+                    }
+                    x += w + gap;
+                }
+            }
+            y += rh + gap;
+
+            // 剣の属性（Unity 版だけ。仮の選び方。見た目だけ変わる）
+            if (draw)
+            {
+                const string elementLabel = "剣の属性";
+                Element cur = Elements.Current;
+                Element[] all = Elements.All;
+                float lw = st.Width(elementLabel, P(16f), true);
+                float total = lw + gap;
+                for (int i = 0; i < all.Length; i++) total += st.Width(Elements.Label(all[i]), rf, true) + P(26f * 2f + 3f * 2f) + (i > 0 ? gap : 0f);
+                float x = cx - total / 2f;
+                Txt(elementLabel, x, y + rh / 2f, P(16f), new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft);
+                x += lw + gap;
+                for (int i = 0; i < all.Length; i++)
+                {
+                    string label = Elements.Label(all[i]);
+                    float w = st.Width(label, rf, true) + P(26f * 2f + 3f * 2f);
+                    if (Btn(new Rect(x, y, w, rh), label, rf, BtnKind.Row, all[i] == cur))
+                    {
+                        pendingElement = all[i];
+                        action = UiAction.SetElement;
                     }
                     x += w + gap;
                 }
