@@ -43,7 +43,7 @@ namespace ChalkDuel.Core
         public float TapTime = TAP_TIME;
         /// <summary>動かさずにこれだけ置くと長押し（秒）</summary>
         public float HoldTime = HOLD_TIME;
-        /// <summary>はじいたあと、置いたところからこれより近くで離すと取り消し（px）。0 なら取り消しはなく、どこで離してもスマッシュが出る（はじめの値）</summary>
+        /// <summary>はじいたあと、置いたところからこれより近くで離すと取り消し（px）。はじめの値は CANCEL_DIST（15px）。0 にすると取り消しはなく、どこで離してもスマッシュが出る</summary>
         public float CancelDist = CANCEL_DIST;
         /// <summary>長押しのあと、これだけ動いたら描きはじめる（px）</summary>
         public float DrawStart = DRAW_START;
