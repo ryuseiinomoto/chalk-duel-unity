@@ -50,11 +50,23 @@ namespace ChalkDuel.Game.Cameras
             PlayerPrefs.Save();
         }
 
+        /// <summary>
+        /// エイム補助の数値をタッチ用にする（JS: camDev = 'touch'、AIM.dev.touch）。GameRoot が毎コマ InputReader.TouchUI を入れる。
+        /// NOTE: JS は最後にカメラを回した道具（markManualCam(dev)）で決める。Unity 版はタッチの表示を出しているかで決める
+        /// </summary>
+        public bool TouchDevice;
+
         /// <summary>手で回したと覚える（JS: markManualCam）</summary>
         private void MarkManualCam(float now)
         {
             lastManualCam = now;
             aimVel = 0f;
+        }
+
+        /// <summary>カメラの指を置いている間、エイム補助を止めておく（JS: aimAssistStep の markManualCam('touch')）。GameRoot が毎コマ呼ぶ</summary>
+        public void HoldManual()
+        {
+            MarkManualCam(Time.unscaledTime);
         }
 
         /// <summary>
@@ -138,7 +150,7 @@ namespace ChalkDuel.Game.Cameras
         /// エイム補助（JS: aimAssistStep）。ロックオンではなく「画面に入れておく」程度の手伝い。左右だけ回す。
         /// ① 追う：相手が照準から離れる向きに動いたら、その一部だけついていく
         /// ② 戻す：相手が keep の線より外に出たら、その線までゆっくり戻す
-        /// Unity 版はマウスだけなので、道具ごとの値はいつもマウス（AIM.dev.mouse）。
+        /// 道具ごとの値は TouchDevice で選ぶ（AIM.dev.touch / AIM.dev.mouse）。
         /// </summary>
         private void AimAssistStep(Sim sim, float dt, bool assistActive, float moveX, float moveZ)
         {
@@ -150,7 +162,7 @@ namespace ChalkDuel.Game.Cameras
                 aimVel = 0f;
                 return;
             }
-            AimDevice D = CamConfig.AIM_MOUSE;
+            AimDevice D = TouchDevice ? CamConfig.AIM_TOUCH : CamConfig.AIM_MOUSE;
             float ox = o.Pos.x - p.Pos.x, oz = o.Pos.z - p.Pos.z, d = Mathf.Sqrt(ox * ox + oz * oz);
             float bearingP = Mathf.Atan2(ox, oz); // 自分から見た相手の向き
             float dB = hasPrevBearing ? M.WrapAngle(bearingP - aimPrevBearing) : 0f;

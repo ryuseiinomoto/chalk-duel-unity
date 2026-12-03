@@ -27,6 +27,8 @@ namespace ChalkDuel.Game
             GameObject root = new GameObject(RootName);
             Object.DontDestroyOnLoad(root);
             root.AddComponent<GameRoot>();
+            root.AddComponent<Inputs.TouchOverlay>(); // タッチの操作の絵と指の読み取り（GameRoot のあと＝Reader ができてから）
+            if (AutoShot.DirFromArgs() != null) root.AddComponent<AutoShot>(); // 確かめ用の自動撮影（起動の引数があるときだけ）
         }
     }
 }

@@ -47,7 +47,21 @@ namespace ChalkDuel.Game
 
         private ArenaView arena;
         private EffectsView fx;
+        private FloorPaint paint;
+        private ImpactFx impact;
+        private CameraJuice camJuice;
+        private PostKick post;
+        private HitFeel feel;
+        /// <summary>続けて当てた数（JS にない。「〇ヒット！」の文字用）と、最後に当てた時刻（本当の時間）</summary>
+        private readonly int[] comboN = new int[2];
+        private readonly float[] lastHitAt = { -99f, -99f };
         private FighterView[] fviews;
+        /// <summary>床の塗料（確かめ用）</summary>
+        public FloorPaint Paint { get { return paint; } }
+        /// <summary>当たったときの粒（確かめ用）</summary>
+        public ImpactFx Impact { get { return impact; } }
+        /// <summary>キャラの見た目（当たったところに色を塗るなど、ほかの見た目から使う）</summary>
+        public FighterView ViewOf(int id) { return fviews[id]; }
         private SfxPlayer sfx;
         private GameGui gui;
         private float acc;
@@ -57,12 +71,20 @@ namespace ChalkDuel.Game
 
         private void Awake()
         {
-            Camera cam = SetupCameraAndLight();
+            // iPhone は何も決めないと 30 fps になる。60 fps で動かし、遊んでいる間は画面を消さない
+            Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            Camera cam = StageRig.Setup(transform); // カメラ・光・空気（見た目の舞台は StageRig と ArenaView）
             arena = new ArenaView(transform);
             fx = new EffectsView(transform);
             fviews = new FighterView[] { new FighterView(transform, 0), new FighterView(transform, 1) };
             fviews[0].SetVisible(false);
             fviews[1].SetVisible(false);
+            paint = new FloorPaint(transform);
+            impact = new ImpactFx(transform, paint);
+            camJuice = new CameraJuice();
+            post = new PostKick(transform);
+            feel = new HitFeel(paint, impact, camJuice, post, fviews);
             CamRig = new OrbitCamera(cam);
             Reader = new InputReader();
             PopupList = new Popups();
@@ -72,49 +94,6 @@ namespace ChalkDuel.Game
             Difficulty = 1;
             ShowCmd = true;
             State = AppState.Title;
-        }
-
-        /// <summary>カメラと光（JS: stage.js）。シーンにあればそれを使う</summary>
-        private Camera SetupCameraAndLight()
-        {
-            Camera cam = Camera.main;
-            if (cam == null)
-            {
-                GameObject go = new GameObject("Main Camera");
-                go.tag = "MainCamera";
-                cam = go.AddComponent<Camera>();
-                if (FindAnyObjectByType<AudioListener>() == null) go.AddComponent<AudioListener>();
-            }
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Prim.Hex(ViewConfig.C_SKY);
-            cam.nearClipPlane = CamConfig.NEAR;
-            cam.farClipPlane = CamConfig.FAR;
-            cam.fieldOfView = CamConfig.FOV;
-
-            if (FindAnyObjectByType<Light>() == null)
-            {
-                GameObject lg = new GameObject("Sun");
-                lg.transform.SetParent(transform, false);
-                Light l = lg.AddComponent<Light>();
-                l.type = LightType.Directional;
-                l.intensity = ViewConfig.SUN_INTENSITY;
-                // 光は (8, 20, 6) から原点に向かう
-                lg.transform.rotation = Quaternion.LookRotation(-new Vector3(ViewConfig.SUN_X, ViewConfig.SUN_Y, ViewConfig.SUN_Z));
-            }
-            // 空の光（JS: HemisphereLight）のかわりに、空・横・地面の3色のまわりの光
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            Color sky = Color.white * ViewConfig.HEMI_INTENSITY;
-            Color ground = Prim.Hex(ViewConfig.C_HEMI_GROUND) * ViewConfig.HEMI_INTENSITY;
-            RenderSettings.ambientSkyColor = sky;
-            RenderSettings.ambientEquatorColor = Color.Lerp(sky, ground, 0.5f);
-            RenderSettings.ambientGroundColor = ground;
-            // 霧（JS: Fog(0x14261d, 30, 70)）
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = Prim.Hex(ViewConfig.C_SKY);
-            RenderSettings.fogStartDistance = ViewConfig.FOG_NEAR;
-            RenderSettings.fogEndDistance = ViewConfig.FOG_FAR;
-            return cam;
         }
 
         // ================= 画面の切りかえ（JS: match.js・menu.js・screens.js）=================
@@ -127,6 +106,13 @@ namespace ChalkDuel.Game
             uint seed = unchecked((uint)System.Environment.TickCount * 2654435761u + matchCounter);
             Match = new Sim(difficulty, MyChara, seed);
             fx.Clear();
+            paint.Clear();
+            impact.Clear();
+            camJuice.Reset();
+            post.Reset();
+            fviews[0].ClearPaint();
+            fviews[1].ClearPaint();
+            ResetCombo();
             PopupList.Clear();
             Reader.Reset();
             CamRig.Shake = 0f;
@@ -177,6 +163,9 @@ namespace ChalkDuel.Game
         {
             Paused = false;
             State = AppState.Title;
+            // KO のゆっくり再生の途中でやめても、寄ったカメラや暗い画面がタイトルに残らないようにする
+            camJuice.Reset();
+            post.Reset();
             Reader.Reset();
             InputReader.Unlock();
         }
@@ -253,12 +242,24 @@ namespace ChalkDuel.Game
                 }
                 fx.SyncShots(Match, nowMs, stepping);
                 bool assist = State == AppState.Play && !Paused && !Reader.StrokeActive;
+                // タッチ：エイム補助の数値をタッチ用に。カメラの指を置いている間は手で回している扱い（JS: markManualCam('touch')）
+                CamRig.TouchDevice = InputReader.TouchUI;
+                if (stepping && Reader.CamTouchHeld) CamRig.HoldManual();
                 CamRig.UpdatePlay(Match, dt, assist, Reader.LastMoveX, Reader.LastMoveZ, viewRnd);
+                camJuice.Apply(CamRig.Cam, Match, dt);
             }
             else
             {
                 CamRig.UpdateTitle();
             }
+            post.Update(State == AppState.Play ? Match : null, dt); // タイトルにもどったら KO の画面の効果は消す
+
+            // 当たったときの粒は、止めている間は止まり、KO のゆっくり再生ではゆっくり動く
+            float fxScale = 1f;
+            if (State == AppState.Play && Match != null) fxScale = Paused ? 0f : Match.TimeScale;
+            impact.Update(dt * fxScale, CamRig.Cam);
+            // 床の塗料：このコマにたまったしぶきを1回で書きこむ
+            paint.Flush();
         }
 
         /// <summary>Esc・P・M でメニュー、H で技の表（JS: menu.js・hud.js のキー）</summary>
@@ -289,6 +290,37 @@ namespace ChalkDuel.Game
             return ((float)viewRnd.NextDouble() * 2f - 1f) * s;
         }
 
+        /// <summary>同じ音が続いても単調にならないよう、高さを少しずらす</summary>
+        private float Pitch()
+        {
+            return 1f + RandS(0.06f);
+        }
+
+        private void ResetCombo()
+        {
+            comboN[0] = comboN[1] = 0;
+            lastHitAt[0] = lastHitAt[1] = -99f;
+        }
+
+        /// <summary>
+        /// 続けて当てた数を数える（受けた側の続きは切れる）。「N HIT!」の文字は GameGui が ComboCount・ComboLastHit を読んで出す
+        /// </summary>
+        private void CountCombo(SimEvent e)
+        {
+            comboN[e.Who] = 0;
+            int a = e.Other;
+            if (a < 0) return;
+            float now = Time.unscaledTime;
+            comboN[a] = now - lastHitAt[a] < FxConfig.COMBO_GAP ? comboN[a] + 1 : 1;
+            lastHitAt[a] = now;
+        }
+
+        /// <summary>a が続けて当てた数（1 なら続いていない）</summary>
+        public int ComboCount(int a) { return comboN[a]; }
+
+        /// <summary>a が最後に当てた時刻（Time.unscaledTime）</summary>
+        public float ComboLastHit(int a) { return lastHitAt[a]; }
+
         private static uint ColorOf(int id)
         {
             return id == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2;
@@ -315,28 +347,44 @@ namespace ChalkDuel.Game
                     case SimEventType.RoundStart:
                         CamRig.ResetForRound(Match.P1.Pos);
                         Reader.CancelStroke();
+                        camJuice.Reset();
+                        ResetCombo();
                         break;
                     case SimEventType.Hit:
-                        CamRig.Shake = Mathf.Min(ViewConfig.SHAKE_HIT_MAX, ViewConfig.SHAKE_HIT_BASE + e.Value * ViewConfig.SHAKE_HIT_PER_DMG);
-                        sfx.Play("hit");
-                        fx.Dust(V(e.Pos, 1.2f), ColorOf(e.Who), 12, 8f); // JS: dust(t.pos.setY(1.2), t.color, 12, 8)
+                    {
+                        // Who = 受けた側、Other = 当てた側。剣士の3つ目（Combo == 2）は「しめ」で強くする
+                        Fighter atk = e.Other >= 0 ? Match.Fighters[e.Other] : null;
+                        bool finisher = e.Kind == HitKind.Slash && atk != null && atk.Combo == 2;
+                        CamRig.Shake = Mathf.Max(CamRig.Shake, Mathf.Min(ViewConfig.SHAKE_HIT_MAX, ViewConfig.SHAKE_HIT_BASE + e.Value * ViewConfig.SHAKE_HIT_PER_DMG));
+                        string hs = "hit";
+                        if (e.Kind == HitKind.Slash && atk != null) hs = atk.Combo == 2 ? "hit3" : atk.Combo == 1 ? "hit2" : "hit";
+                        else if (e.Value >= 20f) hs = "hit3";
+                        sfx.Play(hs, Pitch(), 1f);
+                        fx.Dust(V(e.Pos, 1.2f), ColorOf(e.Who), 12, 8f); // JS: dust(t.pos.setY(1.2), t.color, 12, 8)（受けた側のチョークのかけら）
+                        feel.Hit(Match, e, finisher);
+                        float dsize = ViewConfig.DMG_POPUP_SIZE * (1f + Mathf.Max(0f, e.Value - 9f) / 40f); // 大きいダメージほど大きい数字（JS にない）
                         PopupList.Add(new Vector3(e.Pos.x + RandS(ViewConfig.DMG_POPUP_JITTER), e.Pos.y + ViewConfig.DMG_POPUP_Y, e.Pos.z),
-                            "-" + Mathf.RoundToInt(e.Value), Popups.ColorOf(PopupColor.Chalk), ViewConfig.DMG_POPUP_LIFE, ViewConfig.DMG_POPUP_SIZE);
+                            "-" + Mathf.RoundToInt(e.Value), Popups.ColorOf(PopupColor.Chalk), ViewConfig.DMG_POPUP_LIFE, dsize);
+                        CountCombo(e);
                         break;
+                    }
                     case SimEventType.Blocked:
                         if (e.Reason == BlockReason.Shield)
                         {
-                            sfx.Play("block");
+                            sfx.Play("block", Pitch(), 1f);
                             fx.Dust(V(e.Pos, 1.2f), ViewConfig.C_SHIELD, 6); // JS: dust(t.pos.setY(1.2), C.shield, 6)
+                            feel.ShieldBlock(Match, e);
                         }
                         break;
                     case SimEventType.Reflect:
-                        sfx.Play("block");
+                        sfx.Play("block", Pitch(), 1f);
+                        feel.Reflect(e);
                         break;
                     case SimEventType.Ko:
-                        CamRig.Shake = ViewConfig.SHAKE_KO;
+                        CamRig.Shake = Mathf.Max(CamRig.Shake, ViewConfig.SHAKE_KO);
                         sfx.Play("ko");
                         fx.Dust(V(e.Pos, 1f), ColorOf(e.Who), 40, 12f, 8f); // JS: dust(t.pos.setY(1), t.color, 40, 12, 8)
+                        feel.Ko(Match, e);
                         break;
                     case SimEventType.RoundEnd:
                         sfx.PlayLater("point", 0.3f); // JS: setTimeout(() => sfx('point'), 300)
@@ -349,39 +397,44 @@ namespace ChalkDuel.Game
                     case SimEventType.Cast:
                         sfx.Play("cast");
                         fx.Dust(V(e.Pos), ColorOf(e.Who), 14, 7f); // JS: dust(f.pos.setY(1), f.color, 14, 7)
+                        feel.Cast(e);
                         break;
                     case SimEventType.Shot:
-                        if (e.Kind == HitKind.Air || e.Kind == HitKind.Arrow) sfx.Play("shot");
+                        if (e.Kind == HitKind.Air || e.Kind == HitKind.Arrow) sfx.Play("shot", Pitch(), 1f);
+                        feel.Shot(e);
                         break;
                     case SimEventType.Swing:
-                        sfx.Play("swing");
+                        sfx.Play("swing", Pitch(), 1f);
                         break;
                     case SimEventType.Jump:
-                        sfx.Play("jump");
+                        sfx.Play("jump", Pitch(), 1f);
                         break;
                     case SimEventType.BigJump:
                         sfx.Play("cast");
                         fx.Dust(V(e.Pos), ColorOf(e.Who), 18, 6f, 2f); // JS: dust(f.pos, f.color, 18, 6, 2)
                         break;
                     case SimEventType.Dash:
-                        sfx.Play("dash");
+                        sfx.Play("dash", Pitch(), 1f);
                         fx.Dust(V(e.Pos, 0.2f), ViewConfig.C_CHALK, 6, 3f, 1f); // JS: dust(f.pos.setY(0.2), C.chalk, 6, 3, 1)
                         break;
                     case SimEventType.Land:
-                        sfx.Play("land");
+                        sfx.Play("land", Pitch(), 1f);
                         break;
                     case SimEventType.BigLand:
-                        CamRig.Shake = ViewConfig.SHAKE_BIG_LAND;
+                        CamRig.Shake = Mathf.Max(CamRig.Shake, ViewConfig.SHAKE_BIG_LAND);
                         fx.Dust(V(e.Pos), ColorOf(e.Who), 30, 10f, 4f); // JS: dust(f.pos, f.color, 30, 10, 4)
+                        feel.BigLand(e);
                         break;
                     case SimEventType.BulletGone:
                         if (e.End == BulletEnd.Ground || e.End == BulletEnd.Out)
                             fx.Dust(V(e.Pos), ColorOf(e.Who), 6, 3f); // JS: dust(bp, color, 6, 3)
+                        if (e.End == BulletEnd.Ground) feel.BulletGround(e);
                         break;
                     case SimEventType.BoltStrike:
                         sfx.Play("zap");
-                        CamRig.Shake = ViewConfig.SHAKE_BOLT;
+                        CamRig.Shake = Mathf.Max(CamRig.Shake, ViewConfig.SHAKE_BOLT);
                         fx.Dust(V(e.Pos, 0.2f), ViewConfig.C_BOLT, 22, 10f, 6f); // JS: dust((b.x, 0.2, b.z), C.bolt, 22, 10, 6)
+                        feel.BoltStrike(e);
                         break;
                     case SimEventType.Popup:
                         PopupList.Add(new Vector3(e.Pos.x, e.Pos.y + ViewConfig.POPUP_Y, e.Pos.z), e.Text, Popups.ColorOf(e.Color), ViewConfig.POPUP_LIFE, e.Size);

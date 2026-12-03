@@ -45,6 +45,15 @@ namespace ChalkDuel.Game.Ui
             Items.RemoveRange(n, Items.Count - n);
         }
 
+        /// <summary>
+        /// 文字の濃さ（JS: drawUI の globalAlpha = Math.min(1, pp.life * 2)。最後の 0.5 秒で消える）。
+        /// 文字の大きさは size * s、ふちどり・かげはない（JS の txt のまま）。描くのは GameGui
+        /// </summary>
+        public static float Alpha(float life)
+        {
+            return Mathf.Clamp01(life * 2f);
+        }
+
         public void Clear()
         {
             Items.Clear();
