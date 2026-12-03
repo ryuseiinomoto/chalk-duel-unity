@@ -18,9 +18,10 @@ namespace ChalkDuel.Core
         public const float DRAW_START = 18f;
         public const float FLICK_WINDOW = 0.05f;
         public const float CANCEL_ARM = 1.5f;
-        public const float STICK_FLICK_FRAC = 0.85f;
-        public const float STICK_FLICK_TIME = 0.12f;
-        public const float STICK_REARM_FRAC = 0.35f;
+        // スティックのはじき：iPhone で「ダッシュがしづらい」(2026-12-03) ので、浅く・ゆっくりでも出るようにした（前は 0.85・0.12 秒・0.35）
+        public const float STICK_FLICK_FRAC = 0.75f;
+        public const float STICK_FLICK_TIME = 0.18f;
+        public const float STICK_REARM_FRAC = 0.45f;
         public const float STAGE1_TIME = 0.2f;
         public const float STAGE2_TIME = 0.5f;
         public const float STAGE_FULL_TIME = 1.0f;

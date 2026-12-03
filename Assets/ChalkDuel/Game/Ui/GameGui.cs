@@ -16,7 +16,7 @@ namespace ChalkDuel.Game.Ui
     /// </summary>
     public sealed class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset, Practice, PracticeKi, PracticeDummy }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset, Practice, PracticeKi, PracticeDummy, ToggleControl }
 
         private enum BtnKind { Main, Row, Opt }
 
@@ -66,8 +66,9 @@ namespace ChalkDuel.Game.Ui
             Y + "途中でやめる" + E + "：Escキー（か Pキー、画面上の「≡ メニュー」）",
         };
         // 技パッド（docs/thumb-pad-design.md）。カメラは自動で相手を向く
-        private const string HowTouch = "スマホ：左でスティック（はじくとダッシュ）。右は技パッド：" + Y + "タップ＝弱　なでる＝強　はじく＝スマッシュ" + E + "（はじいて止めるとため、離すと出る）、" + Y + "長押し＝ため　長押しして描く＝技" + E + "。カメラは相手を自動で向く";
+        private const string HowTouch = "スマホ：左でスティック（はじくとダッシュ）。右は技パッド：" + Y + "タップ＝弱　なでる＝強　はじく＝スマッシュ" + E + "（はじいて止めるとため、離すと出る）、" + Y + "長押し＝ため　長押しして描く＝技" + E + "（まる・ジグザグは長押しなしでも出る）。カメラは相手を自動で向く";
 
+        private const string HowTouchBtn = "スマホ：左でスティック（はじくとダッシュ）。右下に" + Y + "攻撃・ジャンプ・ダッシュ・ため" + E + "（ためは押している間）。" + Y + "右側をなぞると気の技" + E + "：まっすぐ＝チョーク砲　まる＝シールド　ジグザグ＝いなずま（気が半分いる）。攻撃ボタンから なでる＝強、はじく＝スマッシュ";
         private const string MenuBtnText = "≡ メニュー（Esc）";
         private const string AimOn = "エイム補助：ON", AimOff = "エイム補助：OFF";
         private const string VerNote = "Unity 版（ルールは Web 版 v0.12.6 ＋ 技パッドの技）";
@@ -77,7 +78,8 @@ namespace ChalkDuel.Game.Ui
         // ---- 技の表（JS: paintCommands）----
         private static readonly string[] SkillGlyph = { "line", "circle", "zigzag" };
         private static readonly string[] SkillCmd = { "Q押しながら まっすぐ", "Q押しながら まる", "Q押しながら ジグザグ" };
-        private static readonly string[] SkillCmdTouch = { "長押しして まっすぐ", "長押しして まる", "長押しして ジグザグ" };
+        private static readonly string[] SkillCmdTouch = { "長押しして まっすぐ", "まる（なぞるだけでも）", "ジグザグ（なぞるだけでも）" };
+        private static readonly string[] SkillCmdBtn = { "右側に まっすぐ", "右側に まる", "右側に ジグザグ" };
         private static readonly string[] SkillName = { "チョーク砲", "シールド", "いなずま" };
         // NOTE: JS は「二本指スワイプ／視界を回す」。Unity 版はトラックパッドの二本指がまだないので、マウスにした
         private static readonly string[][] BasicsKen =
@@ -95,6 +97,20 @@ namespace ChalkDuel.Game.Ui
             new[] { "タップ連打", "3連コンボ" }, new[] { "なでる 横・上・下", "強攻撃" }, new[] { "はじく 横・上・下", "スマッシュ（止めてため）" },
             new[] { "ダッシュ中タップ", "ダッシュ攻撃" }, new[] { "空中でタップ", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" },
             new[] { "スティックをはじく", "ダッシュ（むてき）" }, new[] { "長押し", "気をためる" },
+        };
+        // ボタン操作（PadSettings.Mode == Button）
+        private static readonly string[][] BasicsKenBtn =
+        {
+            new[] { "攻撃 連打", "3連コンボ" }, new[] { "攻撃から なでる", "強攻撃" }, new[] { "攻撃から はじく", "スマッシュ（止めてため）" },
+            new[] { "ダッシュ中に攻撃", "ダッシュ攻撃" }, new[] { "空中で攻撃", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" },
+            new[] { "ダッシュ", "むてき（スティックはじきも）" }, new[] { "ため 押したまま", "気をためる" },
+        };
+        private static readonly string[][] BasicsYumiBtn =
+        {
+            new[] { "攻撃", "矢を撃つ" }, new[] { "近くで攻撃", "はたいて押し返す" },
+            new[] { "攻撃から なでる", "強攻撃" }, new[] { "攻撃から はじく", "スマッシュ（止めてため）" },
+            new[] { "ダッシュ中に攻撃", "ダッシュ攻撃" }, new[] { "空中で攻撃", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" },
+            new[] { "ダッシュ", "むてき（スティックはじきも）" }, new[] { "ため 押したまま", "気をためる" },
         };
         private static readonly string[][] BasicsYumiTouch =
         {
@@ -124,6 +140,7 @@ namespace ChalkDuel.Game.Ui
         private UiAction action;
         private string pendingSkin;
         private float titleScroll;
+        private bool lastMenu, lastTune;
         /// <summary>メニューの「調整」を開いているか</summary>
         private bool tuneOpen;
         /// <summary>いまドラッグしているスライダー（PadSettings.Items の番号。-1 = なし）</summary>
@@ -262,6 +279,7 @@ namespace ChalkDuel.Game.Ui
                     PadSettings.Save();
                     break;
                 case UiAction.TuneReset: PadSettings.ResetAll(); break;
+                case UiAction.ToggleControl: root.ToggleControlMode(); break;
             }
         }
 
@@ -272,6 +290,10 @@ namespace ChalkDuel.Game.Ui
             AppState state = root.State;
             if (state == AppState.Result && lastState != AppState.Result) resultT0 = now;
             if (state == AppState.Title && lastState != AppState.Title) titleScroll = 0f;
+            bool menuNow = state == AppState.Play && root.Paused;
+            if (menuNow != lastMenu || tuneOpen != lastTune) titleScroll = 0f; // メニュー・調整を開いたら上から
+            lastMenu = menuNow;
+            lastTune = tuneOpen;
             lastState = state;
             if (sim == null) return;
 
@@ -520,6 +542,7 @@ namespace ChalkDuel.Game.Ui
                     DrawStar(1, i, i < sim.Score[1], SW / 2f + S(40f) + i * S(26f), cP2);
                 }
                 Txt("VS", SW / 2f, S(46f), S(18f), cChalk, TextAnchor.MiddleCenter);
+                if (sim.Practice != null) DrawPracticeStats();
 
                 // 自分が当たったとき、画面のふちを赤く（見た目だけ）
                 float et = now - hitT[0];
@@ -551,6 +574,19 @@ namespace ChalkDuel.Game.Ui
                 DrawPadToast();
             }
             DrawMenuButton();
+        }
+
+        /// <summary>練習（サンドバッグ）：続けて当てたダメージの合計・最後の1発・いちばん大きかった合計を、上のまん中に出す</summary>
+        private void DrawPracticeStats()
+        {
+            float fs = S(16f), y = S(76f);
+            string t = root.PracticeHits > 0
+                ? "合計 " + Mathf.RoundToInt(root.PracticeSum) + "（" + root.PracticeHits + "ヒット）　最後 " + Mathf.RoundToInt(root.PracticeLast)
+                : "サンドバッグ：好きに当ててな";
+            float w = st.Width(t, fs, true) + P(20f), h = fs * 1.6f;
+            Fill(new Rect(SW / 2f - w / 2f, y - h / 2f, w, h), PanelBg);
+            Txt(t, SW / 2f, y, fs, cChalk, TextAnchor.MiddleCenter);
+            if (root.PracticeBest > 0f) Txt("最高 " + Mathf.RoundToInt(root.PracticeBest), SW / 2f, y + h * 0.95f, fs * 0.8f, cDim, TextAnchor.MiddleCenter);
         }
 
         /// <summary>技パッドで何と見分けたか（PadToast）を下のまん中に短く出す。ふわっと消える</summary>
@@ -760,11 +796,12 @@ namespace ChalkDuel.Game.Ui
                 return;
             }
             bool yumi = p.Chara == CharaId.Yumi;
-            string[] cmds = touch ? SkillCmdTouch : SkillCmd;
-            string[][] basics = touch ? (yumi ? BasicsYumiTouch : BasicsKenTouch) : (yumi ? BasicsYumi : BasicsKen);
+            bool btn = touch && PadSettings.Mode == ControlMode.Button;
+            string[] cmds = btn ? SkillCmdBtn : touch ? SkillCmdTouch : SkillCmd;
+            string[][] basics = btn ? (yumi ? BasicsYumiBtn : BasicsKenBtn) : touch ? (yumi ? BasicsYumiTouch : BasicsKenTouch) : (yumi ? BasicsYumi : BasicsKen);
 
             // 幅：JS は fs * 19。Unity のフォントは字がやや広いので、いちばん長い行が入る幅にひろげる（左と右の間を fs だけあける）
-            int key = ChalkStyle.FontSize(fs) * 4 + (yumi ? 1 : 0) + (touch ? 2 : 0);
+            int key = ChalkStyle.FontSize(fs) * 8 + (yumi ? 1 : 0) + (touch ? 2 : 0) + (btn ? 4 : 0);
             if (key != cmdKey)
             {
                 cmdKey = key;
@@ -883,7 +920,7 @@ namespace ChalkDuel.Game.Ui
                 titleScroll += ev.delta.y * P(16f);
                 ev.Use();
             }
-            else if (ev.type == EventType.MouseDrag)
+            else if (ev.type == EventType.MouseDrag && tuneDrag < 0) // 調整のスライダーを動かしている間は送らない
             {
                 titleScroll -= ev.delta.y;
             }
@@ -916,7 +953,7 @@ namespace ChalkDuel.Game.Ui
             // .how（clamp(12px, 1.7vw, 18px)、opacity 0.88）。<br> の行ごとに分けて描く
             float hf = Vw(12f, 1.7f, 18f);
             for (int i = 0; i < How.Length; i++) y += HowBlock(How[i], y, hf, 0.88f, draw);
-            if (InputReader.TouchUI) y += HowBlock(HowTouch, y, hf, 0.88f, draw);
+            if (InputReader.TouchUI) y += HowBlock(PadSettings.Mode == ControlMode.Button ? HowTouchBtn : HowTouch, y, hf, 0.88f, draw);
             y += gap;
 
             // 難しさ（押すと始まる）。button: clamp(18px, 2.6vw, 28px)、padding 10px 26px、border 3px
@@ -939,6 +976,7 @@ namespace ChalkDuel.Game.Ui
 
             // 練習モード（JS にない）。相手は動かない
             y += OptButton(y, PracticeLabel, false, UiAction.Practice, draw) + gap;
+            if (InputReader.TouchUI) y += ControlButton(y, draw) + gap;
 
             // キャラ（#charaRow：ラベル 16px、ボタンの字 0.8em = 12.8px、選んだものは opacity 1 と黄色の outline）
             float rf = P(12.8f), rh = rf * LineNormal + P(10f * 2f + 3f * 2f);
@@ -1032,7 +1070,15 @@ namespace ChalkDuel.Game.Ui
             return oh;
         }
 
-        private const string PracticeLabel = "れんしゅう（相手は動かない）";
+        private const string PracticeLabel = "れんしゅう（サンドバッグ：相手は動かず倒れない）";
+        private const string ControlBtn = "スマホの操作：ボタン", ControlGesture = "スマホの操作：ジェスチャー";
+
+        /// <summary>スマホの右手の操作（ボタン／ジェスチャー）の切りかえ。高さを返す</summary>
+        private float ControlButton(float y, bool draw)
+        {
+            bool b = PadSettings.Mode == ControlMode.Button;
+            return OptButton(y, b ? ControlBtn : ControlGesture, b, UiAction.ToggleControl, draw);
+        }
 
         /// <summary>エイム補助と同じ形のボタン1つ。高さを返す</summary>
         private float OptButton(float y, string t, bool on, UiAction a, bool draw)
@@ -1085,11 +1131,11 @@ namespace ChalkDuel.Game.Ui
             if (tuneOpen)
             {
                 float th = TuneColumn(0f, false);
-                TuneColumn(ColumnTop(th, false), true);
+                TuneColumn(ColumnTop(th, true), true); // 画面に入らないときは、ドラッグで送れる（iPhone の横持ちでは入らない）
                 return;
             }
             float h = MenuColumn(0f, false);
-            MenuColumn(ColumnTop(h, false), true);
+            MenuColumn(ColumnTop(h, true), true);
         }
 
         /// <summary>
@@ -1163,6 +1209,7 @@ namespace ChalkDuel.Game.Ui
             else if (hit == 1) action = UiAction.Quit;
             y += bh + gap;
             y += AimButton(y, draw);
+            y += gap + ControlButton(y, draw);
             y += gap + LockOnButton(y, draw);
             y += gap + HapticsButton(y, draw);
             if (root.Match != null && root.Match.Practice != null)
@@ -1174,7 +1221,7 @@ namespace ChalkDuel.Game.Ui
             float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
             if (draw)
             {
-                const string t = "調整（技パッド・ロックオン）";
+                const string t = "調整（技パッド・ダッシュ・ロックオン）";
                 float w = st.Width(t, of, true) + P(14f * 2f + 2f * 2f);
                 if (Btn(new Rect(SW / 2f - w / 2f, y + gap, w, oh), t, of, BtnKind.Opt, false)) action = UiAction.TuneOpen;
             }

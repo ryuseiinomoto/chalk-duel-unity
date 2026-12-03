@@ -142,6 +142,7 @@ namespace ChalkDuel.Game
             fviews[0].ClearPaint();
             fviews[1].ClearPaint();
             ResetCombo();
+            ResetPracticeStats();
             PopupList.Clear();
             Reader.Reset();
             CamRig.Shake = 0f;
@@ -179,6 +180,66 @@ namespace ChalkDuel.Game
             if (st >= Rules.CHARGE_STAGES) sfx.Play("cast", 1.3f, e.Who == 0 ? 0.5f : 0.3f); // 満タン
             if (e.Who == 0) Haptics.Stage(st);
             moveFx.StageUp(e.Who, st);
+        }
+
+        /// <summary>スマホの右手の操作を ボタン ⇔ ジェスチャー で切りかえる（端末に覚えさせる）</summary>
+        public void ToggleControlMode()
+        {
+            PadSettings.SetMode(PadSettings.Mode == ControlMode.Button ? ControlMode.Gesture : ControlMode.Button);
+            Reader.Reset();
+        }
+
+        // ---- 練習（サンドバッグ）のダメージの記録（見た目だけ。Core は変えない）----
+        /// <summary>続けて当てたダメージの合計（相手の体力が満タンに戻るまで＝PRACTICE_HEAL_WAIT 秒 当てなかったら 0 から）</summary>
+        public float PracticeSum { get; private set; }
+        /// <summary>その合計の当てた数</summary>
+        public int PracticeHits { get; private set; }
+        /// <summary>最後に当てたダメージ</summary>
+        public float PracticeLast { get; private set; }
+        /// <summary>いちばん大きかった合計（練習を始めてから）</summary>
+        public float PracticeBest { get; private set; }
+        private float practiceHitAt = -99f;
+
+        private void ResetPracticeStats()
+        {
+            PracticeSum = 0f;
+            PracticeHits = 0;
+            PracticeLast = 0f;
+            PracticeBest = 0f;
+            practiceHitAt = -99f;
+        }
+
+        private void CountPracticeHit(SimEvent e)
+        {
+            if (Match == null || Match.Practice == null || e.Who != 1 || e.Other != 0) return;
+            float t = Time.unscaledTime;
+            if (t - practiceHitAt > Rules.PRACTICE_HEAL_WAIT)
+            {
+                PracticeSum = 0f;
+                PracticeHits = 0;
+            }
+            practiceHitAt = t;
+            PracticeSum += e.Value;
+            PracticeHits++;
+            PracticeLast = e.Value;
+            if (PracticeSum > PracticeBest) PracticeBest = PracticeSum;
+        }
+
+        /// <summary>描く技の結果を、技パッドの文字と同じ場所に出す（気が足りないときに何も分からなかったので）</summary>
+        private static void StrokeToast(SimEvent e)
+        {
+            switch (e.Outcome)
+            {
+                case StrokeOutcome.Cast:
+                    PadToast.Show(e.Skill == GestureType.Circle ? "まる → シールド" : e.Skill == GestureType.Line ? "まっすぐ → チョーク砲" : "ジグザグ → いなずま");
+                    break;
+                case StrokeOutcome.NoKi:
+                    PadToast.Show(PadSettings.Mode == ControlMode.Button ? "気が足りへん！「ため」ボタンでためてな" : "気が足りへん！ 長押しでためてな", 1.8f);
+                    break;
+                case StrokeOutcome.Fail:
+                    PadToast.Show("形が分からへんかった（まる・まっすぐ・ジグザグ）", 1.4f);
+                    break;
+            }
         }
 
         /// <summary>練習モード：気を減らさない／ふつう</summary>
@@ -433,6 +494,10 @@ namespace ChalkDuel.Game
         /// <summary>Core で起きたことから、音・粒・ゆれ・文字を出す（JS ではルールの関数の中に直接書いてあった）</summary>
         private void HandleEvents(List<SimEvent> events)
         {
+            // 自分の描く技の結果がこの回にあれば、「取り消し」は出さない（長押しせずに描いた線で、はじいたスマッシュを取り消したとき）
+            bool myStroke = false;
+            for (int i = 0; i < events.Count; i++)
+                if (events[i].Type == SimEventType.Stroke && events[i].Who == 0) myStroke = true;
             for (int i = 0; i < events.Count; i++)
             {
                 SimEvent e = events[i];
@@ -460,6 +525,7 @@ namespace ChalkDuel.Game
                         PopupList.Add(new Vector3(e.Pos.x + RandS(ViewConfig.DMG_POPUP_JITTER), e.Pos.y + ViewConfig.DMG_POPUP_Y, e.Pos.z),
                             "-" + Mathf.RoundToInt(e.Value), Popups.ColorOf(PopupColor.Chalk), ViewConfig.DMG_POPUP_LIFE, dsize);
                         CountCombo(e);
+                        CountPracticeHit(e);
                         break;
                     }
                     case SimEventType.Blocked:
@@ -547,7 +613,10 @@ namespace ChalkDuel.Game
                         StageFeedback(e);
                         break;
                     case SimEventType.SmashCancel:
-                        if (e.Who == 0) PadToast.Show("取り消し");
+                        if (e.Who == 0 && !myStroke) PadToast.Show("取り消し");
+                        break;
+                    case SimEventType.Stroke:
+                        if (e.Who == 0) StrokeToast(e);
                         break;
                     case SimEventType.MoveDropped:
                         if (e.Who == 0) PadToast.Show(PadToast.Label(e.Move, 0) + "（出せなかった）");

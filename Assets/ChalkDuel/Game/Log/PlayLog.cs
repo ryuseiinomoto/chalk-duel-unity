@@ -547,6 +547,7 @@ namespace ChalkDuel.Game.Log
                 j.Prop("matchId", mid);
                 j.Prop("chara", chara == CharaId.Yumi ? "yumi" : "ken");
                 j.Prop("input", InputReader.TouchUI ? "touch" : "mouse");
+                j.Prop("controls", PadSettings.Mode == ControlMode.Button ? "button" : "gesture"); // スマホの右手の操作
                 End();
             }
             catch (Exception e)
@@ -777,6 +778,9 @@ namespace ChalkDuel.Game.Log
             switch (r)
             {
                 case TouchRole.Jump: return TouchLayout.Jump;
+                case TouchRole.Attack: return TouchLayout.Attack; // ボタン操作のときだけ
+                case TouchRole.Dash: return TouchLayout.Dash;
+                case TouchRole.Charge: return TouchLayout.Charge;
             }
             return -1;
         }

@@ -28,6 +28,7 @@ namespace ChalkDuel.PlayTests
         private InputSettings.BackgroundBehavior oldBg;
         private InputSettings.EditorInputBehaviorInPlayMode oldEd;
         private bool oldLock;
+        private ControlMode oldMode;
 
         private Sim Sim { get { return root.Match; } }
 
@@ -58,8 +59,10 @@ namespace ChalkDuel.PlayTests
         /// <summary>CSS ピクセルのずれ → 画面のピクセル（上は -y）</summary>
         private Vector2 Css(float dx, float dy) { return new Vector2(dx * k, dy * k); }
 
-        private IEnumerator Setup(bool practice = false)
+        private IEnumerator Setup(bool practice = false, ControlMode mode = ControlMode.Gesture)
         {
+            oldMode = PadSettings.Mode;
+            PadSettings.SetMode(mode, false); // 端末には書かない
             InputSettings set = InputSystem.settings;
             oldBg = set.backgroundBehavior;
             oldEd = set.editorInputBehaviorInPlayMode;
@@ -105,6 +108,145 @@ namespace ChalkDuel.PlayTests
             set.backgroundBehavior = oldBg;
             set.editorInputBehaviorInPlayMode = oldEd;
             if (root != null && !oldLock) root.CamRig.SetLockOn(false);
+            PadSettings.SetMode(oldMode, false);
+        }
+
+        /// <summary>まるを描く点（中心 c、半径 r の画面のピクセル。n 点で1周と少し）</summary>
+        private static Vector2[] CirclePts(Vector2 c, float r, int n)
+        {
+            Vector2[] pts = new Vector2[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                float a = i / (float)n * Mathf.PI * 2.15f;
+                pts[i] = c + new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r);
+            }
+            return pts;
+        }
+
+        /// <summary>点をなぞる（1コマに1点、0.016 秒ずつ）</summary>
+        private IEnumerator Trace(int id, Vector2[] pts)
+        {
+            double t0 = Now();
+            Send(id, TouchPhase.Began, pts[0], t0);
+            yield return null;
+            for (int i = 1; i < pts.Length; i++)
+            {
+                Send(id, TouchPhase.Moved, pts[i], t0 + 0.016 * i);
+                yield return null;
+            }
+            Send(id, TouchPhase.Ended, pts[pts.Length - 1], Now());
+            yield return Frames(4);
+        }
+
+        private Vector2 BtnPos(int i)
+        {
+            Vector2 c;
+            float r;
+            TouchLayout.Button(i, sw, sh, out c, out r);
+            Assert.Greater(r, 0f, "ボタン " + i + " がある");
+            return c;
+        }
+
+        /// <summary>ジェスチャー：長押しせずに、まるを描いてもシールドが出る（iPhone で「丸を描いても出えへん」の手直し）</summary>
+        [UnityTest]
+        public IEnumerator Gesture_CircleWithoutHold_CastsShield()
+        {
+            try
+            {
+                yield return Setup();
+                yield return Ready();
+                yield return NotMashing();
+                Sim.P1.Ki = Rules.KI_MAX;
+                yield return Trace(300, CirclePts(new Vector2(sw * 0.7f, sh * 0.5f), Mathf.Min(sw, sh) * 0.15f, 28));
+                yield return Frames(3);
+                Assert.Greater(Sim.P1.Shield, 0f, "シールドが出た" + State());
+                Assert.LessOrEqual(Sim.P1.Ki, Rules.KI_MAX - Rules.SKILL_COST + 5f, "技に気を使った");
+                Assert.AreEqual(GroundMove.None, Sim.P1.SmashMove, "スマッシュのためは残らない");
+            }
+            finally
+            {
+                Teardown();
+            }
+        }
+
+        /// <summary>気が足りないときに描くと、画面の下に「気が足りへん」と出る</summary>
+        [UnityTest]
+        public IEnumerator Gesture_NoKi_TellsYou()
+        {
+            try
+            {
+                yield return Setup();
+                yield return Ready();
+                yield return NotMashing();
+                Sim.P1.Ki = 0f;
+                yield return Trace(310, CirclePts(new Vector2(sw * 0.7f, sh * 0.5f), Mathf.Min(sw, sh) * 0.15f, 28));
+                yield return Frames(3);
+                StringAssert.Contains("気が足りへん", PadToast.Text);
+            }
+            finally
+            {
+                Teardown();
+            }
+        }
+
+        /// <summary>ボタン操作：攻撃ボタン（タップ＝弱・長く押しても弱）、ダッシュ、ため（押している間）、右側をなぞると描く技、ちょんと触ると攻撃</summary>
+        [UnityTest]
+        public IEnumerator Buttons_EveryButtonWorks()
+        {
+            try
+            {
+                yield return Setup(false, ControlMode.Button);
+                Assert.AreEqual(4, TouchLayout.ButtonCount);
+
+                // 攻撃ボタンのタップ → 弱
+                yield return Ready();
+                yield return Tap(400, BtnPos(TouchLayout.Attack));
+                Assert.AreEqual(GroundMove.Jab, Sim.P1.LastMove, "攻撃ボタン → 弱" + State());
+
+                // 攻撃ボタンを長く押しても気ためにならず、離すと弱
+                yield return Ready();
+                yield return NotMashing();
+                Vector2 ap = BtnPos(TouchLayout.Attack);
+                Send(401, TouchPhase.Began, ap, Now());
+                yield return new WaitForSecondsRealtime(PadConfig.HOLD_TIME + 0.2f);
+                Assert.IsFalse(Sim.P1.Charging, "攻撃ボタンでは気をためない");
+                Send(401, TouchPhase.Ended, ap, Now());
+                yield return Frames(4);
+                Assert.AreEqual(GroundMove.Jab, Sim.P1.LastMove, "長く押しても弱");
+
+                // ダッシュ
+                yield return Ready();
+                Vector2 dp = BtnPos(TouchLayout.Dash);
+                int dashes = Sim.P1.DashesThisRound;
+                Send(402, TouchPhase.Began, dp, Now());
+                yield return Frames(3);
+                Assert.Greater(Sim.P1.DashesThisRound, dashes, "ダッシュボタン" + State());
+                Send(402, TouchPhase.Ended, dp, Now());
+                yield return Frames(2);
+
+                // ため（押している間）
+                yield return Ready();
+                Sim.P1.Ki = 0f;
+                Vector2 cp = BtnPos(TouchLayout.Charge);
+                Send(403, TouchPhase.Began, cp, Now());
+                yield return new WaitForSecondsRealtime(0.4f);
+                Assert.IsTrue(Sim.P1.Charging, "ためボタンを押している間はためる" + State());
+                Assert.Greater(Sim.P1.Ki, 0f, "気がたまった");
+                Send(403, TouchPhase.Ended, cp, Now());
+                yield return Frames(3);
+                Assert.IsFalse(Sim.P1.Charging, "離したらやめる");
+
+                // 右側をなぞる（長押しはいらない）→ まる＝シールド
+                yield return Ready();
+                Sim.P1.Ki = Rules.KI_MAX;
+                yield return Trace(404, CirclePts(new Vector2(sw * 0.62f, sh * 0.4f), Mathf.Min(sw, sh) * 0.15f, 28));
+                yield return Frames(3);
+                Assert.Greater(Sim.P1.Shield, 0f, "なぞったまるでシールド" + State());
+            }
+            finally
+            {
+                Teardown();
+            }
         }
 
         /// <summary>試しの前に：自分をまん中、相手を前 5 に置いて止めておく（相手は動かない）</summary>

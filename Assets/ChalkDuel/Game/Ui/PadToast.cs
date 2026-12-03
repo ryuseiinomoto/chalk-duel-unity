@@ -9,8 +9,10 @@ namespace ChalkDuel.Game.Ui
     /// </summary>
     public static class PadToast
     {
-        /// <summary>出している秒</summary>
-        public const float Life = 0.9f;
+        /// <summary>出している秒（ふつう）</summary>
+        public const float DefaultLife = 0.9f;
+        /// <summary>いま出している文字の秒（長めに見せたい知らせは長く）</summary>
+        public static float Life { get; private set; } = DefaultLife;
 
         public static string Text { get; private set; }
         public static float ShownAt { get; private set; } = -100f;
@@ -19,6 +21,12 @@ namespace ChalkDuel.Game.Ui
 
         public static void Show(string text)
         {
+            Show(text, DefaultLife);
+        }
+
+        public static void Show(string text, float life)
+        {
+            Life = life;
             Text = text;
             ShownAt = Time.unscaledTime;
             Count++;

@@ -4,25 +4,34 @@ namespace ChalkDuel.Game.Inputs
 {
     /// <summary>
     /// タッチの画面の割りふり（docs/thumb-pad-design.md）。
-    ///  - 右下のすみ：ジャンプの丸（ボタンはこれだけ）
     ///  - 左 STICK_ZONE（40%）：スティック（高さはどこでも）
-    ///  - 残りの右側：技パッド
+    ///  - ジェスチャー（PadSettings.Mode）：右下のすみにジャンプの丸だけ。残りの右側が技パッド
+    ///  - ボタン操作：右下に 攻撃・ジャンプ・ダッシュ・ため。残りの右側は「なぞると描く技」（ちょんと触ると攻撃）
     /// 点はすべて「左上が原点、下が +y」の画面のピクセル（InputReader の線と同じ）。
     /// CSS ピクセルの値（スティックの遊び 6 など）は CssPx をかけて画面のピクセルにする。
     /// NOTE: ボタンは画面のはしではなく、セーフエリア（iPhone の切り欠き・ホームバーをよけた範囲）の右下から置く。
     ///       大きさ（s）は Web 版と同じく画面全体から決める。
-    /// NOTE: Web 版にあった「攻撃・ダッシュ・ため」のボタンと、画面の上の「描く場所」はなくした（技パッドに入れた）。
+    /// NOTE: ボタン操作の描く場所は、Web 版の「画面の上」ではなく、スティックより右のボタン以外ぜんぶ（カメラの指はなく、ロックオンで回る）。
     /// </summary>
     public static class TouchLayout
     {
-        public const int Jump = 0, ButtonCount = 1;
+        public const int Jump = 0, Attack = 1, Dash = 2, Charge = 3;
+
+        /// <summary>いまの操作で出すボタンの数（ジェスチャーはジャンプだけ、ボタン操作は4つ）</summary>
+        public static int ButtonCount
+        {
+            get { return PadSettings.Mode == ControlMode.Button ? 4 : 1; }
+        }
 
         /// <summary>ボタンの文字</summary>
-        public static readonly string[] Labels = { "ジャンプ" };
-        // 右下からの位置と半径（s = min(SW, SH) / 400 をかける）。親指のつけ根に近い、右下のすみ
-        private static readonly float[] Dx = { 62f };
-        private static readonly float[] Dy = { 62f };
-        private static readonly float[] R = { 40f };
+        public static readonly string[] Labels = { "ジャンプ", "攻撃", "ダッシュ", "ため" };
+        // 右下からの位置と半径（s = min(SW, SH) / 400 をかける）。
+        // ジェスチャー：ジャンプは親指のつけ根に近い、右下のすみ。
+        // ボタン操作：Web 版と同じならび（攻撃がいちばん大きく右下、その左にジャンプ、上にダッシュ・ため）。右下に寄せて、画面のまん中はあける
+        private static readonly float[] GDx = { 62f }, GDy = { 62f }, GR = { 40f };
+        private static readonly float[] BDx = { 160f, 70f, 80f, 170f };
+        private static readonly float[] BDy = { 60f, 80f, 175f, 150f };
+        private static readonly float[] BR = { 36f, 44f, 34f, 30f };
 
         /// <summary>押したかの判定は半径の 1.15 倍まで（JS: hitBtn）</summary>
         public const float HIT_SCALE = 1.15f;
@@ -73,8 +82,16 @@ namespace ChalkDuel.Game.Inputs
                 right = sw;
                 bottom = sh;
             }
-            center = new Vector2(right - Dx[i] * s, bottom - Dy[i] * s);
-            radius = R[i] * s;
+            bool btn = PadSettings.Mode == ControlMode.Button;
+            float[] dx = btn ? BDx : GDx, dy = btn ? BDy : GDy, rr = btn ? BR : GR;
+            if (i < 0 || i >= dx.Length)
+            {
+                center = new Vector2(-1e6f, -1e6f); // この操作にはないボタン
+                radius = 0f;
+                return;
+            }
+            center = new Vector2(right - dx[i] * s, bottom - dy[i] * s);
+            radius = rr[i] * s;
         }
 
         /// <summary>p が i 番のボタンにふれているか（JS: hitBtn）</summary>
