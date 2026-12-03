@@ -248,6 +248,76 @@ namespace ChalkDuel.Tests
             Assert.AreEqual(GroundMove.None, sim.P1.BufMove);
         }
 
+        // ---------------- I. 技パッドの決まりでの斬りの数字 ----------------
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void PadRules_SlashDamageAndKi(bool padRules)
+        {
+            sim.PadRules = padRules;
+            sim.P1.Ki = 0f;
+            FrameInput atk = new FrameInput();
+            atk.Attack = true;
+            var dmg = new List<float>();
+            var ki = new List<float>();
+            for (int i = 0; i < 300 && dmg.Count < 3; i++)
+            {
+                sim.P2.Pos = new Vec3(0f, 0f, 2f);
+                sim.P2.Vel = Vec3.Zero;
+                sim.P1.Pos = Vec3.Zero;
+                sim.P1.Vel = Vec3.Zero;
+                sim.P1.Yaw = 0f;
+                sim.P2.Inv = 0f;
+                bool ready = sim.P1.AtkCd <= 0f && sim.HitStop <= 0f;
+                float k0 = sim.P1.Ki;
+                Step(ready ? atk : FrameInput.Idle);
+                foreach (SimEvent e in sim.Events)
+                {
+                    if (e.Type != SimEventType.Hit || e.Who != 1) continue;
+                    dmg.Add(e.Value);
+                    ki.Add(sim.P1.Ki - k0);
+                }
+            }
+            Assert.AreEqual(3, dmg.Count, "3 段とも当たった");
+            if (padRules)
+            {
+                CollectionAssert.AreEqual(new[] { 5f, 5f, 10f }, dmg);
+                AreAbout(new[] { 3f, 3f, 6f }, ki);
+            }
+            else
+            {
+                CollectionAssert.AreEqual(new[] { 8f, 9f, 15f }, dmg, "決まりを切ると JS のまま");
+                AreAbout(new[] { 10f, 10f, 10f }, ki);
+            }
+        }
+
+        /// <summary>当てた回の気の増え方。その回にひとりでにたまる気（1 回 1/60 秒ぶん）が少し入るので、0.2 までのずれは見ない</summary>
+        private static void AreAbout(float[] want, List<float> got)
+        {
+            Assert.AreEqual(want.Length, got.Count);
+            for (int i = 0; i < want.Length; i++) Assert.AreEqual(want[i], got[i], 0.2f, (i + 1) + " 段目の気");
+        }
+
+        [Test]
+        public void PadRules_OtherHitsStillGive10Ki()
+        {
+            sim.PadRules = true;
+            sim.P2.Ki = 0f;
+            Assert.IsTrue(HitMe(HitKind.Tilt));
+            Assert.AreEqual(Rules.KI_ON_HIT, sim.P2.Ki);
+        }
+
+        [Test]
+        public void PadRules_FullSideSmash_BeatsThreeSlashes()
+        {
+            float smash = Rules.Move(GroundMove.SmashSide).Dmg * Rules.SmashMul(3);
+            float slashes = Rules.PAD_SLASH_DMG[0] + Rules.PAD_SLASH_DMG[1] + Rules.PAD_SLASH_DMG[2];
+            Assert.AreEqual(32.3f, smash, 1e-3f);
+            Assert.AreEqual(20f, slashes);
+            Assert.Greater(smash, slashes);
+            Assert.IsFalse(new Sim(1, CharaId.Ken, 3u).PadRules, "Core のはじめは切れている（JS と同じ）。Game が入れる");
+        }
+
         // ---------------- C. つかみの数字・練習の相手 ----------------
 
         [Test]

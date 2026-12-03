@@ -208,6 +208,13 @@ namespace ChalkDuel.Core
         public const float SLASH_ANGLE = 1.2f;
         /// <summary>コンボ1・2・3段目のダメージ（JS: [8, 9, 15]）</summary>
         public static readonly float[] SLASH_DMG = { 8f, 9f, 15f };
+        /// <summary>
+        /// 技パッドの決まり（Sim.PadRules）が入っている試合・練習での、剣士の斬りのダメージ（1・2・3 段目）。2 人とも（CPU も）この数字。
+        /// 設計側の追加 2026-12-03（弱攻撃の連打だけで勝ててしまうため）。満タンの横スマッシュ（17 × 1.9 = 32.3）が斬り 3 連（20）より大きい（仮）
+        /// </summary>
+        public static readonly float[] PAD_SLASH_DMG = { 5f, 5f, 10f };
+        /// <summary>技パッドの決まりでの、斬りを当てたときに増える気（1・2・3 段目）。ほかの技は KI_ON_HIT のまま（仮）</summary>
+        public static readonly float[] PAD_SLASH_KI = { 3f, 3f, 6f };
         /// <summary>1・2段目の押し返し（JS: kb = 4）</summary>
         public const float SLASH_KB = 4f;
         /// <summary>3段目の押し返し（JS: kb = 14）</summary>

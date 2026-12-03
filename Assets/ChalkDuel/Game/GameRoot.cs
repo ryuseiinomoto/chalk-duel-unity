@@ -160,6 +160,7 @@ namespace ChalkDuel.Game
             matchCounter++;
             uint seed = unchecked((uint)System.Environment.TickCount * 2654435761u + matchCounter);
             Match = new Sim(difficulty, MyChara, seed);
+            Match.PadRules = true; // 技パッドの決まり（斬りのダメージと増える気。docs/thumb-pad-design.md の 10.I）
             if (practice) Match.StartPractice(PracticeCfg);
             Log.MatchStarted(Match, difficulty, MyChara);
             fx.Clear();

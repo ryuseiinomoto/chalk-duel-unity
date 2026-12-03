@@ -36,6 +36,13 @@ namespace ChalkDuel.Core
     /// </summary>
     public sealed partial class Sim
     {
+        /// <summary>
+        /// 技パッドの決まり（JS にない。設計側の追加 2026-12-03、docs/thumb-pad-design.md の 10.I）。
+        /// true のとき、剣士の斬りのダメージと当てたときに増える気を Rules.PAD_SLASH_DMG・PAD_SLASH_KI にする（2 人とも）。
+        /// ゲーム（GameRoot）は試合も練習も true にする。はじめは false（JS と同じ数字。JsParityTests はこのまま）
+        /// </summary>
+        public bool PadRules;
+
         /// <summary>練習モードの決まり。null ならふつうの試合</summary>
         public PracticeConfig Practice { get; private set; }
 

@@ -71,7 +71,7 @@ namespace ChalkDuel.Core
             bool inReach = dO < Rules.SLASH_REACH && da < Rules.SLASH_ANGLE && M.Abs(o.Pos.y - f.Pos.y) < Rules.MELEE_DY;
             if (inReach)
             {
-                float dmg = Rules.SLASH_DMG[f.Combo];
+                float dmg = PadRules ? Rules.PAD_SLASH_DMG[f.Combo] : Rules.SLASH_DMG[f.Combo]; // 技パッドの決まりでは弱攻撃の見返りを下げる
                 float kbs = f.Combo == 2 ? Rules.SLASH_KB_FINISH : Rules.SLASH_KB;
                 Vec3 kb = new Vec3(M.Sin(f.Yaw) * kbs, f.Combo == 2 ? Rules.SLASH_UP_FINISH : 0f, M.Cos(f.Yaw) * kbs);
                 Damage(o.Id, f.Id, dmg, true, kb, HitKind.Slash);
@@ -147,7 +147,12 @@ namespace ChalkDuel.Core
                 }
             }
             HitStop = Rules.HIT_STOP;
-            if (src != null) src.Ki = M.Min(Rules.KI_MAX, src.Ki + Rules.KI_ON_HIT);
+            if (src != null)
+            {
+                // 技パッドの決まりでは、斬りで増える気を減らす（1・2 段目 +3、3 段目 +6。ほかは +10 のまま）
+                float gain = PadRules && kind == HitKind.Slash ? Rules.PAD_SLASH_KI[src.Combo < 0 ? 0 : src.Combo > 2 ? 2 : src.Combo] : Rules.KI_ON_HIT;
+                src.Ki = M.Min(Rules.KI_MAX, src.Ki + gain);
+            }
             SimEvent h = SimEvent.Make(SimEventType.Hit, t.Id, t.Pos);
             h.Other = srcId;
             h.Value = dmg;
