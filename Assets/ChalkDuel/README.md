@@ -93,7 +93,7 @@ Unity がなくても、Core と Tests は素の C# なので .NET SDK だけで
 
 ## Unity 版で足した遊び
 
-- 称号：通算 10・100・1000 勝でもらえる。タイトルと結果の画面に出る（`Core/Titles/`・`Game/Titles/`。決まりは `docs/titles-spec.md`、保存は PlayerPrefs の `chalkduel-wins`）
+- 称号：通算 10・100・1000 勝でもらえる。タイトルと結果の画面に出る（`Core/Titles/`・`Game/Titles/`。決まりは `docs/titles-spec.md`、勝ち数はセーブの土台 `ProfileStore` の `wins`）
 
 ## レア武器（Unity 版だけ。Web 版にない）
 
