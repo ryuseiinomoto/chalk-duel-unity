@@ -106,6 +106,46 @@ namespace ChalkDuel.Game.View
             if (world.HasValue) focus = world.Value;
         }
 
+        /// <summary>Core で起きたことから線を出す（GameRoot.HandleEvents のはじめに、1回の Step ぶんずつ）。自分 = 0</summary>
+        public void React(Sim sim, System.Collections.Generic.List<SimEvent> events)
+        {
+            for (int i = 0; i < events.Count; i++)
+            {
+                SimEvent e = events[i];
+                switch (e.Type)
+                {
+                    case SimEventType.RoundStart:
+                        Reset();
+                        break;
+                    case SimEventType.Ko: // 一本！
+                        Burst(At(e.Pos, 1f), KO_POWER, KO_LIFE);
+                        break;
+                    case SimEventType.Hit:
+                    {
+                        // 剣士の3つ目（Combo == 2）は「しめ」（GameRoot と同じ見分け方）
+                        Fighter atk = e.Other >= 0 && sim != null ? sim.Fighters[e.Other] : null;
+                        bool finisher = e.Kind == HitKind.Slash && atk != null && atk.Combo == 2;
+                        if (finisher || e.Value >= BIG_HIT_DMG) Burst(At(e.Pos, 1.1f), BIG_HIT_POWER, BIG_HIT_LIFE);
+                        break;
+                    }
+                    case SimEventType.BigLand:
+                        Burst(At(e.Pos, 0.8f), BIG_LAND_POWER, BIG_LAND_LIFE);
+                        break;
+                    case SimEventType.Cast:
+                        if (e.Who == 0) Burst(new Vector3(e.Pos.x, e.Pos.y, e.Pos.z), CAST_POWER, CAST_LIFE);
+                        break;
+                    case SimEventType.Dash:
+                        if (e.Who == 0) Burst(null, DASH_POWER, DASH_LIFE); // 自分のダッシュは画面のまん中へ
+                        break;
+                }
+            }
+        }
+
+        private static Vector3 At(Vec3 p, float up)
+        {
+            return new Vector3(p.x, p.y + up, p.z);
+        }
+
         public void Reset()
         {
             age = 999f;
