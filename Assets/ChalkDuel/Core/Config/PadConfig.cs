@@ -25,6 +25,11 @@ namespace ChalkDuel.Core
         public const float STAGE2_TIME = 0.5f;
         public const float STAGE_FULL_TIME = 1.0f;
         public const float MASH_WINDOW = 0.35f;
+        /// <summary>
+        /// 連打中（Mash）に置いた指は、この秒までに離せばタップ。こえて動かさずに置いていたら、その時から長押し（気ため）にする
+        /// （設計の直し 2026-12-03。連打のあとの長押しがずっとタップになっていたため。仮）
+        /// </summary>
+        public const float MASH_TAP_MAX = 0.45f;
         public const float PINCH_SHRINK = 0.35f;
         public const float PINCH_TIMEOUT = 0.6f;
         public const float PINCH_MIN_START = 40f;
@@ -57,6 +62,8 @@ namespace ChalkDuel.Core
         public float StageFullTime = STAGE_FULL_TIME;
         /// <summary>連打中とみなす秒：前のタップを離してからこの間に置いた指は、長押しにしない</summary>
         public float MashWindow = MASH_WINDOW;
+        /// <summary>連打中に置いた指の、長押しになる秒（MASH_TAP_MAX）</summary>
+        public float MashTapMax = MASH_TAP_MAX;
         /// <summary>つかみ：右側の2本指の間が、置いたときよりこの割合だけちぢんだら、つかむ（0.35 = 35%。仮）</summary>
         public float PinchShrink = PINCH_SHRINK;
         /// <summary>つかみ：2本目を置いてからこの秒を過ぎてちぢめても、つかまない（秒。仮）</summary>
@@ -99,6 +106,7 @@ namespace ChalkDuel.Core
             Stage1Time = STAGE1_TIME;
             Stage2Time = STAGE2_TIME;
             StageFullTime = STAGE_FULL_TIME;
+            MashTapMax = MASH_TAP_MAX;
             MashWindow = MASH_WINDOW;
             PinchShrink = PINCH_SHRINK;
             PinchTimeout = PINCH_TIMEOUT;

@@ -48,6 +48,7 @@ namespace ChalkDuel.Game.Inputs
             new Item("taptime", "タップの時間", "秒", 0.08f, 0.6f, 0.01f, PadConfig.TAP_TIME, () => Cfg.TapTime, v => Cfg.TapTime = v),
             new Item("hold", "長押しの時間", "秒", 0.15f, 1.0f, 0.01f, PadConfig.HOLD_TIME, () => Cfg.HoldTime, v => Cfg.HoldTime = v),
             new Item("mash", "連打とみなす間", "秒", 0.1f, 1.0f, 0.01f, PadConfig.MASH_WINDOW, () => Cfg.MashWindow, v => Cfg.MashWindow = v),
+            new Item("mashtap", "連打中に長押しになる時間", "秒", 0.3f, 1.2f, 0.01f, PadConfig.MASH_TAP_MAX, () => Cfg.MashTapMax, v => Cfg.MashTapMax = v),
             new Item("stage1", "ため1段の時間", "秒", 0.05f, 0.6f, 0.01f, PadConfig.STAGE1_TIME, () => Cfg.Stage1Time, v => Cfg.Stage1Time = v),
             new Item("stage2", "ため2段の時間", "秒", 0.1f, 1.0f, 0.01f, PadConfig.STAGE2_TIME, () => Cfg.Stage2Time, v => Cfg.Stage2Time = v),
             new Item("stagefull", "ため満タンの時間", "秒", 0.3f, 2.0f, 0.05f, PadConfig.STAGE_FULL_TIME, () => Cfg.StageFullTime, v => Cfg.StageFullTime = v),

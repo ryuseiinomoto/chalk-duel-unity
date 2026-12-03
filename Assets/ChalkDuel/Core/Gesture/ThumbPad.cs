@@ -118,6 +118,8 @@ namespace ChalkDuel.Core
         public PadEvent Down(double t, Vec2 p, bool comboActive = false)
         {
             Mash = comboActive || t - lastJabT <= Cfg.MashWindow;
+            MashHold = false;
+            EndDist = 0f;
             Phase = PadPhase.Pending;
             Dir = PadDir.None;
             Start = p;
@@ -195,19 +197,31 @@ namespace ChalkDuel.Core
             return PadEvent.None;
         }
 
-        /// <summary>時間が進んだ（指が動いていないコマでも毎コマ呼ぶ）。動かさずに HoldTime たったら長押し</summary>
+        /// <summary>この指で長押しになる秒。連打中に置いた指は MashTapMax（それまではタップ）、ほかは HoldTime</summary>
+        private float HoldAfter { get { return Mash ? Math.Max(Cfg.HoldTime, Cfg.MashTapMax) : Cfg.HoldTime; } }
+
+        /// <summary>
+        /// 時間が進んだ（指が動いていないコマでも毎コマ呼ぶ）。動かさずに HoldTime たったら長押し。
+        /// 連打中に置いた指は MashTapMax たったら長押し（設計の直し 2026-12-03。前は連打中はずっとタップだった）
+        /// </summary>
         public PadEvent Tick(double t)
         {
-            if (Phase != PadPhase.Pending || Mash) return PadEvent.None;
-            if (t - T0 + Eps >= Cfg.HoldTime && MaxDist < Cfg.TapDist)
+            if (Phase != PadPhase.Pending) return PadEvent.None;
+            if (t - T0 + Eps >= HoldAfter && MaxDist < Cfg.TapDist)
             {
                 Phase = PadPhase.Hold;
                 PhaseT = t;
                 HoldPos = Last;
+                MashHold = Mash;
                 return PadEvent.HoldStart;
             }
             return PadEvent.None;
         }
+
+        /// <summary>連打中に置いた指が、MashTapMax をこえて長押しになった（ログ用）</summary>
+        public bool MashHold { get; private set; }
+        /// <summary>離した点が、置いた点からどれだけ離れていたか（px。取り消しが意図せず出ていないかを見るためのログ用）</summary>
+        public float EndDist { get; private set; }
 
         /// <summary>指を離した。p は離した点（Move をすませてから見分ける）</summary>
         public PadEvent Up(double t, Vec2 p)
@@ -215,14 +229,23 @@ namespace ChalkDuel.Core
             if (Phase == PadPhase.Idle) return PadEvent.None;
             PadEvent first = Move(t, p);
             if (t < LastT) t = LastT;
+            {
+                float ex = p.x - Start.x, ey = p.y - Start.y;
+                EndDist = (float)Math.Sqrt(ex * ex + ey * ey);
+            }
             PadEvent r;
             switch (Phase)
             {
                 case PadPhase.Pending:
                     if (MaxDist < Cfg.TapDist)
                     {
-                        if (Mash || t - T0 + Eps < Cfg.TapTime) r = PadEvent.Jab; // 連打中は長さに関係なくタップ
-                        else if (t - T0 + Eps >= Cfg.HoldTime) r = PadEvent.HoldEnd; // Tick を待たずに離した長押し
+                        // 連打中は MashTapMax までならタップ（少し長く押してもタップ）
+                        if (Mash ? t - T0 + Eps < HoldAfter : t - T0 + Eps < Cfg.TapTime) r = PadEvent.Jab;
+                        else if (t - T0 + Eps >= HoldAfter)
+                        {
+                            r = PadEvent.HoldEnd; // Tick を待たずに離した長押し
+                            MashHold = Mash;
+                        }
                         else r = PadEvent.Miss;
                     }
                     else
