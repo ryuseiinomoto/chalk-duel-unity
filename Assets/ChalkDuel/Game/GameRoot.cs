@@ -56,12 +56,16 @@ namespace ChalkDuel.Game
         private readonly int[] comboN = new int[2];
         private readonly float[] lastHitAt = { -99f, -99f };
         private FighterView[] fviews;
+        /// <summary>集中線（決めの瞬間だけ）</summary>
+        private SpeedLines lines;
         /// <summary>床の塗料（確かめ用）</summary>
         public FloorPaint Paint { get { return paint; } }
         /// <summary>当たったときの粒（確かめ用）</summary>
         public ImpactFx Impact { get { return impact; } }
         /// <summary>キャラの見た目（当たったところに色を塗るなど、ほかの見た目から使う）</summary>
         public FighterView ViewOf(int id) { return fviews[id]; }
+        /// <summary>集中線（確かめ用）</summary>
+        public SpeedLines Lines { get { return lines; } }
         private SfxPlayer sfx;
         private GameGui gui;
         private float acc;
@@ -86,6 +90,7 @@ namespace ChalkDuel.Game
             post = new PostKick(transform);
             feel = new HitFeel(paint, impact, camJuice, post, fviews);
             CamRig = new OrbitCamera(cam);
+            lines = new SpeedLines(this); // 集中線（マンガの見た目のあとにかける。GameRoot が消えたら自分で外れる）
             Reader = new InputReader();
             PopupList = new Popups();
             sfx = new SfxPlayer(gameObject);
@@ -110,6 +115,7 @@ namespace ChalkDuel.Game
             impact.Clear();
             camJuice.Reset();
             post.Reset();
+            lines.Reset();
             fviews[0].ClearPaint();
             fviews[1].ClearPaint();
             ResetCombo();
@@ -253,6 +259,7 @@ namespace ChalkDuel.Game
                 CamRig.UpdateTitle();
             }
             post.Update(State == AppState.Play ? Match : null, dt); // タイトルにもどったら KO の画面の効果は消す
+            lines.Update(State == AppState.Play && !Paused ? Match : null, dt);
 
             // 当たったときの粒は、止めている間は止まり、KO のゆっくり再生ではゆっくり動く
             float fxScale = 1f;
@@ -362,6 +369,7 @@ namespace ChalkDuel.Game
                         sfx.Play(hs, Pitch(), 1f);
                         fx.Dust(V(e.Pos, 1.2f), ColorOf(e.Who), 12, 8f); // JS: dust(t.pos.setY(1.2), t.color, 12, 8)（受けた側のチョークのかけら）
                         feel.Hit(Match, e, finisher);
+                        if (finisher || e.Value >= SpeedLines.BIG_HIT_DMG) lines.Burst(V(e.Pos, e.Pos.y + 1.1f), SpeedLines.BIG_HIT_POWER, SpeedLines.BIG_HIT_LIFE);
                         float dsize = ViewConfig.DMG_POPUP_SIZE * (1f + Mathf.Max(0f, e.Value - 9f) / 40f); // 大きいダメージほど大きい数字（JS にない）
                         PopupList.Add(new Vector3(e.Pos.x + RandS(ViewConfig.DMG_POPUP_JITTER), e.Pos.y + ViewConfig.DMG_POPUP_Y, e.Pos.z),
                             "-" + Mathf.RoundToInt(e.Value), Popups.ColorOf(PopupColor.Chalk), ViewConfig.DMG_POPUP_LIFE, dsize);
@@ -385,6 +393,7 @@ namespace ChalkDuel.Game
                         sfx.Play("ko");
                         fx.Dust(V(e.Pos, 1f), ColorOf(e.Who), 40, 12f, 8f); // JS: dust(t.pos.setY(1), t.color, 40, 12, 8)
                         feel.Ko(Match, e);
+                        lines.Burst(V(e.Pos, e.Pos.y + 1f), SpeedLines.KO_POWER, SpeedLines.KO_LIFE); // 一本！
                         break;
                     case SimEventType.RoundEnd:
                         sfx.PlayLater("point", 0.3f); // JS: setTimeout(() => sfx('point'), 300)
@@ -398,6 +407,7 @@ namespace ChalkDuel.Game
                         sfx.Play("cast");
                         fx.Dust(V(e.Pos), ColorOf(e.Who), 14, 7f); // JS: dust(f.pos.setY(1), f.color, 14, 7)
                         feel.Cast(e);
+                        if (e.Who == 0) lines.Burst(V(e.Pos), SpeedLines.CAST_POWER, SpeedLines.CAST_LIFE);
                         break;
                     case SimEventType.Shot:
                         if (e.Kind == HitKind.Air || e.Kind == HitKind.Arrow) sfx.Play("shot", Pitch(), 1f);
@@ -416,6 +426,7 @@ namespace ChalkDuel.Game
                     case SimEventType.Dash:
                         sfx.Play("dash", Pitch(), 1f);
                         fx.Dust(V(e.Pos, 0.2f), ViewConfig.C_CHALK, 6, 3f, 1f); // JS: dust(f.pos.setY(0.2), C.chalk, 6, 3, 1)
+                        if (e.Who == 0) lines.Burst(null, SpeedLines.DASH_POWER, SpeedLines.DASH_LIFE); // 自分のダッシュは画面のまん中へ
                         break;
                     case SimEventType.Land:
                         sfx.Play("land", Pitch(), 1f);
@@ -424,6 +435,7 @@ namespace ChalkDuel.Game
                         CamRig.Shake = Mathf.Max(CamRig.Shake, ViewConfig.SHAKE_BIG_LAND);
                         fx.Dust(V(e.Pos), ColorOf(e.Who), 30, 10f, 4f); // JS: dust(f.pos, f.color, 30, 10, 4)
                         feel.BigLand(e);
+                        lines.Burst(V(e.Pos, e.Pos.y + 0.8f), SpeedLines.BIG_LAND_POWER, SpeedLines.BIG_LAND_LIFE);
                         break;
                     case SimEventType.BulletGone:
                         if (e.End == BulletEnd.Ground || e.End == BulletEnd.Out)
