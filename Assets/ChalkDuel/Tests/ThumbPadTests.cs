@@ -389,6 +389,23 @@ namespace ChalkDuel.Tests
             Assert.AreEqual(PadConfig.MASH_TAP_MAX, cfg.MashTapMax);
         }
 
+        [TestCase(20f, false)]
+        [TestCase(10f, true)]
+        public void Charge_ReleaseNearStart_CancelOnlyInside15(float endX, bool cancel)
+        {
+            // J（2026-12-03）：取り消しの距離 30 → 15。はじいて 0.4 秒置き、はじめの点から endX の所で離す
+            Assert.AreEqual(15f, PadConfig.CANCEL_DIST);
+            Down(O);
+            Slide(O, P(60f, 0f), 1500f);
+            Assert.AreEqual(PadEvent.SmashStart, seen);
+            Stay(P(60f, 0f), 0.4);
+            Slide(P(60f, 0f), P(endX, 0f), 400f);
+            PadEvent r = Up(P(endX, 0f));
+            Assert.AreEqual(cancel ? PadEvent.SmashCancel : PadEvent.SmashRelease, r);
+            Assert.AreEqual(endX, pad.EndDist, 0.01f, "離した点と置いた点の間（ログ用）");
+            Assert.AreEqual(1, cfg.StageOf(0.4 + 60.0 / 1500.0), "0.4 秒置いたので段 1");
+        }
+
         [Test]
         public void Mash_ComboActive_IsMash()
         {

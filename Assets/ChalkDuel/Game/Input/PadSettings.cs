@@ -65,11 +65,34 @@ namespace ChalkDuel.Game.Inputs
         {
             if (loaded) return;
             loaded = true;
+            Migrate();
             for (int i = 0; i < Items.Length; i++)
             {
                 Item it = Items[i];
                 it.Set(Mathf.Clamp(PlayerPrefs.GetFloat(Prefix + it.Key, it.Default), it.Min, it.Max));
             }
+        }
+
+        /// <summary>端末の値を読み直す（テスト用。ふだんは Load が 1 回だけ読む）</summary>
+        public static void Reload()
+        {
+            loaded = false;
+            Load();
+        }
+
+        /// <summary>
+        /// 端末に残っている古い値のあつかい。保存の版（Prefix + "ver"）が古ければ、はじめの値を変えた項目の古い値を消す。
+        /// 版 2（2026-12-03）：取り消しの距離のはじめの値を 30 → 15 にした。前の版で残った値（30 のままのことが多い）が効いて
+        /// 直らないことがないように、cancel の古い値は読まずに消す（「調整」で 15 以外にしていた人も 15 に戻る）
+        /// </summary>
+        private static void Migrate()
+        {
+            const int Ver = 2;
+            int v = PlayerPrefs.GetInt(Prefix + "ver", 1);
+            if (v >= Ver) return;
+            if (v < 2) PlayerPrefs.DeleteKey(Prefix + "cancel");
+            PlayerPrefs.SetInt(Prefix + "ver", Ver);
+            PlayerPrefs.Save();
         }
 
         /// <summary>1つ変えて端末に書く</summary>

@@ -14,7 +14,7 @@ namespace ChalkDuel.Core
         public const float TAP_DIST = 14f;
         public const float TAP_TIME = 0.30f;
         public const float HOLD_TIME = 0.30f;
-        public const float CANCEL_DIST = 30f;
+        public const float CANCEL_DIST = 15f; // 2026-12-03 に 30 から（ためている間の親指の戻り 18・24pt で取り消しが出ていたため）
         public const float DRAW_START = 18f;
         public const float FLICK_WINDOW = 0.05f;
         public const float CANCEL_ARM = 1.5f;
