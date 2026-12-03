@@ -36,6 +36,18 @@
 - [docs/ranged-character-spec.md](docs/ranged-character-spec.md)：弓使い（遠距離キャラ）の設計書
 - [docs/logging-design.md](docs/logging-design.md)：Web 版のプレイログで何を取っているか（Unity 版の記録を作るときの参考）
 
+## 確認のしかた（PR を出す前）
+
+```
+git fetch
+node tools/check.mjs --unity   # Unity を使わない確認＋コンパイル・EditMode・PlayMode（数分）
+node tools/check.mjs           # Unity を使わない確認だけ（数秒）
+```
+
+差分の書式・`.meta` の組・Core が UnityEngine を使っていないか・Unity の版・テストの増減を確かめ、`--unity` のときは `tools/unity-check.sh`（コンパイル・EditMode テスト・PlayMode テストと場面の絵）も走らせて、PR に貼れる表を出します。結果は `Logs/checks/` と `Logs/unity-check/` に残ります（git には入りません）。エディタでこのプロジェクトを開いているときは、Unity の確認は走りません。
+
+PR には、この表と「手で確かめたこと」（エディタで Play・場面の絵・iPhone 実機のどこまで見たか）を必ず書きます。決まりは [`.claude/rules/checks-and-pr.md`](.claude/rules/checks-and-pr.md)、本文の形は [`.github/pull_request_template.md`](.github/pull_request_template.md) です。
+
 ## クレジット
 
 - フォント：M PLUS Rounded 1c（Copyright 2016 The Rounded M+ Project Authors）。[SIL Open Font License 1.1](Assets/ChalkDuel/Resources/Fonts/OFL.txt)。`Assets/ChalkDuel/Resources/Fonts/` に入れてある
