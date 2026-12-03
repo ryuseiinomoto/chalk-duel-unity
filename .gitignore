@@ -45,3 +45,7 @@
 crashlytics-build.properties
 sysinfo.txt
 .DS_Store
+
+# Claude Code の作業用 worktree と手元だけの起動設定（.claude/CLAUDE.md・.claude/rules/ は入れる）
+.claude/worktrees/
+.claude/launch.json
