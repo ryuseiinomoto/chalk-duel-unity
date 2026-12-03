@@ -381,6 +381,8 @@ namespace ChalkDuel.Game.Inputs
                 info.StillMs = pad.StillSec * 1000.0;
                 info.Stage = -1;
                 info.Mash = pad.Mash;
+                info.MashHold = pad.MashHold;
+                info.EndDist = pad.EndDist;
                 info.Canceled = true;
                 LogSink.PadFinished(info);
             }
@@ -442,6 +444,8 @@ namespace ChalkDuel.Game.Inputs
                 for (int n = 1; n <= info.Stage; n++) info.StageMs[n - 1] = (float)((baseT - pad.T0 + pad.Cfg.StageTime(n)) * 1000.0);
             }
             info.Mash = pad.Mash;
+            info.MashHold = pad.MashHold;
+            info.EndDist = pad.EndDist;
             info.Canceled = r == PadEvent.SmashCancel;
             LogSink.PadFinished(info);
         }

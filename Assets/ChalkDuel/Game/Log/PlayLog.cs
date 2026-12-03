@@ -1183,6 +1183,8 @@ namespace ChalkDuel.Game.Log
                 }
                 else j.PropNull("stageMs");
                 j.Prop("mash", info.Mash);
+                j.Prop("mashHold", info.MashHold); // 連打中の指が MashTapMax をこえて長押しになった
+                j.Prop("endDist", info.EndDist, 1); // 離した点と置いた点の間（取り消しの見直し用）
                 j.Prop("canceled", info.Canceled);
                 WriteSt(sim != null, sim != null ? Snap(0) : default(St));
                 End();
