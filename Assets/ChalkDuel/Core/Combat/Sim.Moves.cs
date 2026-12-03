@@ -174,6 +174,26 @@ namespace ChalkDuel.Core
             f.PendStage = 0;
         }
 
+        /// <summary>
+        /// 外の都合（メニューを開いた・閉じた・操作を切りかえた）で、ためているスマッシュを取り消す。
+        /// 技は出ない。取り消しのすきもない（指を戻して離す「取り消し」と同じ扱い）。
+        /// 指を置いたままためているスマッシュと、先に入れて待っているスマッシュが対象。
+        /// 指を離したあとの振りかぶりは、「取り消し」と同じく止めない。
+        /// このあとの入力（指を離した扱い）でスマッシュが出ないようにするため、入力をすべて捨てる前（InputReader.Reset のとき）に呼ぶ。
+        /// ステップの外で呼ぶので、SmashCancel のできごとは次の Step のはじめに消え、見た目・ログには届かない。
+        /// </summary>
+        public void CancelHeldSmash(int who)
+        {
+            Fighter f = Fighters[who];
+            if (Rules.IsSmash(f.BufMove))
+            {
+                f.BufMove = GroundMove.None;
+                f.BufT = 0f;
+            }
+            f.PendingCancel = false;
+            if (f.SmashMove != GroundMove.None && !f.SmashReleased) CancelSmash(f);
+        }
+
         /// <summary>スマッシュのためをやめる（何も出さない。すきもない）</summary>
         private void CancelSmash(Fighter f)
         {
