@@ -77,6 +77,7 @@ namespace ChalkDuel.PlayTests
             if (!oldLock) root.CamRig.SetLockOn(true);
             root.SetChara(CharaId.Ken);
             root.StartPractice();
+            root.PracticeCfg.Dummy = DummyMode.Stand; // 入ったときは「相手なし」なので、つかめる相手を立たせる
             float until = Time.realtimeSinceStartup + 10f;
             while (Sim.RoundTimer > 0f && Time.realtimeSinceStartup < until) yield return null;
             Assert.LessOrEqual(Sim.RoundTimer, 0f, "「ラウンド 1」が終わらない");

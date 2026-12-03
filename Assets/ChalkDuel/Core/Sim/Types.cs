@@ -122,6 +122,8 @@ namespace ChalkDuel.Core
         Airborne,
         /// <summary>つかみ：届かなかった（遠い・正面にいない・高さがちがう）。JS にない</summary>
         OutOfReach,
+        /// <summary>つかみ：相手がいない（練習の「相手：なし」）。JS にない</summary>
+        NoTarget,
     }
 
     /// <summary>ポップアップの文字の色（JS: CSS の色と f.css）</summary>

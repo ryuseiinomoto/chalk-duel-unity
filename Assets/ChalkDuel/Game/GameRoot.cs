@@ -63,6 +63,8 @@ namespace ChalkDuel.Game
         private readonly int[] comboN = new int[2];
         private readonly float[] lastHitAt = { -99f, -99f };
         private FighterView[] fviews;
+        /// <summary>練習の「相手：なし」のときに、相手が立つはずだった場所の床に出すチョークの「×」（体も当たりもない）</summary>
+        private GameObject soloMark;
         /// <summary>床の塗料（確かめ用）</summary>
         public FloorPaint Paint { get { return paint; } }
         /// <summary>当たったときの粒（確かめ用）</summary>
@@ -87,6 +89,7 @@ namespace ChalkDuel.Game
             fviews = new FighterView[] { new FighterView(transform, 0), new FighterView(transform, 1) };
             fviews[0].SetVisible(false);
             fviews[1].SetVisible(false);
+            soloMark = BuildSoloMark(transform);
             paint = new FloorPaint(transform);
             impact = new ImpactFx(transform, paint);
             camJuice = new CameraJuice();
@@ -114,9 +117,13 @@ namespace ChalkDuel.Game
         /// <summary>練習モードの決まり（メニューで変える。試合をまたいで覚えておく）</summary>
         public readonly PracticeConfig PracticeCfg = new PracticeConfig();
 
-        /// <summary>練習モードで始める（タイトルの「れんしゅう」）。相手は動かない。メニューから出るまで続く</summary>
+        /// <summary>
+        /// 練習モードで始める（タイトルの「れんしゅう（ひとり）」）。メニューから出るまで続く。
+        /// 入ったときの相手はいつも「なし」（ひとりの闘技場。オーナーの指示 2026-12-03）。メニューで 立つ・シールド・ため に切りかえられる
+        /// </summary>
         public void StartPractice()
         {
+            PracticeCfg.Dummy = DummyMode.None;
             StartMatch(1, true);
         }
 
@@ -155,6 +162,30 @@ namespace ChalkDuel.Game
             InputReader.Lock();
             wasLocked = false;
         }
+
+        /// <summary>
+        /// 床のチョークの「×」（練習の相手なしのときのロックオンの的）。Core の相手の元の場所（Sim.PracticeHome）に置く。
+        /// 細長い板を2枚、斜めに重ねるだけ。当たりはない（Prim.Make がコライダーを消す）
+        /// </summary>
+        private static GameObject BuildSoloMark(Transform parent)
+        {
+            GameObject g = new GameObject("SoloMark");
+            g.transform.SetParent(parent, false);
+            Vec3 h = Sim.PracticeHome;
+            g.transform.localPosition = new Vector3(h.x, SoloMarkY, h.z);
+            Material m = Prim.Unlit(Prim.Hex(ViewConfig.C_CHALK, 0.9f), null, true, false, true);
+            for (int k = 0; k < 2; k++)
+            {
+                GameObject bar = Prim.Make(PrimitiveType.Cube, g.transform, m, "Stroke" + k);
+                bar.transform.localRotation = Quaternion.Euler(0f, k == 0 ? 45f : -45f, 0f);
+                bar.transform.localScale = new Vector3(SoloMarkLen, 0.01f, SoloMarkW);
+            }
+            g.SetActive(false);
+            return g;
+        }
+
+        // 床の「×」の大きさ（見た目だけ。数字は仮）
+        private const float SoloMarkLen = 1.3f, SoloMarkW = 0.12f, SoloMarkY = 0.015f;
 
         public void SetChara(CharaId c)
         {
@@ -283,10 +314,11 @@ namespace ChalkDuel.Game
             PracticeCfg.KeepKi = !PracticeCfg.KeepKi;
         }
 
-        /// <summary>練習モード：相手のようすを 立っているだけ → シールド → ため → … と切りかえる</summary>
+        /// <summary>練習モード：相手のようすを なし → 立っているだけ → シールド → ため → なし … と切りかえる</summary>
         public void CyclePracticeDummy()
         {
-            PracticeCfg.Dummy = PracticeCfg.Dummy == DummyMode.Stand ? DummyMode.Shield : PracticeCfg.Dummy == DummyMode.Shield ? DummyMode.Charge : DummyMode.Stand;
+            DummyMode d = PracticeCfg.Dummy;
+            PracticeCfg.Dummy = d == DummyMode.None ? DummyMode.Stand : d == DummyMode.Stand ? DummyMode.Shield : d == DummyMode.Shield ? DummyMode.Charge : DummyMode.None;
             if (Match != null && Match.Practice != null && PracticeCfg.Dummy != DummyMode.Shield) Match.P2.Shield = 0f;
         }
 
@@ -396,9 +428,15 @@ namespace ChalkDuel.Game
             if (Match != null)
             {
                 bool stepping = State == AppState.Play && !Paused;
+                // 練習の相手なし：相手の体を出さず、床の印を出す（「立つ」などに切りかえたら、その場で体が出る）
+                bool absent = Match.FoeAbsent;
+                if (soloMark.activeSelf != absent) soloMark.SetActive(absent);
                 for (int i = 0; i < 2; i++)
                 {
                     Fighter f = Match.Fighters[i];
+                    bool show = !Match.IsAbsent(f);
+                    if (fviews[i].Visible != show) fviews[i].SetVisible(show);
+                    if (!show) continue;
                     fviews[i].Sync(f, nowMs, dt);
                     // ため中の粒（JS: updateFighter の Math.random() < 0.4）
                     if (stepping && f.Charging && viewRnd.NextDouble() < ViewConfig.CHARGE_DUST_CHANCE)

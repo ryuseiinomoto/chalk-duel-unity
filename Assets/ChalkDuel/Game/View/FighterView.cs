@@ -427,6 +427,9 @@ namespace ChalkDuel.Game.View
 
         // ================= 毎コマ =================
 
+        /// <summary>いま見せているか（SetVisible の値）</summary>
+        public bool Visible { get { return visible; } }
+
         public void SetVisible(bool on)
         {
             if (on && !visible) ResetDynamics();

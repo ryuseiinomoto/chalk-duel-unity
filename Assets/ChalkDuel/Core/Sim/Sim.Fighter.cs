@@ -175,7 +175,7 @@ namespace ChalkDuel.Core
             }
             // 2人の押し合い（自分だけ半分動く。相手は相手の番で動く）
             float sep = Vec3.DistXZ(f.Pos, o.Pos);
-            if (sep < Rules.PUSH_DIST && sep > 0f && !o.Ko && M.Abs(f.Pos.y - o.Pos.y) < Rules.PUSH_MAX_DY)
+            if (sep < Rules.PUSH_DIST && sep > 0f && !o.Ko && !IsAbsent(o) && !IsAbsent(f) && M.Abs(f.Pos.y - o.Pos.y) < Rules.PUSH_MAX_DY)
             {
                 float p = (Rules.PUSH_DIST - sep) / 2f;
                 f.Pos.x -= (o.Pos.x - f.Pos.x) / sep * p;

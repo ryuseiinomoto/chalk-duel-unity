@@ -413,7 +413,17 @@ namespace ChalkDuel.Game.Log
             if (round > 0) j.Prop("r", round);
             else j.PropNull("r");
             j.Prop("type", type);
-            if (matchOpen && sim != null && sim.Practice != null) j.Prop("practice", true); // 練習モードの試合の行
+            if (matchOpen && sim != null && sim.Practice != null)
+            {
+                j.Prop("practice", true); // 練習モードの試合の行
+                j.Prop("dummy", DummyName(sim.Practice.Dummy)); // そのときの練習の相手（none / stand / shield / charge）
+            }
+        }
+
+        /// <summary>練習の相手の種類の、ログでの名前</summary>
+        public static string DummyName(DummyMode m)
+        {
+            return m == DummyMode.None ? "none" : m == DummyMode.Shield ? "shield" : m == DummyMode.Charge ? "charge" : "stand";
         }
 
         /// <summary>行を閉じて、書く分にためる。上限を超えたら log_cap を1回だけ書いて、以後はためない</summary>

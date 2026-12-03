@@ -292,7 +292,7 @@ namespace ChalkDuel.Core
                 b.Life -= dt;
                 Fighter t = Fighters[1 - b.Owner];
                 Vec3 tc = new Vec3(t.Pos.x, t.Pos.y + Rules.BULLET_HIT_Y, t.Pos.z);
-                if (!t.Ko && Vec3.Distance(b.Pos, tc) < b.R + Rules.BULLET_HIT_PAD)
+                if (!t.Ko && !IsAbsent(t) && Vec3.Distance(b.Pos, tc) < b.R + Rules.BULLET_HIT_PAD)
                 {
                     if (t.Shield > 0f)
                     {

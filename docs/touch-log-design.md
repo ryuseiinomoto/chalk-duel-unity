@@ -188,7 +188,7 @@ Core の `Fighter.Charging` が切りかわった Step のあとに書く（押�
 {"type":"match_end","result":"win","score":[3,1],"sec":96.2}
 ```
 
-`mode` は `match`（ふつうの試合）／`practice`（練習モード。docs/thumb-pad-design.md の 7章）。練習モードの試合の間に書いた行には、どの種類にも `"practice": true` がつく（練習では KO がないので `round_end` は出ない）。
+`mode` は `match`（ふつうの試合）／`practice`（練習モード。docs/thumb-pad-design.md の 7章）。練習モードの試合の間に書いた行には、どの種類にも `"practice": true` と、そのときの練習の相手の種類 `"dummy"`（`none` = 相手なし／`stand`／`shield`／`charge`。docs/thumb-pad-design.md の 7.1）がつく（練習では KO がないので `round_end` は出ない）。
 
 `koBy` は KO の直前に入ったダメージの種類（Web の `slash` `bash` `air` `arrow` `land` `line` `zigzag`。技パッドの版で `tilt` `smash` `dash-attack` を足した）。`sec` は本当の時間。`match_end.result` は `win`／`lose`／`quit`。
 

@@ -105,7 +105,8 @@ namespace ChalkDuel.Core
             float da = M.Abs(M.WrapAngle(toO - f.Yaw));
             BlockReason why = BlockReason.None;
             bool hit = false;
-            if (!(dO < Rules.GRAB_REACH && da < Rules.GRAB_ANGLE && M.Abs(o.Pos.y - f.Pos.y) < Rules.MELEE_DY)) why = BlockReason.OutOfReach;
+            if (IsAbsent(o)) why = BlockReason.NoTarget; // 練習の相手なし（JS にない）：必ず外れる
+            else if (!(dO < Rules.GRAB_REACH && da < Rules.GRAB_ANGLE && M.Abs(o.Pos.y - f.Pos.y) < Rules.MELEE_DY)) why = BlockReason.OutOfReach;
             else if (o.Ko || o.InGrab) why = BlockReason.None;
             else if (o.Inv > 0f) why = BlockReason.Invincible;
             else if (o.DashT > 0f) why = BlockReason.Dash;

@@ -90,6 +90,8 @@ namespace ChalkDuel.Core
             Fighter src = srcId >= 0 ? Fighters[srcId] : null;
             // NOTE: MatchOver は JS にない（JS は試合が終わると update が止まるので、ここまで来ない）。外から呼ばれたとき用
             if (t.Ko || RoundOver || MatchOver) return false;
+            // 練習の相手なし（JS にない）：いない相手には当たらないし、いない相手からも当たらない。何も知らせない
+            if (IsAbsent(t) || (src != null && IsAbsent(src))) return false;
             // NOTE: ranged-character-spec.md は「起き上がりの無敵中の相手には（矢が）当たらない」と書くが、
             //       JS に起き上がりの無敵はない（無敵はラウンドはじめの inv 1.2 秒だけ）。JS に合わせる
             if (t.Inv > 0f || t.DashT > 0f)

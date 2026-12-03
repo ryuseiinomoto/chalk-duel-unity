@@ -82,7 +82,11 @@ namespace ChalkDuel.PlayTests
             if (!oldLock) root.CamRig.SetLockOn(true);
 
             root.SetChara(CharaId.Ken);
-            if (practice) root.StartPractice();
+            if (practice)
+            {
+                root.StartPractice();
+                root.PracticeCfg.Dummy = DummyMode.Stand; // 入ったときは「相手なし」なので、相手を立たせて試す
+            }
             else root.StartMatch(0);
             float until = Time.realtimeSinceStartup + 10f;
             while (Sim.RoundTimer > 0f && Time.realtimeSinceStartup < until) yield return null;
