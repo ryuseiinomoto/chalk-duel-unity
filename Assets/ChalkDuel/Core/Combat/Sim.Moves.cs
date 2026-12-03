@@ -1,0 +1,171 @@
+namespace ChalkDuel.Core
+{
+    public sealed partial class Sim
+    {
+        // ================= 技パッドの技（JS にない。docs/thumb-pad-design.md）=================
+        // 新しい入力（FrameInput.Move・SmashHold・SmashCancel）を使わなければ、ここは呼ばれない。
+
+        /// <summary>
+        /// 先に入れた技を出す・スマッシュをためる（UpdateFighter から、BufMove か SmashMove があるときだけ呼ぶ）。
+        /// 出せない間は Rules.MOVE_BUFFER 秒まで覚えておき、過ぎたら捨てる。
+        /// </summary>
+        private void UpdateMoves(Fighter f, Fighter o, FighterInput inp, bool busy, float toO, float dO, float dt)
+        {
+            if (f.SmashMove != GroundMove.None)
+            {
+                if (busy) return; // 「ラウンド N」の間など。攻撃を受けたときは Damage が取り消す
+                if (inp.SmashCancel)
+                {
+                    CancelSmash(f);
+                    return;
+                }
+                f.SmashFrames++;
+                int st = Rules.ClampStage(inp.Stage);
+                if (st > f.SmashStage)
+                {
+                    f.SmashStage = st;
+                    SimEvent e = SimEvent.Make(SimEventType.SmashCharge, f.Id, f.Pos);
+                    e.Move = f.SmashMove;
+                    e.Value = st;
+                    Emit(e);
+                }
+                if (f.SmashStage >= Rules.CHARGE_STAGES) f.SmashFullFrames++;
+                if (!inp.SmashHold || f.SmashFullFrames >= Rules.SMASH_FULL_HOLD_FRAMES || f.SmashFrames >= Rules.SMASH_MAX_FRAMES)
+                {
+                    GroundMove m = f.SmashMove;
+                    int c = f.SmashStage;
+                    f.SmashMove = GroundMove.None;
+                    f.SmashFrames = 0;
+                    f.SmashStage = 0;
+                    f.SmashFullFrames = 0;
+                    FireMove(f, o, m, c, toO, dO);
+                }
+                return;
+            }
+
+            if (TryStartMove(f, o, inp, busy, toO, dO))
+            {
+                f.BufMove = GroundMove.None;
+                f.BufT = 0f;
+                return;
+            }
+            f.BufT -= dt;
+            if (f.BufT <= 0f)
+            {
+                SimEvent e = SimEvent.Make(SimEventType.MoveDropped, f.Id, f.Pos);
+                e.Move = f.BufMove;
+                Emit(e);
+                f.BufMove = GroundMove.None;
+                f.BufT = 0f;
+            }
+        }
+
+        /// <summary>覚えている技（BufMove）をいま出せるなら出して true。出せなければ false（覚えたまま）</summary>
+        private bool TryStartMove(Fighter f, Fighter o, FighterInput inp, bool busy, float toO, float dO)
+        {
+            if (busy || f.Charging || f.Lag > 0f) return false;
+            GroundMove m = f.BufMove;
+            if (!f.OnGround)
+            {
+                // 空中ではどの技も今の攻撃（チョーク弾）
+                if (f.AirCd > 0f) return false;
+                Attack(f, o, toO, dO);
+                return true;
+            }
+            if (f.AtkCd > 0f) return false;
+            if (m == GroundMove.Jab)
+            {
+                if (f.DashAtkT > 0f) FireMove(f, o, GroundMove.DashAttack, 0, toO, dO);
+                else Attack(f, o, toO, dO); // 今の攻撃（剣士は3連コンボ、弓使いは矢・はたき）
+                return true;
+            }
+            if (Rules.IsSmash(m) && inp.SmashHold)
+            {
+                // ためはじめる
+                f.SmashMove = m;
+                f.SmashFrames = 0;
+                f.SmashStage = 0;
+                f.SmashFullFrames = 0;
+                f.Combo = 0;
+                f.ComboT = 0f;
+                if (dO < Rules.AUTO_FACE_RANGE) f.Yaw = toO;
+                SimEvent e = SimEvent.Make(SimEventType.SmashCharge, f.Id, f.Pos);
+                e.Move = m;
+                e.Value = 0f;
+                Emit(e);
+                return true;
+            }
+            FireMove(f, o, m, 0, toO, dO);
+            return true;
+        }
+
+        /// <summary>スマッシュのためをやめる（何も出さない。すきもない）</summary>
+        private void CancelSmash(Fighter f)
+        {
+            SimEvent e = SimEvent.Make(SimEventType.SmashCancel, f.Id, f.Pos);
+            e.Move = f.SmashMove;
+            e.Value = f.SmashStage;
+            Emit(e);
+            f.SmashMove = GroundMove.None;
+            f.SmashFrames = 0;
+            f.SmashStage = 0;
+            f.SmashFullFrames = 0;
+        }
+
+        /// <summary>
+        /// 強攻撃・スマッシュ・ダッシュ攻撃を出す。当たりは出した瞬間に決める（今の斬りと同じ）。
+        /// stage（ための段 0〜3）でダメージと押す強さが Rules.SmashMul 倍になる。
+        /// </summary>
+        private void FireMove(Fighter f, Fighter o, GroundMove m, int stage, float toO, float dO)
+        {
+            MoveSpec s = Rules.Move(m);
+            f.Shot = false;
+            f.Combo = 0;
+            f.ComboT = 0f;
+            if (dO < Rules.AUTO_FACE_RANGE) f.Yaw = toO;
+            f.Swing = Rules.SWING_TIME;
+            f.Lag = s.Lag;
+            f.AtkCd = M.Max(f.AtkCd, s.Lag);
+            f.LastMove = m;
+            f.LastMoveStage = stage;
+            float fx = M.Sin(f.Yaw), fz = M.Cos(f.Yaw);
+            if (m == GroundMove.DashAttack)
+            {
+                // ダッシュの勢いのまま出る。ダッシュ（無敵）はここで終わる
+                f.DashT = 0f;
+                f.DashAtkT = 0f;
+                f.Vel.x = fx * s.Lunge;
+                f.Vel.z = fz * s.Lunge;
+            }
+            else
+            {
+                f.Vel.x += fx * s.Lunge;
+                f.Vel.z += fz * s.Lunge;
+            }
+            SimEvent e = SimEvent.Make(SimEventType.GroundMove, f.Id, f.Pos);
+            e.Move = m;
+            e.Value = stage;
+            e.Kind = s.Kind;
+            Emit(e);
+
+            bool all = s.Angle >= M.PI;
+            float da = M.Abs(M.WrapAngle(toO - f.Yaw));
+            bool inReach = dO < s.Reach && (all || da < s.Angle) && M.Abs(o.Pos.y - f.Pos.y) < s.Dy;
+            if (!inReach) return;
+            float mul = Rules.IsSmash(m) ? Rules.SmashMul(stage) : 1f;
+            float kx = fx, kz = fz;
+            if (all)
+            {
+                // まわり全部：自分から相手への向きに押す
+                float dxz = Vec3.DistXZ(f.Pos, o.Pos);
+                if (dxz > 1e-4f)
+                {
+                    kx = (o.Pos.x - f.Pos.x) / dxz;
+                    kz = (o.Pos.z - f.Pos.z) / dxz;
+                }
+            }
+            Vec3 kb = new Vec3(kx * s.Kb * mul, s.Up * mul, kz * s.Kb * mul);
+            if (Damage(o.Id, f.Id, s.Dmg * mul, true, kb, s.Kind)) o.Stun = M.Max(o.Stun, s.Stun);
+        }
+    }
+}

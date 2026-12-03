@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using ChalkDuel.Core;
+using ChalkDuel.Game.Feel;
 using ChalkDuel.Game.Cameras;
 using ChalkDuel.Game.Inputs;
+using ChalkDuel.Game.Log;
 using ChalkDuel.Game.Sounds;
 using ChalkDuel.Game.Ui;
 using ChalkDuel.Game.View;
@@ -61,6 +63,8 @@ namespace ChalkDuel.Game
         public OrbitCamera CamRig { get; private set; }
         public InputReader Reader { get; private set; }
         public Popups PopupList { get; private set; }
+        /// <summary>タッチのプレイログ（docs/touch-log-design.md）。開いていなければ何もしない</summary>
+        public PlayLog Log { get; private set; }
 
         private ArenaView arena;
         private EffectsView fx;
@@ -71,6 +75,9 @@ namespace ChalkDuel.Game
         private MangaLook manga;
         private HitFeel feel;
         private ElementFx elem;
+        private MoveFx moveFx;
+        /// <summary>技の見た目（テストで輪・線の大きさを見る）</summary>
+        public MoveFx Fx { get { return moveFx; } }
         /// <summary>続けて当てた数（JS にない。「〇ヒット！」の文字用）と、最後に当てた時刻（本当の時間）</summary>
         private readonly int[] comboN = new int[MaxFighters];
         private readonly float[] lastHitAt = new float[MaxFighters];
@@ -116,8 +123,13 @@ namespace ChalkDuel.Game
             manga = new MangaLook(); // 見た目「マンガ」（画面の効果のあとにかける）
             feel = new HitFeel(paint, impact, camJuice, post, fviews);
             elem = new ElementFx(impact, camJuice, fviews);
+            moveFx = new MoveFx(transform);
+            PadSettings.Load(); // 技パッドとロックオンの「調整」の値
             CamRig = new OrbitCamera(cam);
             Reader = new InputReader();
+            Log = new PlayLog();
+            Reader.LogSink = Log; // 記録するだけ（入力の動きは変えない）
+            if (PlayLog.AutoEnabled()) Log.Open(PlayLog.DefaultRoot());
             PopupList = new Popups();
             sfx = new SfxPlayer(gameObject);
             gui = new GameGui(this);
@@ -155,7 +167,9 @@ namespace ChalkDuel.Game
             // 装備している武器の段（ポイントで解放したもの）。CPU は 1 段目のまま
             Match.SetWeaponLevel(0, Progress.Equipped(ProfileStore.Current, MyChara));
             LastReward = 0;
+            Log.MatchStarted(Match, difficulty, MyChara);
             fx.Clear();
+            moveFx.Clear();
             paint.Clear();
             impact.Clear();
             elem.Clear();
@@ -175,6 +189,7 @@ namespace ChalkDuel.Game
             State = AppState.Play;
             acc = 0f;
             HandleEvents(Match.Events); // 1ラウンド目の RoundStart（カメラを戻す）
+            Log.OnStep(Match);
             InputReader.Lock();
             wasLocked = false;
         }
@@ -221,6 +236,29 @@ namespace ChalkDuel.Game
             CamRig.SetAimAssist(!CamRig.AimAssist);
         }
 
+        /// <summary>ロックオン（タッチのときだけ効く）の ON／OFF</summary>
+        /// <summary>ための段が上がった合図：段ごとに高さのちがう短い音、自分なら振動（iPhone）。見た目は MoveFx がキャラの状態から描く</summary>
+        private void StageFeedback(SimEvent e)
+        {
+            int st = Mathf.RoundToInt(e.Value);
+            if (st <= 0) return;
+            float pitch = st == 1 ? 1f : st == 2 ? 1.26f : 1.6f; // ド・ミ・高いソのくらい
+            sfx.Play("stage", pitch, e.Who == 0 ? 0.9f : 0.5f);
+            if (st >= Rules.CHARGE_STAGES) sfx.Play("cast", 1.3f, e.Who == 0 ? 0.5f : 0.3f); // 満タン
+            if (e.Who == 0) Haptics.Stage(st);
+            moveFx.StageUp(e.Who, st);
+        }
+
+        public void ToggleHaptics()
+        {
+            Haptics.SetEnabled(!Haptics.Enabled);
+        }
+
+        public void ToggleLockOn()
+        {
+            CamRig.SetLockOn(!CamRig.LockOn);
+        }
+
         /// <summary>JS: openMenu</summary>
         public void OpenMenu()
         {
@@ -233,6 +271,7 @@ namespace ChalkDuel.Game
         /// <summary>JS: closeMenu（止めている間に押したキーで動き出さない）</summary>
         public void CloseMenu()
         {
+            PadSettings.Save();
             Paused = false;
             Reader.Reset();
             if (Match != null) Match.ClearPending(0);
@@ -244,6 +283,7 @@ namespace ChalkDuel.Game
         /// <summary>JS: quitMatch（タイトルへ。キャラはそのまま止まって見えている）</summary>
         public void QuitMatch()
         {
+            Log.MatchQuit();
             Paused = false;
             State = AppState.Title;
             // KO のゆっくり再生の途中でやめても、寄ったカメラや暗い画面がタイトルに残らないようにする
@@ -284,6 +324,7 @@ namespace ChalkDuel.Game
             bool running = State == AppState.Play && Match != null && !Paused;
             if (running)
             {
+                Reader.ComboActive = Match.P1.ComboT > 0f; // 弱のコンボが続いている間は、技パッドの長押しにしない
                 Reader.Poll(CamRig);
                 acc += raw;
                 float maxAcc = MaxStepsPerFrame * Rules.STEP_DT;
@@ -294,6 +335,7 @@ namespace ChalkDuel.Game
                     FrameInput fi = Reader.BuildFrameInput(CamRig.CamYaw);
                     Match.Step(fi);
                     HandleEvents(Match.Events);
+                    Log.OnStep(Match);
                     acc -= Rules.STEP_DT;
                     n++;
                     if (State != AppState.Play) break;
@@ -327,9 +369,9 @@ namespace ChalkDuel.Game
                 }
                 fx.SyncShots(Match, nowMs, stepping);
                 bool assist = State == AppState.Play && !Paused && !Reader.StrokeActive;
-                // タッチ：エイム補助の数値をタッチ用に。カメラの指を置いている間は手で回している扱い（JS: markManualCam('touch')）
+                // タッチ：ロックオン（メニューで OFF にしたときはエイム補助をタッチ用の数値で）
                 CamRig.TouchDevice = InputReader.TouchUI;
-                if (stepping && Reader.CamTouchHeld) CamRig.HoldManual();
+                moveFx.Update(Match, stepping ? dt * Match.TimeScale : 0f);
                 CamRig.UpdatePlay(Match, dt, assist, Reader.LastMoveX, Reader.LastMoveZ, viewRnd);
                 camJuice.Apply(CamRig.Cam, Match, dt);
             }
@@ -346,6 +388,30 @@ namespace ChalkDuel.Game
             impact.Update(dt * fxScale, CamRig.Cam);
             // 床の塗料：このコマにたまったしぶきを1回で書きこむ
             paint.Flush();
+            // ログ：離した指を書き、ときどき書き出し用のスレッドにわたす
+            Log.Frame();
+        }
+
+        // ================= ログを書き切る（アプリが裏に回る・閉じる）=================
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (Log != null) Log.AppPause(paused);
+        }
+
+        private void OnApplicationFocus(bool focus)
+        {
+            if (!focus && Log != null) Log.FlushNow();
+        }
+
+        private void OnApplicationQuit()
+        {
+            if (Log != null) Log.Close();
+        }
+
+        private void OnDestroy()
+        {
+            if (Log != null) Log.Close();
         }
 
         /// <summary>Esc・P・M でメニュー、H で技の表（JS: menu.js・hud.js のキー）</summary>
@@ -586,6 +652,22 @@ namespace ChalkDuel.Game
                         break;
                     case SimEventType.Fizzle:
                         sfx.Play("fizzle");
+                        break;
+                    // ---- 技パッドの技（JS にない）----
+                    case SimEventType.GroundMove:
+                        sfx.Play("swing", Pitch() * (1f - 0.05f * e.Value), 1f);
+                        moveFx.Fire(e, Match.Fighters[e.Who]);
+                        if (e.Who == 0) PadToast.Show(PadToast.Label(e.Move, Mathf.RoundToInt(e.Value)));
+                        break;
+                    case SimEventType.SmashCharge: // スマッシュのための段が上がった（Value = 段。0 はためはじめ）
+                    case SimEventType.ChargeStage: // 長押しの気ための段が上がった
+                        StageFeedback(e);
+                        break;
+                    case SimEventType.SmashCancel:
+                        if (e.Who == 0) PadToast.Show("取り消し");
+                        break;
+                    case SimEventType.MoveDropped:
+                        if (e.Who == 0) PadToast.Show(PadToast.Label(e.Move, 0) + "（出せなかった）");
                         break;
                 }
             }

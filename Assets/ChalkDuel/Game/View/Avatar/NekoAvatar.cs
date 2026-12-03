@@ -694,7 +694,7 @@ namespace ChalkDuel.Game.View.Avatar
                 Set(RF, 0.4f, 0f, 0f);
                 rate = 30f;
             }
-            else if (f.Charging)
+            else if (f.ChargePose)
             {
                 // ため：腰を落として、チョークを両手で前にかまえる
                 float w = Mathf.Sin(t * 22f) * 0.012f;
@@ -845,7 +845,7 @@ namespace ChalkDuel.Game.View.Avatar
             if (blink < -0.12f) blink = 2f + (float)rng.NextDouble() * 3.5f;
             float fa = 1f - Mathf.Exp(-20f * dt);
             if (first) fa = 1f;
-            faceAngry += ((f.Swing > 0f || f.Charging ? 0.6f : 0f) - faceAngry) * fa;
+            faceAngry += ((f.Swing > 0f || f.ChargePose ? 0.6f : 0f) - faceAngry) * fa;
             faceSurprised += ((f.Stun > 0f && !f.Ko ? 0.8f : 0f) - faceSurprised) * fa;
             faceBlink += ((f.Ko || blink < 0f ? 1f : 0f) - faceBlink) * fa;
             Vrm10RuntimeExpression ex = vrm.Runtime.Expression;

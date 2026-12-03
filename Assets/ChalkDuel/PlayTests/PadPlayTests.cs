@@ -1,0 +1,443 @@
+using System.Collections;
+using ChalkDuel.Core;
+using ChalkDuel.Game;
+using ChalkDuel.Game.Feel;
+using ChalkDuel.Game.Inputs;
+using ChalkDuel.Game.Ui;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
+
+namespace ChalkDuel.PlayTests
+{
+    /// <summary>
+    /// 技パッドとロックオンを、にせのタッチで確かめる（PlayMode。docs/thumb-pad-design.md の表の行）。
+    /// 指のできごとは EnhancedTouch → InputReader（ThumbPad で見分ける）→ Core と、ゲームと同じ道を通る。
+    /// 指の速さは、できごとの時刻（TouchState の time）をテストが決めて作る（コマの長さに左右されないように）。
+    /// 本物の指ではない。手ざわり（本物の iPhone で思いどおりに見分けるか）はこのテストでは分からない。
+    /// </summary>
+    public class PadPlayTests
+    {
+        private Touchscreen ts;
+        private GameRoot root;
+        private float sw, sh, k;
+        private double last;
+        private InputSettings.BackgroundBehavior oldBg;
+        private InputSettings.EditorInputBehaviorInPlayMode oldEd;
+        private bool oldLock;
+
+        private Sim Sim { get { return root.Match; } }
+
+        /// <summary>指のできごとを1つ流す。p は左上が原点のピクセル。at は時刻（前のできごとより後にする）</summary>
+        private void Send(int id, TouchPhase ph, Vector2 p, double at)
+        {
+            if (at <= last) at = last + 0.001;
+            last = at;
+            TouchState st = new TouchState();
+            st.touchId = id;
+            st.phase = ph;
+            st.position = new Vector2(p.x, sh - p.y);
+            st.pressure = 0.5f;
+            st.radius = new Vector2(12f, 12f);
+            InputSystem.QueueStateEvent(ts, st, at);
+        }
+
+        private double Now() { return System.Math.Max(InputState.currentTime + 0.001, last + 0.001); }
+
+        private static IEnumerator Frames(int n)
+        {
+            for (int i = 0; i < n; i++) yield return null;
+        }
+
+        /// <summary>技パッドのまん中あたり（左上が原点のピクセル）</summary>
+        private Vector2 PadPos { get { return new Vector2(sw * 0.68f, sh * 0.5f); } }
+
+        /// <summary>CSS ピクセルのずれ → 画面のピクセル（上は -y）</summary>
+        private Vector2 Css(float dx, float dy) { return new Vector2(dx * k, dy * k); }
+
+        private IEnumerator Setup()
+        {
+            InputSettings set = InputSystem.settings;
+            oldBg = set.backgroundBehavior;
+            oldEd = set.editorInputBehaviorInPlayMode;
+            set.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            set.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            ts = InputSystem.AddDevice<Touchscreen>();
+            yield return Frames(2);
+            root = Object.FindAnyObjectByType<GameRoot>();
+            Assert.IsNotNull(root, "GameRoot がない");
+            sw = Screen.width;
+            sh = Screen.height;
+            k = TouchLayout.CssPx;
+            Assert.Greater(sw, 100f, "画面の大きさ");
+            last = InputState.currentTime;
+            // 調整の値は、はじめの値で（端末に覚えた値は書きかえない）
+            PadSettings.Load();
+            PadSettings.Cfg.Reset();
+            PadSettings.LockRate = CamConfig.LOCK_RATE;
+            oldLock = root.CamRig.LockOn;
+            if (!oldLock) root.CamRig.SetLockOn(true);
+
+            root.SetChara(CharaId.Ken);
+            root.StartMatch(0);
+            float until = Time.realtimeSinceStartup + 10f;
+            while (Sim.RoundTimer > 0f && Time.realtimeSinceStartup < until) yield return null;
+            Assert.LessOrEqual(Sim.RoundTimer, 0f, "「ラウンド 1」が終わらない");
+            // スティックをちょんと触って、タッチで遊んでいることにする
+            Vector2 s = new Vector2(sw * 0.15f, sh * 0.75f);
+            Send(90, TouchPhase.Began, s, Now());
+            yield return null;
+            Send(90, TouchPhase.Ended, s, Now());
+            yield return Frames(2);
+            Assert.IsTrue(InputReader.TouchUI);
+        }
+
+        private void Teardown()
+        {
+            if (root != null && root.Match != null) root.QuitMatch();
+            if (ts != null) InputSystem.RemoveDevice(ts);
+            ts = null;
+            InputSettings set = InputSystem.settings;
+            set.backgroundBehavior = oldBg;
+            set.editorInputBehaviorInPlayMode = oldEd;
+            if (root != null && !oldLock) root.CamRig.SetLockOn(false);
+        }
+
+        /// <summary>試しの前に：自分をまん中、相手を前 5 に置いて止めておく（相手は動かない）</summary>
+        private IEnumerator Ready()
+        {
+            for (int i = 0; i < 120; i++)
+            {
+                Fighter p = Sim.P1;
+                if (p.Lag <= 0f && p.AtkCd <= 0f && p.SmashMove == GroundMove.None && p.OnGround && p.DashT <= 0f && p.DashAtkT <= 0f && Sim.HitStop <= 0f && Sim.RoundTimer <= 0f) break;
+                yield return null;
+            }
+            Fighter a = Sim.P1, b = Sim.P2;
+            a.Pos = new Vec3(0f, 0f, 0f);
+            a.Vel = Vec3.Zero;
+            a.Stun = 0f;
+            a.Yaw = 0f;
+            a.LastMove = GroundMove.None;
+            a.LastMoveStage = 0;
+            a.Hp = a.MaxHp;
+            b.Pos = new Vec3(0f, 0f, 5f);
+            b.Vel = Vec3.Zero;
+            b.Hp = b.MaxHp;
+            b.Stun = 10f; // 相手は止めておく
+            yield return Frames(2);
+        }
+
+        /// <summary>連打の間（前のタップから MashWindow 秒・弱のコンボ）が過ぎるのを待つ</summary>
+        private IEnumerator NotMashing()
+        {
+            yield return new WaitForSecondsRealtime(PadSettings.Cfg.MashWindow + 0.05f);
+            for (int i = 0; i < 120 && Sim.P1.ComboT > 0f; i++) yield return null;
+        }
+
+        /// <summary>失敗したときに見るための、いまの様子</summary>
+        private string State()
+        {
+            Fighter p = Sim.P1;
+            return "（技 " + p.SmashMove + "、入力の段 " + root.Reader.PadStage + "、指 " + root.Reader.PadPhase + "、気ための指 " + root.Reader.PadCharging
+                + "、ひるみ " + p.Stun + "、すき " + p.Lag + "、地面 " + p.OnGround + "、ダッシュ " + p.DashT + "、気 " + p.Ki
+                + "、ラウンドの残り " + Sim.RoundTimer + "、ラウンド終わり " + Sim.RoundOver + "、相手の体力 " + Sim.P2.Hp + "）";
+        }
+
+        private IEnumerator Tap(int id, Vector2 p)
+        {
+            double t0 = Now();
+            Send(id, TouchPhase.Began, p, t0);
+            yield return null;
+            Send(id, TouchPhase.Ended, p, t0 + 0.08);
+            yield return Frames(4);
+        }
+
+        /// <summary>なでる：60 CSS px を 0.24 秒で（250 px/秒）。1コマに1点</summary>
+        private IEnumerator Stroke(int id, Vector2 dir)
+        {
+            Vector2 a = PadPos;
+            double t0 = Now();
+            Send(id, TouchPhase.Began, a, t0);
+            yield return null;
+            for (int i = 1; i <= 6; i++)
+            {
+                Send(id, TouchPhase.Moved, a + Css(dir.x * 10f * i, dir.y * 10f * i), t0 + 0.04 * i);
+                yield return null;
+            }
+            Send(id, TouchPhase.Ended, a + Css(dir.x * 60f, dir.y * 60f), Now());
+            yield return Frames(4);
+        }
+
+        /// <summary>はじく：50 CSS px を 0.03 秒で。hold 秒止めてから離す。back なら置いた点の近くに戻してから離す</summary>
+        private IEnumerator Flick(int id, Vector2 dir, float hold, bool back)
+        {
+            Vector2 a = PadPos;
+            double t0 = Now();
+            Send(id, TouchPhase.Began, a, t0);
+            yield return null;
+            Vector2 b = a + Css(dir.x * 50f, dir.y * 50f);
+            Send(id, TouchPhase.Moved, b, t0 + 0.03);
+            yield return null;
+            Assert.AreEqual(PadPhase.Smash, root.Reader.PadPhase, "はじいたと見分けた");
+            if (hold > 0f) yield return new WaitForSecondsRealtime(hold);
+            Vector2 end = back ? a + Css(dir.x * 5f, dir.y * 5f) : b;
+            if (back)
+            {
+                Send(id, TouchPhase.Moved, a + Css(dir.x * 25f, dir.y * 25f), Now());
+                yield return null;
+            }
+            Send(id, TouchPhase.Ended, end, Now());
+            yield return Frames(4);
+        }
+
+        private static readonly Vector2 Side = new Vector2(1f, 0f), Up = new Vector2(0f, -1f), Down = new Vector2(0f, 1f);
+
+        [UnityTest]
+        public IEnumerator EveryRow_GivesTheMove()
+        {
+            try
+            {
+            yield return Setup();
+            // 弱（タップ）
+            yield return Ready();
+            int toasts = PadToast.Count;
+            yield return Tap(1, PadPos);
+            Assert.AreEqual("弱", PadToast.Text);
+            Assert.Greater(PadToast.Count, toasts);
+            Assert.Greater(Sim.P1.Swing + Sim.P1.AtkCd, 0f, "弱を振った");
+
+            // 連打中に置いた指は、長く押していても長押し（気ため）にならず、離したらタップ
+            Send(2, TouchPhase.Began, PadPos, Now());
+            yield return new WaitForSecondsRealtime(PadConfig.HOLD_TIME + 0.2f);
+            Assert.AreNotEqual(PadPhase.Hold, root.Reader.PadPhase, "連打中は長押しにしない");
+            Assert.IsFalse(Sim.P1.Charging);
+            toasts = PadToast.Count;
+            Send(2, TouchPhase.Ended, PadPos, Now());
+            yield return Frames(2);
+            Assert.AreEqual("弱", PadToast.Text, "離したらタップ");
+            Assert.Greater(PadToast.Count, toasts);
+
+            // 強（なでる）3つ
+            Vector2[] dirs = { Side, Up, Down };
+            GroundMove[] tilts = { GroundMove.TiltSide, GroundMove.TiltUp, GroundMove.TiltDown };
+            for (int i = 0; i < 3; i++)
+            {
+                yield return Ready();
+                yield return Stroke(10 + i, dirs[i]);
+                Assert.AreEqual(tilts[i], Sim.P1.LastMove, "なでる " + tilts[i]);
+                Assert.AreEqual(PadToast.Label(tilts[i], 0), PadToast.Text);
+            }
+
+            // スマッシュ（はじく・止めてためる・離す）3つ。ため中は足元の輪が大きくなる
+            GroundMove[] smashes = { GroundMove.SmashSide, GroundMove.SmashUp, GroundMove.SmashDown };
+            for (int i = 0; i < 3; i++)
+            {
+                yield return Ready();
+                Vector2 a = PadPos;
+                double t0 = Now();
+                Send(20 + i, TouchPhase.Began, a, t0);
+                yield return null;
+                Vector2 b = a + Css(dirs[i].x * 50f, dirs[i].y * 50f);
+                Send(20 + i, TouchPhase.Moved, b, t0 + 0.03);
+                yield return Frames(3);
+                Assert.AreEqual(smashes[i], Sim.P1.SmashMove, "ためはじめた " + smashes[i]);
+                float ring0 = root.Fx.RingScale(0);
+                Assert.Greater(ring0, 0f, "ため中の輪");
+                int hap0 = Haptics.Count;
+                yield return new WaitForSecondsRealtime(PadConfig.STAGE2_TIME + 0.1f);
+                Assert.AreEqual(2, Sim.P1.SmashStage, "はじいてから 0.6 秒で 2 段（" + i + " 回目）" + State());
+                Assert.Greater(root.Fx.RingScale(0), ring0 * 1.5f, "段が上がると輪が大きくなる");
+                if (Haptics.Enabled) Assert.AreEqual(hap0 + 2, Haptics.Count, "段が上がるたびに振動（エディタでは数えるだけ）");
+                Send(20 + i, TouchPhase.Ended, b, Now());
+                yield return Frames(4);
+                Assert.AreEqual(smashes[i], Sim.P1.LastMove, "はじく " + smashes[i]);
+                Assert.AreEqual(2, Sim.P1.LastMoveStage, "離したときの段");
+                StringAssert.Contains("ため2段", PadToast.Text);
+                Assert.Greater(root.Fx.ArcScale(0), 0f, "振りの線");
+            }
+
+            // はじいて、置いた点の近くに戻して離しても、取り消しにならずに出る（取り消しの距離ははじめ 0）
+            yield return Ready();
+            yield return Flick(30, Side, 0.2f, true);
+            Assert.AreEqual(GroundMove.SmashSide, Sim.P1.LastMove, "戻して離しても出る");
+            Assert.AreEqual(GroundMove.None, Sim.P1.SmashMove, "ためは終わった");
+            Assert.AreNotEqual("取り消し", PadToast.Text);
+
+            // ダッシュ攻撃（スティックをはじいて、すぐタップ）
+            yield return Ready();
+            Sim.P2.Pos = new Vec3(0f, 0f, 3f);
+            float r0 = TouchLayout.StickRadius(sw, sh);
+            Vector2 s0 = new Vector2(sw * 0.15f, sh * 0.7f);
+            double ts0 = Now();
+            Send(40, TouchPhase.Began, s0, ts0);
+            yield return null;
+            Send(40, TouchPhase.Moved, s0 + new Vector2(0f, -r0), ts0 + 0.05);
+            yield return null;
+            Send(41, TouchPhase.Began, PadPos, Now());
+            Send(41, TouchPhase.Ended, PadPos, Now());
+            yield return Frames(4);
+            Send(40, TouchPhase.Ended, s0 + new Vector2(0f, -r0), Now());
+            yield return Frames(2);
+            Assert.AreEqual(GroundMove.DashAttack, Sim.P1.LastMove, "ダッシュ攻撃");
+
+            // ため（長押し）。連打の間が過ぎてから置く
+            yield return Ready();
+            yield return NotMashing();
+            Send(50, TouchPhase.Began, PadPos, Now());
+            yield return new WaitForSecondsRealtime(PadConfig.HOLD_TIME + 0.25f);
+            Assert.AreEqual(PadPhase.Hold, root.Reader.PadPhase);
+            Assert.IsTrue(Sim.P1.Charging, "気をためている" + State());
+            Assert.GreaterOrEqual(Sim.P1.ChargeStage, 1, "気ためも段がある");
+            Assert.Greater(root.Fx.RingScale(0), 0f, "気ため中も輪が出る");
+            Send(50, TouchPhase.Ended, PadPos, Now());
+            yield return Frames(3);
+            Assert.IsFalse(Sim.P1.Charging);
+
+            // 長押しして描く（まっすぐ＝チョーク砲。気が半分いる）
+            yield return Ready();
+            yield return NotMashing();
+            Sim.P1.Ki = Rules.KI_MAX;
+            Vector2 h0 = new Vector2(sw * 0.55f, sh * 0.4f), h1 = new Vector2(sw * 0.95f, sh * 0.4f);
+            Send(60, TouchPhase.Began, h0, Now());
+            yield return new WaitForSecondsRealtime(PadConfig.HOLD_TIME + 0.15f);
+            for (int f = 1; f <= 10; f++)
+            {
+                Send(60, TouchPhase.Moved, Vector2.Lerp(h0, h1, f / 10f), Now());
+                yield return null;
+            }
+            Send(60, TouchPhase.Ended, h1, Now());
+            yield return Frames(4);
+            Assert.LessOrEqual(Sim.P1.Ki, Rules.KI_MAX - Rules.SKILL_COST + 5f, "技に気を使った");
+
+            // 空中でタップ → チョーク弾
+            yield return Ready();
+            Vector2 jc;
+            float jr;
+            TouchLayout.Button(TouchLayout.Jump, sw, sh, out jc, out jr);
+            Send(70, TouchPhase.Began, jc, Now());
+            yield return null;
+            Send(70, TouchPhase.Ended, jc, Now());
+            for (int i = 0; i < 60 && Sim.P1.OnGround; i++) yield return null;
+            Assert.IsFalse(Sim.P1.OnGround, "ジャンプした");
+            yield return Frames(3);
+            int bullets = Sim.Bullets.Count;
+            Send(71, TouchPhase.Began, PadPos, Now());
+            Send(71, TouchPhase.Ended, PadPos, Now());
+            int most = bullets;
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null;
+                most = Mathf.Max(most, Sim.Bullets.Count);
+            }
+            Assert.Greater(most, bullets, "チョーク弾が出た");
+            }
+            finally
+            {
+                Teardown();
+            }
+        }
+
+        /// <summary>相手を置いたまま n コマ進める（相手は止めておく）。毎コマ、カメラの左右の回りの最大を返す</summary>
+        private IEnumerator HoldOther(System.Func<int, Vec3> pos, int n, float[] maxTurn, float[] total)
+        {
+            float prev = root.CamRig.CamYaw;
+            maxTurn[0] = 0f;
+            total[0] = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                Sim.P2.Pos = pos(i);
+                Sim.P2.Vel = Vec3.Zero;
+                Sim.P2.Stun = 10f;
+                Sim.P1.Pos = new Vec3(0f, 0f, 0f);
+                Sim.P1.Vel = Vec3.Zero;
+                yield return null;
+                float y = root.CamRig.CamYaw;
+                float d = Mathf.Abs(Mathf.DeltaAngle(prev * Mathf.Rad2Deg, y * Mathf.Rad2Deg)) * Mathf.Deg2Rad;
+                maxTurn[0] = Mathf.Max(maxTurn[0], d);
+                total[0] += d;
+                prev = y;
+            }
+        }
+
+        private bool OnScreen(Vec3 p, out Vector3 vp)
+        {
+            vp = root.CamRig.Cam.WorldToViewportPoint(new Vector3(p.x, p.y + 1f, p.z));
+            return vp.z > 0f && vp.x >= 0f && vp.x <= 1f && vp.y >= 0f && vp.y <= 1f;
+        }
+
+        [UnityTest]
+        public IEnumerator LockOn_KeepsOpponentOnScreen_AndDoesNotSpin()
+        {
+            try
+            {
+            yield return Setup();
+            Assert.IsTrue(root.CamRig.LockOnActive, "タッチでロックオンが効いている");
+            yield return Ready();
+            float[] mt = new float[1], tot = new float[1];
+            float maxStep = CamConfig.LOCK_MAX_SPD * 0.034f + 1e-3f;
+
+            // 真後ろ（カメラの向きの反対）に置く → 回ってきて画面に入る
+            float yaw = root.CamRig.CamYaw;
+            Vec3 behind = new Vec3(-Mathf.Sin(yaw) * 6f, 0f, -Mathf.Cos(yaw) * 6f);
+            yield return HoldOther(i => behind, 150, mt, tot);
+            Vector3 vp;
+            Assert.IsTrue(OnScreen(behind, out vp), "真後ろの相手が画面に入る（" + vp + "）");
+            Assert.LessOrEqual(mt[0], maxStep, "回る速さに上限");
+
+            // 横に動き回る相手 → ずっと画面の中
+            int outFrames = 0;
+            yaw = root.CamRig.CamYaw;
+            for (int i = 0; i < 180; i++)
+            {
+                float a = yaw + Mathf.Sin(i * 0.05f) * 1.2f;
+                Vec3 q = new Vec3(Mathf.Sin(a) * 6f, 0f, Mathf.Cos(a) * 6f);
+                Sim.P2.Pos = q;
+                Sim.P2.Stun = 10f;
+                Sim.P1.Pos = new Vec3(0f, 0f, 0f);
+                yield return null;
+                if (!OnScreen(q, out vp)) outFrames++;
+            }
+            Assert.LessOrEqual(outFrames, 5, "動き回る相手が画面の外にいたコマ");
+
+            // 真上（少しずつずれる）→ 暴れない
+            yield return HoldOther(i => new Vec3(0.05f * Mathf.Sin(i * 0.7f), 6f, 0.05f * Mathf.Cos(i * 0.9f)), 120, mt, tot);
+            Assert.Less(tot[0], 0.15f, "真上の相手で、カメラがほとんど回らない（合計 " + tot[0] + " rad）");
+
+            // すぐ近くをぐるぐる回る相手 → 暴れない
+            yield return HoldOther(i => new Vec3(0.4f * Mathf.Sin(i * 0.2f), 0f, 0.4f * Mathf.Cos(i * 0.2f)), 120, mt, tot);
+            // NOTE: 押し合い（Rules.PUSH_DIST）で本当の距離は 1.2 くらいまで離れるので、少しは回る（はじめの版で合計 0.75 rad / 2 秒を見た）。
+            //       「暴れない」は1コマの回りが小さいことで見る
+            Assert.Less(mt[0], CamConfig.LOCK_MAX_SPD * 0.034f * 0.5f, "すぐ近くの相手で、1コマに大きく回らない（いちばん大きい回り " + mt[0] + " rad、合計 " + tot[0] + " rad）");
+
+            // 真後ろで左右にふらつく → 回る向きが毎コマ入れかわらない（行ったり来たりしない）
+            yaw = root.CamRig.CamYaw;
+            float sgnChanges = 0f, lastD = 0f, prevYaw = yaw;
+            for (int i = 0; i < 20; i++)
+            {
+                float a = yaw + Mathf.PI + (i % 2 == 0 ? 0.03f : -0.03f);
+                Sim.P2.Pos = new Vec3(Mathf.Sin(a) * 6f, 0f, Mathf.Cos(a) * 6f);
+                Sim.P2.Stun = 10f;
+                Sim.P1.Pos = new Vec3(0f, 0f, 0f);
+                yield return null;
+                float d = Mathf.DeltaAngle(prevYaw * Mathf.Rad2Deg, root.CamRig.CamYaw * Mathf.Rad2Deg);
+                if (lastD != 0f && d != 0f && Mathf.Sign(d) != Mathf.Sign(lastD)) sgnChanges++;
+                if (d != 0f) lastD = d;
+                prevYaw = root.CamRig.CamYaw;
+            }
+            Assert.LessOrEqual(sgnChanges, 1f, "真後ろで回る向きがころころ変わらない");
+
+            // 真上の相手：見る点が上へ寄る（高いところの相手が画面に入りやすい）
+            Vec3 high = new Vec3(Mathf.Sin(root.CamRig.CamYaw) * 4f, 5f, Mathf.Cos(root.CamRig.CamYaw) * 4f);
+            yield return HoldOther(i => high, 90, mt, tot);
+            Assert.IsTrue(OnScreen(high, out vp), "前の高いところの相手が画面に入る（" + vp + "）");
+            }
+            finally
+            {
+                Teardown();
+            }
+        }
+    }
+}

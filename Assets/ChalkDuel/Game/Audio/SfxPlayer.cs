@@ -150,6 +150,13 @@ namespace ChalkDuel.Game.Sounds
                     s.Crackle(b, 0.03f, 0.5f, 30, 0.35f, 1800f);
                     return s.Finish(b, 1.3f);
                 }
+                case "stage":
+                {
+                    // ための段が上がった（JS にない）。短い「ピッ」。高さは Play の pitch で段ごとに変える
+                    float[] b = s.Buf(0.1f);
+                    s.Osc(b, 0f, 0.09f, 1320f, 1320f, Wave.Triangle, 0.22f, 0.002f);
+                    return s.Finish(b, 1f);
+                }
                 case "point":
                 {
                     float[] b = s.Buf(0.42f);

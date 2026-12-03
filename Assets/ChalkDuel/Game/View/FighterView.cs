@@ -648,13 +648,13 @@ namespace ChalkDuel.Game.View
 
             // ---- ばね ----
             bool moving = hs > ViewConfig.WALK_MIN_SPEED && f.OnGround;
-            charge = Mathf.MoveTowards(charge, f.Charging ? 1f : 0f, rdt * (f.Charging ? 5f : 3f));
+            charge = Mathf.MoveTowards(charge, f.ChargePose ? 1f : 0f, rdt * (f.ChargePose ? 5f : 3f));
             float dashTarget = f.DashT > 0f ? 1f : 0f;
             dashK = Mathf.MoveTowards(dashK, dashTarget, gdt * (dashTarget > dashK ? 25f : 7f));
 
             // のび・つぶれ（息・ため・空中）
             float sqT = 0.012f * Mathf.Sin(time * 2.3f + id * 1.7f);
-            if (f.Charging) sqT -= 0.07f + 0.012f * Mathf.Sin(time * 40f);
+            if (f.ChargePose) sqT -= 0.07f + 0.012f * Mathf.Sin(time * 40f);
             if (!f.OnGround && !f.Ko) sqT += Mathf.Clamp(f.Vel.y * 0.011f, -0.05f, 0.1f);
             FSpring.Step(ref sq, ref sqV, sqT, 17f, 0.28f, gdt);
 
@@ -675,14 +675,14 @@ namespace ChalkDuel.Game.View
             tz += accLean;
             if (f.DashT > 0f) { tx = dashDir.x * DASH_LEAN; tz = dashDir.y * DASH_LEAN; }
             if (!f.OnGround) { tx *= 0.5f; tz *= 0.5f; }
-            if (f.Charging) tz += ViewConfig.CHARGE_TILT;
+            if (f.ChargePose) tz += ViewConfig.CHARGE_TILT;
             if (f.Swing > 0f && !f.Shot) tz += 0.1f;
             if (f.Stun > 0f) { tx *= 0.3f; tz *= 0.3f; }
             if (nekoOn)
             {
                 // ねこ耳パーカーは骨で前のめり・ダッシュの形を作るので、体ごとはかたむけない（Web 版はためだけ 0.15）。当たった・着地のはずみは残す
                 tx = bank;
-                tz = (f.Charging ? ViewConfig.CHARGE_TILT : 0f) + accLean * 0.6f;
+                tz = (f.ChargePose ? ViewConfig.CHARGE_TILT : 0f) + accLean * 0.6f;
             }
             FSpring.Step(ref lx, ref lxV, tx, 11f, 0.42f, gdt);
             FSpring.Step(ref lz, ref lzV, tz, 11f, 0.42f, gdt);
@@ -787,7 +787,7 @@ namespace ChalkDuel.Game.View
             else { tpy = ViewConfig.IDLE_KEN_Y; tpx = ViewConfig.IDLE_KEN_X; }
             tpy += 0.04f * Mathf.Sin(time * 1.7f + id);
             tpx += 0.03f * Mathf.Sin(time * 2.1f + id);
-            if (f.Charging) { tpx = -0.85f; tpy = 0.25f; }   // ためは武器を高く
+            if (f.ChargePose) { tpx = -0.85f; tpy = 0.25f; }   // ためは武器を高く
             if (f.Stun > 0f || f.Ko) { tpx = 0.45f; tpy = 0.9f; } // ひるみ・KO は下がる
             Vector3 bowPos = new Vector3(0f, 0f, ViewConfig.BOW_Z);
             if (f.Swing > 0f && f.Shot)

@@ -38,10 +38,26 @@ namespace ChalkDuel.Game.Cameras
         private bool aimManualOff;
         private float aimAwayUntil;
 
+        /// <summary>ロックオンの ON／OFF（タッチのときだけ効く。PlayerPrefs の chalkduel-lockon に保存。はじめは ON）</summary>
+        public bool LockOn { get; private set; }
+        /// <summary>いまロックオンで回している（タッチで遊んでいて、ロックオンが ON）</summary>
+        public bool LockOnActive { get { return LockOn && TouchDevice; } }
+        /// <summary>ロックオンの見る点の高さのずれ（相手が高いところにいるとき上へ）</summary>
+        private float lockLookY;
+        private float lockTurnSign = 1f;
+
         public OrbitCamera(Camera cam)
         {
             Cam = cam;
             AimAssist = PlayerPrefs.GetString(AimPrefKey, "on") != "off";
+            LockOn = PlayerPrefs.GetString(CamConfig.LOCK_PREF, "on") != "off";
+        }
+
+        public void SetLockOn(bool on)
+        {
+            LockOn = on;
+            PlayerPrefs.SetString(CamConfig.LOCK_PREF, on ? "on" : "off");
+            PlayerPrefs.Save();
         }
 
         public void SetAimAssist(bool on)
@@ -98,6 +114,7 @@ namespace ChalkDuel.Game.Cameras
             hasPrevBearing = false;
             aimVel = 0f;
             aimManualOff = false;
+            lockLookY = 0f;
         }
 
         /// <summary>画面の大きさから縦の視野を決める（JS: stage.js の resize）</summary>
@@ -134,7 +151,12 @@ namespace ChalkDuel.Game.Cameras
             if (p.Ko && sim.TeamSize > 1) p = sim.Fighters[2];
             Vector3 want = new Vector3(p.Pos.x, p.Pos.y * CamConfig.TARGET_Y_MUL + CamConfig.TARGET_Y_ADD, p.Pos.z);
             CamTarget = Vector3.Lerp(CamTarget, want, Mathf.Min(1f, dt * CamConfig.FOLLOW_RATE));
-            AimAssistStep(sim, dt, assistActive, moveX, moveZ);
+            if (LockOnActive) LockOnStep(sim, dt, assistActive);
+            else
+            {
+                AimAssistStep(sim, dt, assistActive, moveX, moveZ);
+                lockLookY = Mathf.MoveTowards(lockLookY, 0f, dt * 4f);
+            }
             float fx = Mathf.Sin(CamYaw), fz = Mathf.Cos(CamYaw), cp = Mathf.Cos(CamPitch), sp = Mathf.Sin(CamPitch);
             // 肩ごし：カメラと見る点を、画面の右（= (fz, 0, -fx)）へずらす（JS にない。見た目だけ）
             float sx = fz * CamConfig.SHOULDER, sz = -fx * CamConfig.SHOULDER;
@@ -144,7 +166,45 @@ namespace ChalkDuel.Game.Cameras
                 pos += new Vector3(RandS(viewRnd, Shake), RandS(viewRnd, Shake), RandS(viewRnd, Shake));
             }
             Cam.transform.position = pos;
-            Cam.transform.LookAt(new Vector3(CamTarget.x + fx * CamConfig.LOOK_AHEAD + sx, CamTarget.y + CamConfig.LOOK_UP, CamTarget.z + fz * CamConfig.LOOK_AHEAD + sz));
+            Cam.transform.LookAt(new Vector3(CamTarget.x + fx * CamConfig.LOOK_AHEAD + sx, CamTarget.y + CamConfig.LOOK_UP + lockLookY, CamTarget.z + fz * CamConfig.LOOK_AHEAD + sz));
+        }
+
+        /// <summary>
+        /// ロックオン（タッチのとき。JS にない）。カメラを、自分の後ろから相手を見る向きへなめらかに回す。
+        /// 暴れないように：すぐ近く・真上では回らない、真後ろでは前の回と同じ向きに回り続ける、速さに上限がある。
+        /// 相手が高いところにいるときは、見る点を上へ寄せる。
+        /// active = false（線を描いている・止めている）のときは回さない。
+        /// </summary>
+        private void LockOnStep(Sim sim, float dt, bool active)
+        {
+            Fighter p = sim.P1, o = sim.P2;
+            float wantY = 0f;
+            if (active && !p.Ko && !o.Ko)
+            {
+                float ox = o.Pos.x - p.Pos.x, oz = o.Pos.z - p.Pos.z;
+                float d = Mathf.Sqrt(ox * ox + oz * oz);
+                float w = Mathf.Clamp01((d - CamConfig.LOCK_NEAR_MIN) / (CamConfig.LOCK_NEAR - CamConfig.LOCK_NEAR_MIN));
+                w = w * w * (3f - 2f * w);
+                if (w > 0f)
+                {
+                    float err = M.WrapAngle(Mathf.Atan2(ox, oz) - CamYaw);
+                    // ほぼ真後ろ：ずれの向き（左右）が毎コマ入れかわらないよう、前の回と同じ向きに回る
+                    if (Mathf.Abs(err) > CamConfig.LOCK_BACK) err = lockTurnSign * Mathf.Abs(err);
+                    else if (Mathf.Abs(err) > 0.001f) lockTurnSign = Mathf.Sign(err);
+                    float turn = err * Mathf.Min(1f, dt * PadSettingsLockRate()) * w;
+                    float maxT = CamConfig.LOCK_MAX_SPD * dt;
+                    CamYaw += Mathf.Clamp(turn, -maxT, maxT);
+                }
+                // 相手が高いところ：見る点を上へ（自分より高いぶんの半分）
+                wantY = Mathf.Max(0f, o.Pos.y - p.Pos.y) * CamConfig.LOCK_LOOK_Y;
+            }
+            lockLookY += (wantY - lockLookY) * Mathf.Min(1f, dt * CamConfig.LOCK_LOOK_RATE);
+        }
+
+        /// <summary>ロックオンの回る速さ（メニューの「調整」の値）</summary>
+        private static float PadSettingsLockRate()
+        {
+            return ChalkDuel.Game.Inputs.PadSettings.LockRate;
         }
 
         private static float RandS(System.Random r, float s)

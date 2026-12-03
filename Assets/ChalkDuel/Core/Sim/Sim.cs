@@ -291,6 +291,24 @@ namespace ChalkDuel.Core
             if (inp.Attack) f.PendingAttack = true;
             if (inp.Dash) f.PendingDash = true;
             if (inp.Jump) f.PendingJump = true;
+            // 技パッドの技（JS にない）。出せるようになるまで Rules.MOVE_BUFFER 秒覚えておく
+            if (inp.Move != GroundMove.None && inp.Move != GroundMove.DashAttack)
+            {
+                f.BufMove = inp.Move;
+                f.BufT = Rules.MOVE_BUFFER;
+            }
+            if (inp.SmashCancel)
+            {
+                // まだ出ていないスマッシュなら捨てる。ためている最中なら次に動く回で取り消す
+                if (Rules.IsSmash(f.BufMove))
+                {
+                    f.BufMove = GroundMove.None;
+                    f.BufT = 0f;
+                }
+                else f.PendingCancel = true;
+            }
+            // ための段（ヒットストップの間に入った段も落とさない）
+            if (inp.Stage > f.PendingStage) f.PendingStage = Rules.ClampStage(inp.Stage);
         }
 
         /// <summary>JS: playerInput のうしろ半分（押した1回分を使い切る）</summary>
@@ -310,6 +328,12 @@ namespace ChalkDuel.Core
             r.Dash = f.PendingDash;
             r.Jump = f.PendingJump;
             r.Charge = inp.Charge;
+            r.SmashHold = inp.SmashHold;
+            r.SmashCancel = f.PendingCancel;
+            f.PendingCancel = false;
+            int st = Rules.ClampStage(inp.Stage);
+            r.Stage = st > f.PendingStage ? st : f.PendingStage;
+            f.PendingStage = 0;
             f.PendingAttack = false;
             f.PendingDash = false;
             f.PendingJump = false;
@@ -323,6 +347,10 @@ namespace ChalkDuel.Core
             f.PendingAttack = false;
             f.PendingDash = false;
             f.PendingJump = false;
+            f.BufMove = GroundMove.None;
+            f.BufT = 0f;
+            f.PendingCancel = false;
+            f.PendingStage = 0;
         }
 
         // ================= 弾といなずま（JS: update の後半）=================
@@ -463,6 +491,10 @@ namespace ChalkDuel.Core
                 Mix(ref h, f.Stun); Mix(ref h, f.Inv); Mix(ref h, f.Shield); Mix(ref h, f.AirCd);
                 Mix(ref h, (uint)f.Combo);
                 Mix(ref h, (uint)((f.OnGround ? 1 : 0) | (f.UsedBig ? 2 : 0) | (f.BigJump ? 4 : 0) | (f.Charging ? 8 : 0) | (f.Ko ? 16 : 0)));
+                // 技パッドの状態（JS にない。使わなければずっと 0）
+                Mix(ref h, f.Lag); Mix(ref h, f.DashAtkT); Mix(ref h, f.BufT);
+                Mix(ref h, (uint)f.BufMove | ((uint)f.SmashMove << 8) | (f.PendingCancel ? 1u << 16 : 0u));
+                Mix(ref h, (uint)f.SmashFrames); Mix(ref h, (uint)(f.SmashStage | (f.SmashFullFrames << 4) | (f.ChargeStage << 12) | (f.PendingStage << 16)));
                 Mix(ref h, f.Ai.T); Mix(ref h, f.Ai.Mx); Mix(ref h, f.Ai.Mz); Mix(ref h, f.Ai.ChargeT); Mix(ref h, f.Ai.Strafe);
             }
             Mix(ref h, (uint)Bullets.Count);
