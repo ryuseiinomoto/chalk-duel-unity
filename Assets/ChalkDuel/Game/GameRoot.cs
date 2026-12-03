@@ -397,9 +397,12 @@ namespace ChalkDuel.Game
                         break;
                     case SimEventType.MatchEnd:
                         // 通算の勝ち数と称号（Who = 勝った側）。自分も CPU の試合（見本・自動撮影）は数えない。途中でやめた試合はここに来ない
+                        // 称号は「この試合の前と後の勝ち数」から決めるので、勝ち数をどこに保存していても同じ
                         if (e.Who == 0 && !Match.CpuP1)
                         {
-                            NewTitle = WinRecord.AddWin();
+                            int winsBefore = WinRecord.Wins;
+                            WinRecord.AddWin();
+                            NewTitle = Titles.Earned(winsBefore, WinRecord.Wins);
                             WinCounted = true;
                         }
                         State = AppState.Result;
