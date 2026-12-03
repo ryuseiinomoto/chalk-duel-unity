@@ -18,6 +18,16 @@ namespace ChalkDuel.Game
             started = false;
         }
 
+        // 画面なし（-batchmode。tools/unity-check.sh の自動テストや自動撮影）で動くときは音を出さない。
+        // 裏で確かめているあいだに Mac から効果音だけが鳴るのを止める（利用者の指示 2026-12-03）。ふつうに遊ぶときは変わらない
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void MuteWhenBatchMode()
+        {
+            if (!Application.isBatchMode) return;
+            AudioListener.volume = 0f;
+            Debug.Log("[ChalkDuel] 画面なしで動いているので、音を消した");
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {

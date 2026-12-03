@@ -51,7 +51,7 @@ P・M・Esc メニュー、H 技の表。
 - 塗料と手ごたえ：`Game/View/Paint/`（床の塗料）・`Game/View/Fx/`（粒・カメラのパンチ・当たった瞬間の画面の効果）
 - 絵（色・でこぼこ）はファイルを使わず、起動したときにその場で作る
 
-確かめ方：エディタを閉じて `tools/unity-check.sh`（コンパイル・EditMode・PlayMode の場面の絵を `Logs/unity-check/shots/` に出す）。
+確かめ方：エディタを閉じて `tools/unity-check.sh`（コンパイル・EditMode・PlayMode の場面の絵を `Logs/unity-check/shots/` に出す）。画面なし（`-batchmode`）で動くあいだは音を出さない（`Bootstrap.MuteWhenBatchMode`）。
 Mac 用のアプリは ChalkDuel > 開発 > Mac 用のアプリを作る（`Builds/ChalkDuel.app`）。
 アプリの自動撮影（開発用、`Game/AutoShot.cs`）：`Builds/ChalkDuel.app/Contents/MacOS/chalk-duel-unity -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -chalkduel-autoshot 保存先`。
 タイトル → 試合（自分も CPU）→ 当たった直後 → メニュー → 結果 を文字やボタンごと PNG に撮って、アプリを閉じる。`-chalkduel-skin chalk|sumi|neko`・`-chalkduel-chara ken|yumi` も付けられる（選んだスキンはアプリに覚えられる）。
