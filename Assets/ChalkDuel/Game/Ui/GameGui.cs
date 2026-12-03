@@ -521,6 +521,8 @@ namespace ChalkDuel.Game.Ui
                     DrawStar(1, i, i < sim.Score[1], SW / 2f + S(40f) + i * S(26f), cP2);
                 }
                 Txt("VS", SW / 2f, S(46f), S(18f), cChalk, TextAnchor.MiddleCenter);
+                // 持っている間の操作のしるし（練習でも試合でも。2026-12-03）
+                if (p.Holding) Txt(HoldHint, SW / 2f, S(92f), S(15f), cChalk, TextAnchor.MiddleCenter);
 
                 // 自分が当たったとき、画面のふちを赤く（見た目だけ）
                 float et = now - hitT[0];
@@ -1034,6 +1036,8 @@ namespace ChalkDuel.Game.Ui
         }
 
         private const string PracticeLabel = "れんしゅう（ひとり）";
+        /// <summary>持っている間に出す操作のしるし</summary>
+        public const string HoldHint = "タップ：攻撃　スティックを戻して倒す：投げ";
 
         /// <summary>エイム補助と同じ形のボタン1つ。高さを返す</summary>
         private float OptButton(float y, string t, bool on, UiAction a, bool draw)

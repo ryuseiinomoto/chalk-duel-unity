@@ -258,7 +258,11 @@ namespace ChalkDuel.Game
                     break;
                 }
                 case SimEventType.GrabAttack:
-                    if (me) Haptics.Play(HapticCue.GrabAttack); // 音・数字は Hit のできごとで出る
+                    // 1回ごとに：持つ側のなぐる動き・つかまれた側ののけぞり・軽い振動（自分がなぐったとき）。
+                    // 当たった音・ダメージの数字・点滅・体力バーは Hit のできごとで出る
+                    if (me) Haptics.Play(HapticCue.GrabAttack);
+                    if (e.Who >= 0 && e.Who < 2) fviews[e.Who].GrabPunch();
+                    if (e.Other >= 0 && e.Other < 2) fviews[e.Other].GrabRecoil();
                     break;
                 case SimEventType.Throw:
                     sfx.Play("throw", Pitch(), 1f);

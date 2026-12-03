@@ -92,7 +92,9 @@ namespace ChalkDuel.Core
             for (int i = 0; i < 2; i++)
             {
                 Fighter f = Fighters[i];
-                practiceQuiet[i] += rawDt;
+                // つかまれている間は体力を戻さない（減ったのが見えるように。離れてから今までの決まりで戻す）
+                if (f.Held) practiceQuiet[i] = 0f;
+                else practiceQuiet[i] += rawDt;
                 if (practiceQuiet[i] >= Rules.PRACTICE_HEAL_WAIT && f.Hp < f.MaxHp) f.Hp = f.MaxHp;
             }
             // 自分の気

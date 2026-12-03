@@ -293,7 +293,7 @@ namespace ChalkDuel.Core
         /// <summary>つかんだ瞬間のヒットストップ（Core の回数）（仮）</summary>
         public const int GRAB_HITSTOP_FRAMES = 5;
         /// <summary>持っていられる最大の秒（仮）。つかみ攻撃をしてものびない</summary>
-        public const float GRAB_HOLD_MAX = 1.0f;
+        public const float GRAB_HOLD_MAX = 1.6f; // 2026-12-03 に 1.0 から（iPhone で 3 回とも約 0.77 秒でふりほどかれたため）
         /// <summary>持っている間、つかまれた側を置く距離（自分の前）。押し合いの PUSH_DIST 1.2 より少し遠く（仮）</summary>
         public const float GRAB_HOLD_DIST = 1.3f;
         /// <summary>ふりほどかれた・時間切れのとき、持っていた側のすき（秒）。つかまれていた側はすぐ動ける（仮）</summary>
@@ -307,17 +307,17 @@ namespace ChalkDuel.Core
         /// <summary>投げたあとのすき（秒）（仮）</summary>
         public const float GRAB_THROW_LAG = 0.25f;
         /// <summary>つかみ攻撃のダメージ（仮）</summary>
-        public const float GRAB_ATTACK_DMG = 2f;
+        public const float GRAB_ATTACK_DMG = 3f; // 2026-12-03 に 2 から
         /// <summary>つかみ攻撃の間（秒。本当の時間で数える）（仮）</summary>
-        public const float GRAB_ATTACK_INTERVAL = 0.2f;
+        public const float GRAB_ATTACK_INTERVAL = 0.25f; // 2026-12-03 に 0.2 から
         /// <summary>つかみ攻撃のヒットストップ（Core の回数）（仮）。この回数ぶん、持っていられる時間を先に減らす（ヒットストップで持つ時間がのびないように）</summary>
         public const int GRAB_ATTACK_HITSTOP_FRAMES = 3;
         /// <summary>ふりほどきの操作1回で減る、持っていられる残りの秒（仮）</summary>
         public const float GRAB_ESCAPE_STEP = 0.08f;
         /// <summary>つかまれた側のスティックがこれより大きいと「倒した」と見る（ガチャガチャの見分け）（仮）</summary>
         public const float GRAB_ESCAPE_STICK = 0.5f;
-        /// <summary>CPU・練習の相手がつかまれたとき、持っていられる時間が減る速さの倍率（1.5 なら 1.0 秒が約 0.67 秒）（仮）</summary>
-        public const float GRAB_CPU_ESCAPE_MUL = 1.5f;
+        /// <summary>CPU・練習の相手がつかまれたとき、持っていられる時間が減る速さの倍率（1.5 なら 1.0 秒が約 0.67 秒。1.0 なら GRAB_HOLD_MAX のまま）（仮）</summary>
+        public const float GRAB_CPU_ESCAPE_MUL = 1.0f; // 2026-12-03 に 1.5 から
 
         /// <summary>投げの数値（ThrowDir の順。None は使わない）（仮）</summary>
         public static readonly ThrowSpec[] THROWS =

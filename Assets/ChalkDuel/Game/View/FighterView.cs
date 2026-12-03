@@ -74,6 +74,8 @@ namespace ChalkDuel.Game.View
         private Vector2 koDir = new Vector2(0f, -1f);
         private float hitShake;
         private float charge;                  // ため（0〜1 をなめらかに）
+        private float punchT, recoilT;         // つかみ攻撃：持つ側のなぐる動き・つかまれた側ののけぞり（残りの秒。JS にない）
+        private const float PunchTime = 0.18f, RecoilTime = 0.24f, PunchLean = 0.35f, RecoilLean = 0.45f;
         private float dashK;                   // ダッシュののび（0〜1）
         private Vector2 dashDir = new Vector2(0f, 1f);
         private float ghostT, dashTail;
@@ -464,6 +466,16 @@ namespace ChalkDuel.Game.View
         }
 
         /// <summary>JS: syncMesh。timeMs は本当の時間（ミリ秒）、frameDt は見た目の1コマの秒</summary>
+        /// <summary>つかみ攻撃でなぐった（持つ側）</summary>
+        public void GrabPunch() { punchT = PunchTime; }
+
+        /// <summary>つかみ攻撃でなぐられた（つかまれた側）</summary>
+        public void GrabRecoil() { recoilT = RecoilTime; }
+
+        /// <summary>のけぞり・なぐりの残り（確かめ用）</summary>
+        public float GrabPunchLeft { get { return punchT; } }
+        public float GrabRecoilLeft { get { return recoilT; } }
+
         public void Sync(Fighter f, float timeMs, float frameDt)
         {
             float time = timeMs * 0.001f;
@@ -596,6 +608,10 @@ namespace ChalkDuel.Game.View
             if (f.GrabStance || f.Holding) tz += 0.12f; // つかみの構え・持っている：前のめり（JS にない）
             if (f.Swing > 0f && !f.Shot) tz += 0.1f;
             if (f.Stun > 0f) { tx *= 0.3f; tz *= 0.3f; }
+            // つかみ攻撃（2026-12-03 オーナー「つかんだときに攻撃したら、実際に攻撃されるように」）：
+            // 持つ側は前へ突っこむようになぐり、つかまれた側はうしろへのけぞる
+            if (punchT > 0f) { punchT -= gdt; tz += PunchLean * Mathf.Clamp01(punchT / PunchTime); }
+            if (recoilT > 0f) { recoilT -= gdt; tz -= RecoilLean * Mathf.Clamp01(recoilT / RecoilTime); }
             if (nekoOn)
             {
                 // ねこ耳パーカーは骨で前のめり・ダッシュの形を作るので、体ごとはかたむけない（Web 版はためだけ 0.15）。当たった・着地のはずみは残す

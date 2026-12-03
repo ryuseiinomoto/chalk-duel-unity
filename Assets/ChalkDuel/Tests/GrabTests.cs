@@ -424,11 +424,11 @@ namespace ChalkDuel.Tests
             Assert.AreEqual(1, sim.P1.GrabAttacks);
             Assert.AreEqual(Rules.GRAB_ATTACK_DMG, hp0 - sim.P2.Hp, 1e-4f);
 
-            // 0.2 秒あけて2回 → 2回
+            // GRAB_ATTACK_INTERVAL あけて2回 → 2回
             SetUp();
             GrabAndSettle();
             Step(Tap());
-            Steps(11, FrameInput.Idle);
+            Steps((int)(Rules.GRAB_ATTACK_INTERVAL / Rules.STEP_DT + 0.5f) - 1, FrameInput.Idle);
             Step(Tap());
             Assert.AreEqual(2, Count(SimEventType.GrabAttack));
             Assert.AreEqual(2, sim.P1.GrabAttacks);
@@ -506,7 +506,7 @@ namespace ChalkDuel.Tests
         public void HoldFrac_GoesDown()
         {
             GrabAndSettle();
-            Steps(30, FrameInput.Idle);
+            Steps((int)(Rules.GRAB_HOLD_MAX / 2f / Rules.STEP_DT + 0.5f), FrameInput.Idle);
             Assert.AreEqual(0.5f, sim.P1.HoldFrac, 0.03f);
             Assert.AreEqual(sim.P1.HoldFrac, sim.P2.HoldFrac, 1e-6f, "両方に同じ値");
         }
@@ -605,7 +605,8 @@ namespace ChalkDuel.Tests
             Assert.AreEqual(Rules.PRACTICE_MIN_HP, s.P2.Hp, "練習では体力 1 で止まる");
             Assert.IsFalse(s.P2.Ko);
 
-            // 投げでも止まる
+            // 投げでも止まる（最後のつかみ攻撃のヒットストップが残っていれば、終わるまで待つ）
+            for (int i = 0; i < 30 && s.HitStop > 0f; i++) s.Step(FrameInput.Idle);
             Place(s, new Vec3(0f, 0f, 2f));
             s.P1.Lag = 0f;
             s.Step(Try());
