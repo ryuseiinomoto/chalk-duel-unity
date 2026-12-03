@@ -117,6 +117,23 @@ namespace ChalkDuel.LabTests
         }
 
         [Test]
+        public void HitsNeverExceedUses()
+        {
+            // はね返した弾の当たりを、撃っていない側の弾に数えない（当たり ≦ 出した）
+            List<Matchup> ms = BalanceRun.RoundRobin(new[] { Entry.Parse("cpu0:ken"), Entry.Parse("cpu2:ken") });
+            List<MatchupSummary> sums = BalanceRun.Summarize(ms, BalanceRun.RunAll(ms, 20, 3u, new RunOptions(), 0, null));
+            bool sawReflected = false;
+            foreach (MatchupSummary s in sums)
+                for (int side = 0; side < 2; side++)
+                    foreach (KeyValuePair<string, MoveStat> kv in s.Sides[side].Moves)
+                    {
+                        Assert.LessOrEqual(kv.Value.Hits, kv.Value.Uses, s.M.Key + " " + kv.Key);
+                        if (kv.Key == MatchObserver.REFLECTED && kv.Value.Hits > 0) sawReflected = true;
+                    }
+            Assert.IsTrue(sawReflected, "はね返し弾の当たりが 1 回はある");
+        }
+
+        [Test]
         public void Entry_Parse()
         {
             Assert.AreEqual("cpu2:ken", Entry.Parse("cpu2").Name);

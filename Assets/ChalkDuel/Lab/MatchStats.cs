@@ -107,6 +107,8 @@ namespace ChalkDuel.Lab
     /// 数え方（仮。docs/cpu-lab-design.md の 3.2）：
     ///  - 近い技（斬り・はたき・強・スマッシュ・ダッシュ攻撃）は、出した回と同じ回の Hit / Blocked で当たり・止められたを決める（当たりは出した瞬間に決まる）
     ///  - 弾（空中弾・矢・チョーク砲）といなずまは、出した数と、あとで入った Hit の数を数える（外したあとの反撃は数えない）
+    ///  - シールドではね返した弾は、はね返した側の「はね返し弾」の行に数える（出した = はね返した回数）。
+    ///    Hit の知らせには弾の番号がないので、前の回にあって今の回に消えた弾（End = Hit）の持ち主・はじめに撃った人で見分ける
     ///  - つかみは GrabHit / GrabMiss
     ///  - 外したあと PUNISH_STEPS 回（0.6 秒）のうちに攻撃をもらったら「反撃をもらった」
     /// </summary>
@@ -125,6 +127,10 @@ namespace ChalkDuel.Lab
         // この回に出した近い技（当たったかを同じ回で決める）
         private readonly MoveStat[] usedNow = new MoveStat[2];
         private readonly bool[] landedNow = new bool[2];
+        // 弾の見分け（はね返した弾か）。前の回のあとに残っていた弾と、この回に消えた弾
+        private readonly List<Bullet> seen = new List<Bullet>();
+        private readonly List<Bullet> gone = new List<Bullet>();
+        public const string REFLECTED = "はね返し弾";
 
         public MatchObserver(MatchResult result)
         {
@@ -140,6 +146,8 @@ namespace ChalkDuel.Lab
             long step = sim.StepCount;
             usedNow[0] = usedNow[1] = null;
             landedNow[0] = landedNow[1] = false;
+            gone.Clear();
+            for (int i = 0; i < seen.Count; i++) if (!sim.Bullets.Contains(seen[i])) gone.Add(seen[i]);
             List<SimEvent> ev = sim.Events;
             for (int i = 0; i < ev.Count; i++)
             {
@@ -190,13 +198,14 @@ namespace ChalkDuel.Lab
                         Of(e.Who).Move(ThrowName(e.Throw), false).Uses++;
                         break;
                     case SimEventType.Hit:
-                        OnHit(e, step);
+                        OnHit(e, step, sim);
                         break;
                     case SimEventType.Blocked:
-                        OnBlocked(e);
+                        OnBlocked(e, sim);
                         break;
                     case SimEventType.Reflect:
                         Of(e.Who).AddDefense("はね返し", 1);
+                        Of(e.Who).Move(REFLECTED, false).Uses++;
                         break;
                     case SimEventType.Ko:
                         {
@@ -216,6 +225,8 @@ namespace ChalkDuel.Lab
             {
                 if (usedNow[f] != null && !landedNow[f]) Whiff(f, usedNow[f], step);
             }
+            seen.Clear();
+            seen.AddRange(sim.Bullets);
             // 古い「外した」を捨てる
             for (int f = 0; f < 2; f++)
             {
@@ -238,7 +249,46 @@ namespace ChalkDuel.Lab
             whiffs[who].Add(new KeyValuePair<long, MoveStat>(step, s));
         }
 
-        private void OnHit(SimEvent e, long step)
+        private static bool IsShot(HitKind k)
+        {
+            return k == HitKind.Air || k == HitKind.Arrow || k == HitKind.Line;
+        }
+
+        /// <summary>この回に当たって消えた弾のうち、はね返した弾だったか（見つけた弾は 1 回だけ使う）</summary>
+        private bool HitByReflected(int src, HitKind k)
+        {
+            for (int i = 0; i < gone.Count; i++)
+            {
+                Bullet b = gone[i];
+                if (b.End == BulletEnd.Hit && b.Owner == src && b.Kind == k)
+                {
+                    gone.RemoveAt(i);
+                    return b.Src != b.Owner;
+                }
+            }
+            return false; // 出したその回に当たった弾（はね返しではない）
+        }
+
+        /// <summary>止められた弾（まだ飛んでいる）が、はね返した弾か。相手にいちばん近い、その持ち主・その種類の弾で見る</summary>
+        private static bool BlockedReflected(Sim sim, int src, HitKind k, Vec3 at)
+        {
+            Bullet best = null;
+            float bd = float.MaxValue;
+            for (int i = 0; i < sim.Bullets.Count; i++)
+            {
+                Bullet b = sim.Bullets[i];
+                if (b.Owner != src || b.Kind != k) continue;
+                float d = Vec3.Distance(b.Pos, at);
+                if (d < bd)
+                {
+                    bd = d;
+                    best = b;
+                }
+            }
+            return best != null && best.Src != best.Owner;
+        }
+
+        private void OnHit(SimEvent e, long step, Sim sim)
         {
             int src = e.Other;
             int tgt = e.Who;
@@ -247,7 +297,7 @@ namespace ChalkDuel.Lab
             for (int i = 0; i < w.Count; i++) w[i].Value.Punished++;
             w.Clear();
             if (src < 0) return;
-            string key = KeyOfHit(src, e.Kind);
+            string key = IsShot(e.Kind) && HitByReflected(src, e.Kind) ? REFLECTED : KeyOfHit(src, e.Kind);
             MoveStat s = Of(src).Move(key, IsMelee(e.Kind));
             s.Hits++;
             s.Damage += e.Value;
@@ -255,14 +305,15 @@ namespace ChalkDuel.Lab
             if (IsMelee(e.Kind)) landedNow[src] = true;
         }
 
-        private void OnBlocked(SimEvent e)
+        private void OnBlocked(SimEvent e, Sim sim)
         {
             string why = e.Reason == BlockReason.Dash ? "ダッシュ" : e.Reason == BlockReason.Invincible ? "無敵"
                 : e.Reason == BlockReason.Shield ? "シールド" : e.Reason == BlockReason.Armor ? "アーマー" : e.Reason.ToString();
             Of(e.Who).AddDefense(why, 1);
             int src = e.Other;
             if (src < 0) return;
-            Of(src).Move(KeyOfHit(src, e.Kind), IsMelee(e.Kind)).Blocked++;
+            string key = IsShot(e.Kind) && BlockedReflected(sim, src, e.Kind, e.Pos) ? REFLECTED : KeyOfHit(src, e.Kind);
+            Of(src).Move(key, IsMelee(e.Kind)).Blocked++;
             if (IsMelee(e.Kind)) landedNow[src] = true; // 止められたのは「外した」とは別に数える（反撃は数えない）
         }
 
