@@ -89,6 +89,9 @@ PlayLog → LogWriter（文字をためて約3秒おきに、メインスレッ�
 | `pad` | 技パッド（右親指）の指1本の見分けの結果（4.9） | Unity で足した（技パッドの版から） |
 | `move` | Core が技パッドの技を出した・取り消した・出せなかった（4.9） | Unity で足した（技パッドの版から） |
 | `grab` | 自分のつかみ1回ぶん（右側の2本指。4.10） | Unity で足した（つかみの版から） |
+| `hit` | 攻撃が当たった（自分も CPU も。4.11） | Unity で足した（2026-12-03） |
+| `blocked` | 攻撃が止められた（シールド・ダッシュ・無敵・アーマー。4.11） | Unity で足した（2026-12-03） |
+| `tempo` | 全体の速さ（テンポ）を変えた（4.11） | Unity で足した（2026-12-03） |
 | `log_cap` | 1セッションの大きさの上限に達した（以後は書かない） | Unity で足した |
 | `session_end` | アプリを閉じる | 同じ名前 |
 
@@ -247,6 +250,34 @@ Core の `Fighter.Charging` が切りかわった Step のあとに書く（押�
 
 `match_end.grabFingers` に、その試合で右側に2本目を置いた数を書く：`stance`（構えになった）・`tooClose`（2本が近すぎて構えにしなかった）・`holding`（持っている間で構えにしなかった）・`extra`（構えの最中の3本目）・`cancel`・`tooSlow`。構えに入って捨てた右親指の指は `pad.result: "grab"`。
 
+### 4.11 戦いのログ：`hit`・`blocked`・`move`（CPU）・`tempo`
+
+オーナー「僕の戦うときのログは取っておく」（2026-12-03）。docs/thumb-pad-design.md の 10 章。
+
+```json
+{"type":"hit","who":"cpu","target":"player","kind":"slash","dmg":10.0,"hpAfter":170.0,"stage":null,"intoCharge":true}
+{"type":"blocked","who":"player","target":"player","by":"cpu","kind":"slash","why":"armor","armorLeft":1,"dmg":10.0}
+{"type":"move","who":"cpu","phase":"fire","move":"slash2","stage":null,"st":{…}}
+{"type":"tempo","tempo":0.9}
+```
+
+| キー | 意味 |
+| --- | --- |
+| `hit.who` | 当てた側（`player`／`cpu`） |
+| `hit.target` | 受けた側 |
+| `hit.kind` | 技の種類（`slash` `bash` `air` `arrow` `land` `line` `zigzag` `tilt` `smash` `dash-attack` `grab-attack` `throw`） |
+| `hit.dmg`・`hit.hpAfter` | ダメージと、当たったあとの体力 |
+| `hit.stage` | 当てた技がスマッシュのときの、ための段（0〜3。ほかは `null`） |
+| `hit.intoCharge` | 受けた側がスマッシュの振りかぶり・ための最中だった（ためが消えた） |
+| `blocked.who`・`blocked.target` | 止めた側（当てられそうになった側）。同じ値 |
+| `blocked.by` | 当てようとした側 |
+| `blocked.why` | `shield`／`dash`／`invincible`／`armor`（スマッシュのアーマー） |
+| `blocked.armorLeft` | `armor` のとき、残りのアーマーの数（ほかは `null`） |
+
+- `move` の `fire` に、技パッドでない攻撃も書く：`slash1`〜`slash3`（剣士の斬りの何段目か。技パッドの弱もこれ）、`bash`（はたき）、`air`（空中のチョーク弾）、`arrow`（矢）、`cannon`（チョーク砲）、`shield`、`bolt`（いなずま）。自分も CPU も書く（CPU は `who: "cpu"`）。
+- `session_start` と `match_start` に `tempo`（全体の速さ。0.6〜1.0）。途中で変えたら `tempo` の行。
+- 練習の行には `practice: true` と `dummy` がつく（4.8）。
+
 ## 5. コマの間の細かい動き（調べたこと）
 
 Input System 1.20.1 のソース（`Plugins/EnhancedTouch/Finger.cs`）を読んで分かったこと：
@@ -284,7 +315,14 @@ python3 tools/touch-log-report.py                       # エディタ・Mac ア
 python3 tools/touch-log-report.py <logs フォルダ | セッションのフォルダ | events.jsonl> [...]
 ```
 
-出すもの：セッションの情報、指の役目の数、線の「答え × 結果」の表、タップ扱いになった線の数、`pts` を Python に写した見分け器で見分け直したときの一致数、タップ攻撃の距離・時間の散らばりとしきい値に近いものの数、ボタンのずれの散らばり、おしい指の数、ための秒数・増えた気の散らばり、radius・pressure が 0 以外で出ている割合、`n / nf`（コマの間の点が取れているか）。
+iPhone のログは `tools/ios-pull-logs.sh` で Mac にコピーしてから読む（コピー先は `CHALKDUEL_LOG_DIR`、なければ `~/chalk-duel-logs/device`。`tools/ios-build.sh device --install / --run` も、入れる前にこれを呼ぶ）。
+
+```bash
+tools/ios-pull-logs.sh
+python3 tools/touch-log-report.py --all ~/chalk-duel-logs/device
+```
+
+出すもの：技ごと（自分・CPU）の出た・捨てられた・消された、当たり（だれ → だれ、技の種類、ダメージ）、ための間に当てられた回数とアーマーではじいた回数、つかみの結果、`dummy` と `tempo`、セッションの情報、指の役目の数、線の「答え × 結果」の表、タップ扱いになった線の数、`pts` を Python に写した見分け器で見分け直したときの一致数、タップ攻撃の距離・時間の散らばりとしきい値に近いものの数、ボタンのずれの散らばり、おしい指の数、ための秒数・増えた気の散らばり、radius・pressure が 0 以外で出ている割合、`n / nf`（コマの間の点が取れているか）。
 
 ## 8. 確かめ方
 
