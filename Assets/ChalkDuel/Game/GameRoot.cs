@@ -77,6 +77,8 @@ namespace ChalkDuel.Game
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Camera cam = StageRig.Setup(transform); // カメラ・光・空気（見た目の舞台は StageRig と ArenaView）
+            // 裏で走らせるテスト（-batchmode。tools/unity-check.sh）では音を出さない。ふつうに遊ぶときは変わらない
+            if (Application.isBatchMode) AudioListener.volume = 0f;
             arena = new ArenaView(transform);
             fx = new EffectsView(transform);
             fviews = new FighterView[] { new FighterView(transform, 0), new FighterView(transform, 1) };
