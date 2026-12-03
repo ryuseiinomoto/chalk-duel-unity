@@ -200,7 +200,12 @@ if (mergeBase) {
 function testsIn(text) {
   const out = new Set();
   const classes = [...text.matchAll(/\bclass\s+(\w+)/g)].map((m) => ({ at: m.index, name: m[1] }));
-  const re = /\[(?:Test|UnityTest|TestCase|TestCaseSource)\b[^\]]*\](?:\s*\[[^\]]*\])*\s*(?:(?:public|internal|private|protected|static|async)\s+)*[\w.<>\[\],]+\s+(\w+)\s*\(/g;
+  // 属性の中の [] は 1 段まで（[TestCase(new[] { 1 })] など）
+  const attr = String.raw`\[(?:[^\[\]]|\[[^\[\]]*\])*\]`;
+  const re = new RegExp(
+    String.raw`\[(?:Test|UnityTest|TestCase|TestCaseSource)\b(?:[^\[\]]|\[[^\[\]]*\])*\](?:\s*${attr})*\s*(?:(?:public|internal|private|protected|static|async)\s+)*[\w.<>\[\],]+\s+(\w+)\s*\(`,
+    'g',
+  );
   for (const m of text.matchAll(re)) {
     const cls = classes.filter((c) => c.at < m.index).pop();
     out.add(`${cls ? cls.name + '.' : ''}${m[1]}`);
@@ -258,6 +263,14 @@ const fmt = (ms) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
+const editXml = path.join(outDir, 'editmode.xml');
+const editLog = path.join(outDir, 'editmode.log');
+const playXml = path.join(outDir, 'playmode.xml');
+const playLog = path.join(outDir, 'playmode.log');
+// 結果のファイルの時刻と大きさ。--unity のあとで tools/unity-check.sh を直接走らせて結果が入れかわったら、指紋の記録は使わない
+const resultSig = () =>
+  [editXml, editLog, playXml, playLog].map((f) => (fs.existsSync(f) ? `${fs.statSync(f).mtimeMs}:${fs.statSync(f).size}` : '-')).join('|');
+
 const fpNow = fingerprint();
 let unityNote = null; // 結果を使えない理由
 let when = ''; // 前に走らせた結果を使うときの前書き
@@ -271,7 +284,7 @@ if (runUnity) {
     process.stderr.write((r.stdout || '') + (r.stderr || ''));
     if (r.status === 2 || r.status === null) unityNote = '走らせられなかった: ' + (lines(r.stdout || '').pop() || r.error?.message || '?');
     // 走らせる前の中身の指紋を残す（あとで --unity なしで走らせたとき、同じ中身なら結果を使う）
-    else fs.writeFileSync(stampFile, JSON.stringify({ fingerprint: fpNow, at: Date.now(), head }, null, 2));
+    else fs.writeFileSync(stampFile, JSON.stringify({ fingerprint: fpNow, results: resultSig(), at: Date.now(), head }, null, 2));
   }
 } else if (!fs.existsSync(stampFile)) {
   unityNote = fs.existsSync(path.join(outDir, 'editmode.log'))
@@ -279,14 +292,10 @@ if (runUnity) {
     : 'まだ走らせていない';
 } else {
   const stamp = JSON.parse(fs.readFileSync(stampFile, 'utf8'));
-  if (stamp.fingerprint !== fpNow) unityNote = `前の結果（${fmt(stamp.at)}・\`${stamp.head}\`）のあとで中身が変わった`;
+  if (stamp.results !== resultSig()) unityNote = '前の結果がどの中身で走らせたものか分からない（`--unity` のあとで `tools/unity-check.sh` を直接走らせた）';
+  else if (stamp.fingerprint !== fpNow) unityNote = `前の結果（${fmt(stamp.at)}・\`${stamp.head}\`）のあとで中身が変わった`;
   else when = `前に走らせた結果（${fmt(stamp.at)}、中身は今と同じ）。`;
 }
-
-const editXml = path.join(outDir, 'editmode.xml');
-const editLog = path.join(outDir, 'editmode.log');
-const playXml = path.join(outDir, 'playmode.xml');
-const playLog = path.join(outDir, 'playmode.log');
 
 function readRun(xml) {
   if (!fs.existsSync(xml)) return null;
