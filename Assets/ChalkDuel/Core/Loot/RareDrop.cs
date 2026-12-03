@@ -1,18 +1,18 @@
 namespace ChalkDuel.Core
 {
     /// <summary>
-    /// レアスキンのドロップ（Unity 版だけの決まり。Web 版にはない）。
-    /// 試合が終わるたびに、低い確率で、まだ持っていないレアスキンが 1 つ落ちる。
-    /// ここは数と選び方だけ（乱数は呼ぶ側が 0 以上 1 未満の数でわたす）。持っているかの保存と見た目は Game 側の Skins。
+    /// レア武器のドロップ（Unity 版だけの決まり。Web 版にはない）。
+    /// 試合が終わるたびに、低い確率で、まだ持っていないレア武器（武器の見た目）が 1 つ落ちる。強さは変わらない。
+    /// ここは数と選び方だけ（乱数は呼ぶ側が 0 以上 1 未満の数でわたす）。持っているかの保存と見た目は Game 側の RareWeapons。
     /// </summary>
-    public static class SkinDrop
+    public static class RareDrop
     {
         /// <summary>勝った試合で落ちる確率（3%）</summary>
         public const float RATE_WIN = 0.03f;
         /// <summary>負けた試合で落ちる確率（1%）</summary>
         public const float RATE_LOSE = 0.01f;
 
-        /// <summary>レアスキンの id（Game 側の Skins と同じ名前）</summary>
+        /// <summary>レア武器の id（Game 側の RareWeapons と同じ名前）：黄金・鬼火・虹</summary>
         public static readonly string[] IDS = { "kin", "onibi", "niji" };
         /// <summary>落ちやすさ（持っていないものの中で、この重みで選ぶ。小さいほど珍しい）</summary>
         public static readonly int[] WEIGHTS = { 50, 35, 15 };
@@ -23,7 +23,7 @@ namespace ChalkDuel.Core
         }
 
         /// <summary>
-        /// 試合が終わったときの判定。落ちたスキンの番号（IDS の添字）を返す。落ちなければ -1。
+        /// 試合が終わったときの判定。落ちたレア武器の番号（IDS の添字）を返す。落ちなければ -1。
         /// owned[i] は IDS[i] をもう持っているか。roll01 は落ちるかどうか、pick01 はどれが落ちるかの乱数（どちらも 0 以上 1 未満）。
         /// 全部持っているときは落ちない。
         /// </summary>

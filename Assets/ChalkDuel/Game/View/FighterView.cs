@@ -46,7 +46,9 @@ namespace ChalkDuel.Game.View
         private WeaponRig stickW, katanaW, bowW, weapon;
         private string skinShown;
         private int skinCheck;
-        private bool lookAnimated;        // レアスキンの色が時間で変わる（虹）
+        // レア武器（自分だけ。武器の見た目だけを変える。Unity 版だけ）
+        private readonly RareWeaponFx rareFx = new RareWeaponFx();
+        private string rareShown = RareWeapons.None;
         private CharaId shownChara = (CharaId)(-1);
 
         private readonly KiShield shield;
@@ -162,9 +164,8 @@ namespace ChalkDuel.Game.View
         private void ApplySkin(string s)
         {
             skinShown = s;
-            string baseSkin = Skins.BaseOf(s); // レアスキンは、もとのスキンの形の色ちがい
-            bool sumi = baseSkin == Skins.Sumi && id == 0;
-            bool wantNeko = baseSkin == Skins.Neko && id == 0;
+            bool sumi = s == Skins.Sumi && id == 0;
+            bool wantNeko = s == Skins.Neko && id == 0;
             if (wantNeko && neko == null && !nekoFailed)
             {
                 neko = NekoAvatar.Create(fig);
@@ -204,26 +205,6 @@ namespace ChalkDuel.Game.View
             }
             ResetDynamics();
             shownChara = (CharaId)(-1); // 武器も選び直す
-            ApplyLook(0f, true);
-        }
-
-        /// <summary>
-        /// レアスキンの色（体の材質にかける色・金属らしさ・いつも足す光）。ふつうのスキンなら、もとにもどす。
-        /// force = false のときは、時間で色が変わるスキン（虹）だけ塗り直す。相手（CPU）と、ねこ耳パーカーには使わない
-        /// </summary>
-        private void ApplyLook(float time, bool force)
-        {
-            if (!force && !lookAnimated) return;
-            SkinLook look;
-            if (id != 0 || nekoOn || !Skins.Look(skinShown, time, out look)) look = SkinLook.Plain;
-            lookAnimated = look.Animated;
-            rig.LookEmission = look.Emission;
-            for (int i = 0; i < rig.FlashMats.Count; i++)
-            {
-                rig.FlashMats[i].SetColor("_BaseColor", look.Tint);
-                rig.FlashMats[i].SetFloat("_Metallic", look.Metal);
-            }
-            lastFlashE = -99f; // 次の Sync で、光（_EmissionColor）を塗り直す
         }
 
         private void ApplyWeapon(CharaId chara)
@@ -260,6 +241,9 @@ namespace ChalkDuel.Game.View
             }
             ApplyTrailLook();
             lastGlowE = -1f;
+            // レア武器：いま持つ武器に付け直す（ふつうの武器なら外すだけ。振りの残りの色は Sync が毎コマ入れる）
+            rareShown = id == 0 ? RareWeapons.Current : RareWeapons.None;
+            rareFx.Apply(w, rareShown, w == bowW, w == katanaW ? 1.75f : ViewConfig.STICK_LEN);
         }
 
         /// <summary>振りの残りの色と長さ（属性があれば属性の色、なければ自分の色。刀は白）</summary>
@@ -524,8 +508,8 @@ namespace ChalkDuel.Game.View
                     skinCheck = 20;
                     string s = Skins.Current;
                     if (s != skinShown) ApplySkin(s);
+                    if (RareWeapons.Current != rareShown) shownChara = (CharaId)(-1); // レア武器を変えた：武器を選び直す
                 }
-                if (lookAnimated) ApplyLook(time, false);
             }
             if (shownChara != f.Chara) ApplyWeapon(f.Chara);
 
@@ -872,11 +856,19 @@ namespace ChalkDuel.Game.View
             else if (Mathf.Abs(fe - lastFlashE) > 0.004f)
             {
                 lastFlashE = fe;
-                Color e = rig.BaseEmission + rig.LookEmission + Color.white * (flashK * 0.6f) + mine * (glowK * 0.12f);
+                Color e = rig.BaseEmission + Color.white * (flashK * 0.6f) + mine * (glowK * 0.12f);
                 for (int i = 0; i < rig.FlashMats.Count; i++) rig.FlashMats[i].SetColor("_EmissionColor", e);
             }
             float ge = glowK * 1.4f + flashK * 0.4f;
-            if (weapon != null && Mathf.Abs(ge - lastGlowE) > 0.004f)
+            if (rareFx.Active)
+            {
+                // レア武器は光が強弱する（虹は色も流れる）ので、毎コマ色を入れる
+                Color tc;
+                rareFx.Update(time, mine * (glowK * 1.4f) + Color.white * (flashK * 0.4f), out tc);
+                trail.SetColor(tc, TRAIL_ALPHA);
+                lastGlowE = -1f;
+            }
+            else if (weapon != null && Mathf.Abs(ge - lastGlowE) > 0.004f)
             {
                 lastGlowE = ge;
                 Color e = mine * (glowK * 1.4f) + Color.white * (flashK * 0.4f);

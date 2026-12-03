@@ -55,7 +55,7 @@ namespace ChalkDuel.Game
         public bool WinCounted { get; private set; }
         /// <summary>いまの試合の勝ちで新しくもらった称号（なければ null）</summary>
         public string NewTitle { get; private set; }
-        /// <summary>いま終わった試合で手に入れたレアスキンの id（落ちなければ null。結果の画面が読む）</summary>
+        /// <summary>いま終わった試合で手に入れたレア武器の id（落ちなければ null。結果の画面が読む）</summary>
         public string LastDrop { get; private set; }
         /// <summary>いま終わった試合でもらったポイント（記録しない試合・まだ終わっていないときは 0）</summary>
         public int LastReward { get; private set; }
@@ -106,8 +106,6 @@ namespace ChalkDuel.Game
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Camera cam = StageRig.Setup(transform); // カメラ・光・空気（見た目の舞台は StageRig と ArenaView）
-            // 裏で走らせるテスト（-batchmode。tools/unity-check.sh）では音を出さない。ふつうに遊ぶときは変わらない
-            if (Application.isBatchMode) AudioListener.volume = 0f;
             arena = new ArenaView(transform);
             fx = new EffectsView(transform);
             // 3人目・4人目（2対2 の味方と相手の2人目）の見た目は、はじめて 2対2 を始めるときに作る（EnsureViews）
@@ -393,8 +391,6 @@ namespace ChalkDuel.Game
                         Vector3 p = new Vector3(f.Pos.x + RandS(0.8f), 0.1f, f.Pos.z + RandS(0.8f)); // JS: rand(-0.8, 0.8)、0.1
                         fx.Dust(p, ColorOf(i), 1, 0.5f, 5f); // JS: dust(..., 1, 0.5, 5)
                     }
-                    // レアスキンの粒（自分だけ。体のまわりにきらきらが出る。Unity 版だけ）
-                    if (i == 0 && stepping && !f.Ko) RareAura(f, nowMs * 0.001f);
                 }
                 fx.SyncShots(Match, nowMs, stepping);
                 bool assist = State == AppState.Play && !Paused && !Reader.StrokeActive;
@@ -475,25 +471,15 @@ namespace ChalkDuel.Game
             PopupList.Add(new Vector3(Match.P1.Pos.x, Match.P1.Pos.y + 3f, Match.P1.Pos.z), "剣の属性：" + Elements.Label(e), c, 1.2f, 22f);
         }
 
-        /// <summary>レアスキンを使っているとき、体のまわりに粒を出す</summary>
-        private void RareAura(Fighter f, float time)
-        {
-            SkinLook look;
-            if (!Skins.Look(Skins.Current, time, out look) || look.Aura == 0u) return;
-            if (viewRnd.NextDouble() >= look.AuraChance) return;
-            Vector3 p = new Vector3(f.Pos.x + RandS(0.6f), f.Pos.y + 0.3f + (float)viewRnd.NextDouble() * 1.8f, f.Pos.z + RandS(0.6f));
-            fx.Dust(p, look.Aura, 1, 0.4f, 2.5f);
-        }
-
         /// <summary>
-        /// 試合が終わったとき：低い確率でレアスキンが落ちる（確率は Core の SkinDrop）。
+        /// 試合が終わったとき：低い確率でレア武器が落ちる（確率は Core の RareDrop）。
         /// 自分も CPU の試合（確かめ用の Sim.CpuP1）では落とさない
         /// </summary>
-        private void RollSkinDrop()
+        private void RollRareDrop()
         {
             LastDrop = null;
             if (Match == null || Match.CpuP1) return;
-            LastDrop = Skins.RollAfterMatch(Match.Score[0] > Match.Score[1], viewRnd);
+            LastDrop = RareWeapons.RollAfterMatch(Match.Score[0] > Match.Score[1], viewRnd);
             if (LastDrop != null) sfx.PlayLater("cast", 1.0f); // 結果の文字のあとに鳴らす
         }
 
@@ -627,7 +613,7 @@ namespace ChalkDuel.Game
                         State = AppState.Result;
                         Reader.Reset();
                         InputReader.Unlock();
-                        RollSkinDrop();
+                        RollRareDrop();
                         break;
                     case SimEventType.Cast:
                         sfx.Play("cast");
