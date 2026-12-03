@@ -28,6 +28,7 @@ namespace ChalkDuel.PlayTests
         private InputSettings.BackgroundBehavior oldBg;
         private InputSettings.EditorInputBehaviorInPlayMode oldEd;
         private bool oldLock;
+        private ControlMode oldMode;
 
         private Sim Sim { get { return root.Match; } }
 
@@ -72,6 +73,7 @@ namespace ChalkDuel.PlayTests
             last = InputState.currentTime;
             PadSettings.Load();
             PadSettings.Cfg.Reset();
+            oldMode = PadSettings.Mode; // あとで戻す（Teardown）
             PadSettings.SetMode(ControlMode.Gesture, false); // このテストはジェスチャー（技パッド・2本指のつかみ）の確認。はじめの操作はボタンなので切りかえる（端末には書かない）
             PadSettings.LockRate = CamConfig.LOCK_RATE;
             oldLock = root.CamRig.LockOn;
@@ -98,6 +100,7 @@ namespace ChalkDuel.PlayTests
             set.backgroundBehavior = oldBg;
             set.editorInputBehaviorInPlayMode = oldEd;
             if (root != null && !oldLock) root.CamRig.SetLockOn(false);
+            PadSettings.SetMode(oldMode, false); // 前の操作に戻す（端末には書かない）
         }
 
         /// <summary>相手（練習の相手。立っているだけ）の 1.6 手前で、相手の方を向いて立つ。カメラが回りきるのを待つ</summary>
