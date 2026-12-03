@@ -133,8 +133,9 @@ namespace ChalkDuel.Tests
         [Test]
         public void Flick_BackToStart_StillReleases()
         {
-            // はじめの値（CancelDist = 0）では、引っ張って元のところへ戻してから離しても、そのまま出す
-            Assert.AreEqual(0f, cfg.CancelDist);
+            // CancelDist を 0 にしたとき：引っ張って元のところへ戻してから離しても、そのまま出す
+            // （手元の確認用：はじめの値はカワリュウ側の 15 に合わせたので、ここで 0 を入れて確かめる。利用者の指示 2026-12-03）
+            cfg.CancelDist = 0f;
             Down(O);
             Slide(O, P(60f, 0f), 1500f);
             Assert.AreEqual(PadEvent.SmashStart, seen);

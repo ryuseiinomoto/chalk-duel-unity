@@ -85,8 +85,7 @@ namespace ChalkDuel.Game.Inputs
             new Item("stage1", "ため1段の時間", "秒", 0.05f, 0.6f, 0.01f, PadConfig.STAGE1_TIME, () => Cfg.Stage1Time, v => Cfg.Stage1Time = v),
             new Item("stage2", "ため2段の時間", "秒", 0.1f, 1.0f, 0.01f, PadConfig.STAGE2_TIME, () => Cfg.Stage2Time, v => Cfg.Stage2Time = v),
             new Item("stagefull", "ため満タンの時間", "秒", 0.3f, 2.0f, 0.05f, PadConfig.STAGE_FULL_TIME, () => Cfg.StageFullTime, v => Cfg.StageFullTime = v),
-            // 鍵を "cancel2" にした：前の版で覚えた 30 px が残って、戻すと取り消しになるのを防ぐ（はじめは 0＝取り消しなし）
-            new Item("cancel2", "取り消しの距離（0＝なし）", "px", 0f, 80f, 1f, PadConfig.CANCEL_DIST, () => Cfg.CancelDist, v => Cfg.CancelDist = v),
+            new Item("cancel", "取り消しの距離", "px", 8f, 80f, 1f, PadConfig.CANCEL_DIST, () => Cfg.CancelDist, v => Cfg.CancelDist = v),
             new Item("pinch", "つかみのちぢめる割合", "", 0.1f, 0.7f, 0.01f, PadConfig.PINCH_SHRINK, () => Cfg.PinchShrink, v => Cfg.PinchShrink = v),
             new Item("pinchtime", "つかみの時間", "秒", 0.2f, 1.5f, 0.05f, PadConfig.PINCH_TIMEOUT, () => Cfg.PinchTimeout, v => Cfg.PinchTimeout = v),
             new Item("pinchmin", "つかみの2本の最小の間", "px", 10f, 120f, 1f, PadConfig.PINCH_MIN_START, () => Cfg.PinchMinStart, v => Cfg.PinchMinStart = v),
