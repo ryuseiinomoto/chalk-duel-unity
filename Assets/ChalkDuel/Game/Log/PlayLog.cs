@@ -118,6 +118,12 @@ namespace ChalkDuel.Game.Log
         private readonly float[] chargeKi0 = new float[2];
         private readonly int[] chargeSteps = new int[2];
 
+        // つかみ（自分の1回ぶん。指で出してから、外れる・投げる・ふりほどかれるまで。docs/thumb-pad-design.md の 9 章）
+        private bool grabOpen, grabHasPinch;
+        private GrabPinchInfo grabPinch;
+        // 右側の2本目の指の数（試合ごと。match_end に書く）
+        private int gfStance, gfTooClose, gfHolding, gfExtra, gfCancel, gfTooSlow;
+
         // 描き終えて、Core の結果を待っている線
         private bool hasPendingStroke;
         private string psSrc;
@@ -541,6 +547,9 @@ namespace ChalkDuel.Game.Log
                     hadHit[i] = false;
                     chargeSteps[i] = 0;
                 }
+                grabOpen = false;
+                grabHasPinch = false;
+                gfStance = gfTooClose = gfHolding = gfExtra = gfCancel = gfTooSlow = 0;
                 Begin("match_start");
                 j.Prop("difficulty", difficulty);
                 j.Prop("mode", s.Practice != null ? "practice" : "match");
@@ -574,6 +583,15 @@ namespace ChalkDuel.Game.Log
             Begin("match_end");
             j.Prop("result", result);
             WriteScore();
+            // 右側に2本目を置いた数：構えになった・近すぎた・持っている間・3本目・取り消した・遅すぎた
+            j.Key("grabFingers").BeginObject();
+            j.Prop("stance", gfStance);
+            j.Prop("tooClose", gfTooClose);
+            j.Prop("holding", gfHolding);
+            j.Prop("extra", gfExtra);
+            j.Prop("cancel", gfCancel);
+            j.Prop("tooSlow", gfTooSlow);
+            j.EndObject();
             j.Prop("sec", Now() - matchT0, 1);
             End();
             matchOpen = false;
@@ -644,6 +662,25 @@ namespace ChalkDuel.Game.Log
                             break;
                         case SimEventType.MatchEnd:
                             if (matchOpen) WriteMatchEnd(e.Who == 0 ? "win" : "lose");
+                            break;
+                        // ---- つかみ（自分が出したものだけ）----
+                        case SimEventType.GrabMiss:
+                            if (e.Who == 0) WriteGrab(s, "miss", e);
+                            break;
+                        case SimEventType.GrabDropped:
+                            if (e.Who == 0) WriteGrab(s, "dropped", e);
+                            break;
+                        case SimEventType.GrabHit:
+                            if (e.Who == 0)
+                            {
+                                grabOpen = true;
+                            }
+                            break;
+                        case SimEventType.Throw:
+                            if (e.Who == 0 && grabOpen) WriteGrab(s, "throw", e);
+                            break;
+                        case SimEventType.GrabBreak:
+                            if (e.Who == 0 && grabOpen) WriteGrab(s, "break", e);
                             break;
                         case SimEventType.Stroke:
                             if (e.Who == 0 && hasPendingStroke)
@@ -758,6 +795,7 @@ namespace ChalkDuel.Game.Log
                 case TouchRole.Stick: return "stick";
                 case TouchRole.Cam: return "cam";
                 case TouchRole.Pad: return "pad";
+                case TouchRole.Grab: return "grab";
             }
             return "idle";
         }
@@ -1123,6 +1161,101 @@ namespace ChalkDuel.Game.Log
             {
                 Fail(e);
             }
+        }
+
+        /// <summary>つかみの2本指：つまんで出した（Core の答えを待つ）か、出さずに離した（すぐ書く）</summary>
+        public void GrabPinch(GrabPinchInfo info)
+        {
+            if (!open) return;
+            try
+            {
+                gfStance++;
+                if (info.Result == "fired")
+                {
+                    grabPinch = info;
+                    grabHasPinch = true;
+                    return;
+                }
+                if (info.Result == "too-slow") gfTooSlow++;
+                else gfCancel++;
+                grabPinch = info;
+                grabHasPinch = true;
+                WriteGrab(sim, info.Result, default(SimEvent));
+            }
+            catch (Exception e)
+            {
+                Fail(e);
+            }
+        }
+
+        /// <summary>右側に2本目を置いたが構えにしなかった</summary>
+        public void GrabStray(string why)
+        {
+            if (!open) return;
+            if (why == "too-close") gfTooClose++;
+            else if (why == "holding") gfHolding++;
+            else gfExtra++;
+        }
+
+        /// <summary>
+        /// つかみ1回ぶんの "grab" の行。result は "cancel"・"too-slow"（指だけ）、"miss"・"dropped"（Core が出さなかった・外した）、
+        /// "throw"・"break"（つかんだあと）。
+        /// </summary>
+        private void WriteGrab(Sim s, string result, SimEvent e)
+        {
+            Begin("grab");
+            j.Prop("result", result);
+            if (grabHasPinch)
+            {
+                j.Prop("startDist", grabPinch.StartDist, 1);
+                j.Prop("shrink", grabPinch.Shrink, 3);
+                j.Prop("pinchMs", grabPinch.Ms, 1);
+                j.Prop("lateShrink", grabPinch.LateShrink);
+            }
+            else
+            {
+                j.PropNull("startDist");
+                j.PropNull("shrink");
+                j.PropNull("pinchMs");
+                j.PropNull("lateShrink");
+            }
+            bool tried = result == "miss" || result == "throw" || result == "break";
+            if (tried) j.Prop("hit", result != "miss");
+            else j.PropNull("hit");
+            if (result == "miss") j.Prop("missWhy", e.Reason.ToString());
+            else j.PropNull("missWhy");
+            Fighter me = s != null ? s.Fighters[0] : null;
+            bool held = (result == "throw" || result == "break") && me != null;
+            if (held)
+            {
+                j.Prop("holdMs", (result == "throw" ? me.GrabThrowTime : e.Value) * 1000.0, 1);
+                j.Prop("attacks", me.GrabAttacks);
+                j.Prop("recenterMs", me.GrabRecenterTime >= 0f ? me.GrabRecenterTime * 1000.0 : -1.0, 1);
+            }
+            else
+            {
+                j.PropNull("holdMs");
+                j.PropNull("attacks");
+                j.PropNull("recenterMs");
+            }
+            if (result == "throw")
+            {
+                j.Prop("throw", e.Throw.ToString().ToLowerInvariant());
+                j.Prop("throwMs", e.Value * 1000.0, 1);
+            }
+            else
+            {
+                j.PropNull("throw");
+                j.PropNull("throwMs");
+            }
+            j.Prop("brokeFree", result == "break");
+            if (result == "break") j.Prop("end", e.GrabEnd.ToString().ToLowerInvariant());
+            else j.PropNull("end");
+            j.Prop("canceled", result == "cancel" || result == "too-slow");
+            WriteSt(s != null, s != null ? Snap(0) : default(St));
+            End();
+            grabOpen = false;
+            grabHasPinch = false;
         }
 
         /// <summary>技の名前（記録用の英字）</summary>

@@ -41,6 +41,8 @@ HIT_SCALE = 1.15
 FLICK_SPEED = 650.0  # px/秒
 TAP_DIST = 14.0      # px
 HOLD_TIME = 0.30     # 秒
+PINCH_SHRINK = 0.35  # つかみ：2本の間がこの割合ちぢんだらつかむ（PadConfig.PINCH_SHRINK）
+PINCH_TIMEOUT = 0.6  # 秒（PadConfig.PINCH_TIMEOUT）
 
 
 def recognize(pts, sw, sh):
@@ -283,6 +285,7 @@ def report(lines):
 
     # ---- 技パッド ----
     pad_report(by)
+    grab_report(by)
 
     # ---- 3. ため ----
     h("3. ため（charge、who=player）")
@@ -375,6 +378,51 @@ def pad_report(by):
     sm = [m for m in pm if m.get("phase") == "fire" and m.get("stage") is not None]
     if sm:
         print("  出たスマッシュの段: " + stage_counts(sm))
+
+
+def grab_report(by):
+    """つかみ（grab の行：自分のつかみ1回ずつ）と、右側の2本目の指の数（match_end.grabFingers）。docs/thumb-pad-design.md の 9 章"""
+    gs = by["grab"]
+    h("つかみ（grab：右側の2本指）")
+    gf = Counter()
+    for m in by["match_end"]:
+        for k, v in (m.get("grabFingers") or {}).items():
+            gf[k] += v
+    if gf:
+        print("  右側の2本目: 構え {}  近すぎ {}  持っている間 {}  3本目 {}  取り消し {}  遅すぎ {}".format(
+            gf["stance"], gf["tooClose"], gf["holding"], gf["extra"], gf["cancel"], gf["tooSlow"]))
+    if not gs:
+        print("  （grab の行が無い）")
+        return
+    res = Counter(g.get("result") for g in gs)
+    print("  結果: " + "  ".join("{} {}".format(k, v) for k, v in res.most_common()))
+    tried = [g for g in gs if g.get("hit") is not None]
+    if tried:
+        hit = sum(1 for g in tried if g.get("hit"))
+        print("  当たった: {} / {}  外れた理由: {}".format(hit, len(tried),
+              "  ".join("{} {}".format(k, v) for k, v in Counter(g.get("missWhy") for g in tried if not g.get("hit")).items()) or "なし"))
+    withp = [g for g in gs if g.get("shrink") is not None]
+    if withp:
+        print("  置いたときの2本の間（CSS px）: " + spread([g["startDist"] for g in withp], nd=0))
+        print("  ちぢんだ割合: " + spread([g["shrink"] for g in withp], nd=2))
+        print("  かかった時間 pinchMs: " + spread([g["pinchMs"] for g in withp], nd=0))
+        near = [g for g in withp if g.get("result") in ("cancel", "too-slow") and g["shrink"] >= PINCH_SHRINK * 0.7]
+        late = [g for g in withp if g.get("lateShrink")]
+        print("  おしい取り消し（分け目の 70% 以上ちぢめた）{} 回 / 時間を過ぎてからちぢめた {} 回".format(len(near), len(late)))
+    held = [g for g in gs if g.get("holdMs") is not None]
+    if held:
+        print("  持っていた時間 holdMs: " + spread([g["holdMs"] for g in held], nd=0))
+        print("  つかみ攻撃の回数: " + spread([g.get("attacks", 0) for g in held], nd=0))
+        rc = [g["recenterMs"] for g in held if g.get("recenterMs", -1) >= 0]
+        if rc:
+            print("  スティックをまん中に戻すまで recenterMs: " + spread(rc, nd=0))
+        th = [g for g in held if g.get("result") == "throw"]
+        if th:
+            print("  投げた向き: " + "  ".join("{} {}".format(k, v) for k, v in Counter(g.get("throw") for g in th).items()))
+            print("  つかんでから投げるまで throwMs: " + spread([g["throwMs"] for g in th], nd=0))
+        br = [g for g in held if g.get("result") == "break"]
+        if br:
+            print("  ふりほどかれた: {} 回（{}）".format(len(br), "  ".join("{} {}".format(k, v) for k, v in Counter(g.get("end") for g in br).items())))
 
 
 def stage_counts(rows):

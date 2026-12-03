@@ -181,6 +181,102 @@ namespace ChalkDuel.Game
             moveFx.StageUp(e.Who, st);
         }
 
+        private float holdPulseT;
+
+        /// <summary>
+        /// つかみの手ごたえ（音・振動・カメラ・文字）。振動は自分（0）にかかわるときだけ。ヒットストップは Core がかける。
+        /// 振動の中身は Haptics の表（HapticCue）。エディタでは振動はなく、音と見た目だけ。
+        /// </summary>
+        private void GrabFeedback(SimEvent e)
+        {
+            bool me = e.Who == 0, onMe = e.Other == 0;
+            switch (e.Type)
+            {
+                case SimEventType.GrabStance:
+                    if (me && e.Value > 0.5f) Haptics.Play(HapticCue.StanceEnter);
+                    break;
+                case SimEventType.GrabMiss:
+                    sfx.Play("swing", 0.8f, me ? 1f : 0.6f); // 空を切る音だけ（振動なし）
+                    if (me) PadToast.Show("つかみ（はずれ）");
+                    break;
+                case SimEventType.GrabHit:
+                {
+                    sfx.Play("grab", Pitch(), 1f);
+                    Fighter g = Match.Fighters[e.Who];
+                    Fighter h = e.Other >= 0 ? Match.Fighters[e.Other] : null;
+                    if (h != null) fx.Dust(V(h.Pos, 1.1f), ViewConfig.C_CHALK, 6, 3f, 1f);
+                    if (me)
+                    {
+                        Haptics.Play(HapticCue.GrabHit);
+                        camJuice.Zoom(ViewConfig.GRAB_ZOOM_DEG); // ほんの少し寄る
+                        if (h != null) camJuice.Punch(new Vector3(h.Pos.x - g.Pos.x, 0f, h.Pos.z - g.Pos.z), ViewConfig.GRAB_PUNCH);
+                        PadToast.Show("つかんだ");
+                    }
+                    if (onMe)
+                    {
+                        Haptics.Play(HapticCue.GrabbedHit);
+                        PadToast.Show("つかまれた！");
+                    }
+                    holdPulseT = Haptics.HoldPulseInterval(1f); // つかんだ振動と重ならないように、1回目の脈は少しあと
+                    break;
+                }
+                case SimEventType.GrabAttack:
+                    if (me) Haptics.Play(HapticCue.GrabAttack); // 音・数字は Hit のできごとで出る
+                    break;
+                case SimEventType.Throw:
+                    sfx.Play("throw", Pitch(), 1f);
+                    if (me)
+                    {
+                        Haptics.Play(HapticCue.ThrowStart);
+                        PadToast.Show(ThrowLabel(e.Throw));
+                    }
+                    break;
+                case SimEventType.ThrowLand:
+                    sfx.Play("land", 0.9f, 1f);
+                    CamRig.Shake = Mathf.Max(CamRig.Shake, ViewConfig.SHAKE_BIG_LAND);
+                    fx.Dust(V(e.Pos), ColorOf(e.Who), 18, 7f, 3f);
+                    if (onMe || me) Haptics.Play(HapticCue.ThrowLand); // 投げた側（Other）は相手が落ちたとき。投げられた側も同じ重さで知らせる
+                    break;
+                case SimEventType.GrabBreak:
+                    sfx.Play("dash", 0.8f, 0.8f);
+                    if (me) PadToast.Show(e.GrabEnd == GrabEndReason.Timeout ? "はなした（時間切れ）" : "ふりほどかれた");
+                    if (onMe) PadToast.Show("ふりほどいた");
+                    break;
+                case SimEventType.EscapeInput:
+                    if (me) Haptics.Play(HapticCue.EscapeTick);
+                    break;
+                case SimEventType.GrabCancel:
+                    break;
+                case SimEventType.GrabDropped:
+                    if (me) PadToast.Show("つかみ（出せなかった）");
+                    break;
+            }
+        }
+
+        private static string ThrowLabel(ThrowDir d)
+        {
+            switch (d)
+            {
+                case ThrowDir.Forward: return "前投げ";
+                case ThrowDir.Back: return "後ろ投げ";
+                case ThrowDir.Left: return "左投げ";
+                case ThrowDir.Right: return "右投げ";
+            }
+            return "投げ";
+        }
+
+        /// <summary>自分が持っている間の脈（低くて弱い振動）。ふりほどかれる時間が近いほど間がつまる</summary>
+        private void HoldPulse(float dt)
+        {
+            Fighter p = Match.P1;
+            if (!p.Holding || dt <= 0f) return;
+            holdPulseT -= dt;
+            if (holdPulseT > 0f) return;
+            float frac = p.HoldFrac;
+            Haptics.Play(HapticCue.HoldPulse, 1f - frac);
+            holdPulseT = Haptics.HoldPulseInterval(frac);
+        }
+
         /// <summary>練習モード：気を減らさない／ふつう</summary>
         public void TogglePracticeKi()
         {
@@ -270,6 +366,7 @@ namespace ChalkDuel.Game
             if (running)
             {
                 Reader.ComboActive = Match.P1.ComboT > 0f; // 弱のコンボが続いている間は、技パッドの長押しにしない
+                Reader.Holding = Match.P1.Holding;         // 持っている間は、右側の2本目を構えにしない
                 Reader.Poll(CamRig);
                 acc += raw;
                 float maxAcc = MaxStepsPerFrame * Rules.STEP_DT;
@@ -315,6 +412,7 @@ namespace ChalkDuel.Game
                 // タッチ：ロックオン（メニューで OFF にしたときはエイム補助をタッチ用の数値で）
                 CamRig.TouchDevice = InputReader.TouchUI;
                 moveFx.Update(Match, stepping ? dt * Match.TimeScale : 0f);
+                HoldPulse(stepping ? raw : 0f);
                 CamRig.UpdatePlay(Match, dt, assist, Reader.LastMoveX, Reader.LastMoveZ, viewRnd);
                 camJuice.Apply(CamRig.Cam, Match, dt);
             }
@@ -551,6 +649,19 @@ namespace ChalkDuel.Game
                         break;
                     case SimEventType.MoveDropped:
                         if (e.Who == 0) PadToast.Show(PadToast.Label(e.Move, 0) + "（出せなかった）");
+                        break;
+                    // ---- つかみ（JS にない。docs/thumb-pad-design.md の 9 章）----
+                    case SimEventType.GrabStance:
+                    case SimEventType.GrabMiss:
+                    case SimEventType.GrabHit:
+                    case SimEventType.GrabAttack:
+                    case SimEventType.Throw:
+                    case SimEventType.ThrowLand:
+                    case SimEventType.GrabBreak:
+                    case SimEventType.EscapeInput:
+                    case SimEventType.GrabCancel:
+                    case SimEventType.GrabDropped:
+                        GrabFeedback(e);
                         break;
                 }
             }

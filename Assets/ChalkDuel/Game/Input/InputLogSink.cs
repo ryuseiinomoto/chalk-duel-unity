@@ -29,6 +29,23 @@ namespace ChalkDuel.Game.Inputs
         Cam,
         /// <summary>技パッド（右親指）</summary>
         Pad,
+        /// <summary>右側の2本目の指（つかみの構え）</summary>
+        Grab,
+    }
+
+    /// <summary>つかみの2本指の記録（docs/thumb-pad-design.md の 9 章）。長さは CSS ピクセル</summary>
+    public struct GrabPinchInfo
+    {
+        /// <summary>"fired"（つまんで出した）・"cancel"（ちぢめずに離した）・"too-slow"（時間を過ぎた）</summary>
+        public string Result;
+        /// <summary>2本目を置いたときの2本の間</summary>
+        public float StartDist;
+        /// <summary>いちばんちぢんだ割合（0〜1）</summary>
+        public float Shrink;
+        /// <summary>2本目を置いてから、出した・離したまで</summary>
+        public double Ms;
+        /// <summary>時間を過ぎてから分け目までちぢめた</summary>
+        public bool LateShrink;
     }
 
     /// <summary>技パッドの指1本ぶんの記録（docs/thumb-pad-design.md）。長さは CSS ピクセル、時間はミリ秒</summary>
@@ -91,5 +108,9 @@ namespace ChalkDuel.Game.Inputs
         void StrokeDropped();
         /// <summary>押した1回分・描いている線をすべて捨てた（メニュー・試合の始まりなど）</summary>
         void InputReset();
+        /// <summary>つかみの2本指：つまんで出した（Core の答えはこのあとのできごと）、または出さずに離した</summary>
+        void GrabPinch(GrabPinchInfo info);
+        /// <summary>右側に2本目を置いたが構えにしなかった（"too-close"・"holding"・"extra"）</summary>
+        void GrabStray(string why);
     }
 }
