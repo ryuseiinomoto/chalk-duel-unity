@@ -83,6 +83,7 @@ namespace ChalkDuel.PlayTests
             yield return null;
             yield return null;
             GameRoot root = Root();
+            root.SetTeamSize(1); // モードは PlayerPrefs に残るので、1対1 に戻す
             root.SetChara(CharaId.Ken);
             root.StartMatch(2);
             Assert.AreEqual(0, root.Paint.StampCount, "試合のはじめに床の塗料が消えていない");

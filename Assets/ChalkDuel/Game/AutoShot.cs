@@ -9,7 +9,7 @@ namespace ChalkDuel.Game
     /// <summary>
     /// 確かめ用の自動撮影（開発用）。アプリを `-chalkduel-autoshot 保存先` を付けて起動したときだけ動く。
     /// 文字やボタン（IMGUI）もふくめた画面を、タイトル → 試合（CPU どうし）→ メニュー → 結果 の順に PNG で保存して、アプリを閉じる。
-    /// `-chalkduel-skin chalk|sumi|neko` でスキンを、`-chalkduel-chara ken|yumi` でキャラを決められる。
+    /// `-chalkduel-skin chalk|sumi|neko` でスキンを、`-chalkduel-chara ken|yumi` でキャラを、`-chalkduel-element none|fire|ice|thunder` で剣の属性を決められる。
     /// </summary>
     public sealed class AutoShot : MonoBehaviour
     {
@@ -39,13 +39,21 @@ namespace ChalkDuel.Game
 
         private IEnumerator Start()
         {
+            // 自動撮影は裏で動かすので、音は出さない
+            AudioListener.volume = 0f;
+            // 窓が前に出ていなくても止まらないようにする（裏で動かすと、はじめの絵も出ないまま止まっていた）
+            Application.runInBackground = true;
             dir = DirFromArgs();
             Directory.CreateDirectory(dir);
             GameRoot root = GetComponent<GameRoot>();
             string skin = Arg("-chalkduel-skin");
             if (skin != null) Skins.Current = skin;
+            string element = Arg("-chalkduel-element");
+            if (element != null) Elements.Current = Elements.Parse(element);
             string chara = Arg("-chalkduel-chara");
-            if (chara != null) root.SetChara(chara == "yumi" ? CharaId.Yumi : CharaId.Ken);
+            if (chara != null) root.SetChara(CharaTable.FromKey(chara));
+            string mode = Arg("-chalkduel-mode"); // 1v1 か 2v2（付けなければ、アプリが覚えているモード）
+            if (mode != null) root.SetTeamSize(mode == "2v2" ? 2 : 1);
 
             yield return Wait(2f);
             yield return Shot("a1-title");

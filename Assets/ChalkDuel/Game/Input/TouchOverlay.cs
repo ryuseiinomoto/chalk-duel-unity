@@ -18,9 +18,6 @@ namespace ChalkDuel.Game.Inputs
         // 見た目の数値（JS: drawTouch）
         private const float ALPHA = 0.6f;          // u.globalAlpha = 0.6
         private const float LINE_W = 3f;           // u.lineWidth = 3（CSS ピクセル）
-        private const float ZONE_LINE_W = 1.5f;    // 描くエリアの線の太さ
-        private const float DASH = 6f, GAP = 8f;   // setLineDash([6, 8])
-        private const float ZONE_A_DRAWING = 0.2f, ZONE_A_READY = 0.55f, ZONE_A_NOT = 0.3f;
         private const float CHARGE_FILL_A = 0.5f;  // rgba(255,227,107,0.5)
         private const int MaxCachedTex = 24;
 
@@ -77,7 +74,7 @@ namespace ChalkDuel.Game.Inputs
             label.margin = new RectOffset(0, 0, 0, 0);
         }
 
-        /// <summary>JS: drawTouch</summary>
+        /// <summary>タッチの操作の絵（docs/thumb-pad-design.md）。ジャンプのボタン・スティック・技パッドの指の跡</summary>
         private void Draw(InputReader rd, Sim sim)
         {
             float sw = Screen.width, sh = Screen.height;
@@ -87,14 +84,16 @@ namespace ChalkDuel.Game.Inputs
             float s = Mathf.Clamp(Mathf.Min(cw, ch * ViewConfig.HUD_ASPECT) / ViewConfig.HUD_BASE, ViewConfig.HUD_MIN, ViewConfig.HUD_MAX) * k;
             float lw = LINE_W * k;
 
-            // ボタン
+            bool buttons = PadSettings.Mode == ControlMode.Button;
+            // ボタン（ジェスチャーはジャンプだけ。ボタン操作は 攻撃・ジャンプ・ダッシュ・ため）
             for (int i = 0; i < TouchLayout.ButtonCount; i++)
             {
                 Vector2 c;
                 float r;
                 TouchLayout.Button(i, sw, sh, out c, out r);
+                bool held = (i == TouchLayout.Charge && rd.ChargeButtonHeld) || (i == TouchLayout.Attack && buttons && rd.PadPhase != PadPhase.Idle);
+                if (held) Disc(c, r, A(i == TouchLayout.Charge ? cCharge : cDim, ALPHA)); // 押している間（ためは黄色）
                 Ring(c, r, lw, A(cChalk, ALPHA));
-                if (i == TouchLayout.Charge && rd.ChargeHeld) Disc(c, r, A(cCharge, ALPHA));
                 Txt(TouchLayout.Labels[i], c.x, c.y, Mathf.Max(11f * k, r * 0.42f), A(cChalk, ALPHA), TextAnchor.MiddleCenter);
             }
 
@@ -109,21 +108,74 @@ namespace ChalkDuel.Game.Inputs
             }
             else
             {
-                Txt("ここで移動", sw * 0.18f, sh * 0.78f, 16f * s, A(cDim, ALPHA), TextAnchor.MiddleCenter);
+                Txt("ここで移動（はじくとダッシュ）", sw * 0.18f, sh * 0.78f, 14f * s, A(cDim, ALPHA), TextAnchor.MiddleCenter);
             }
 
-            // 描くエリアの境目（この線より上に指で描くと技）
-            float zy = TouchLayout.DrawZoneY(sh);
-            bool ready = sim.P1.Ki >= Rules.SKILL_COST;
-            float za = rd.StrokeActive ? ZONE_A_DRAWING : ready ? ZONE_A_READY : ZONE_A_NOT;
-            Color zc = A(ready ? cP1 : cChalk, za);
-            float zw = Mathf.Max(1f, ZONE_LINE_W * k), dash = DASH * k, step = (DASH + GAP) * k;
-            for (float x = 0f; x < sw; x += step) Fill(new Rect(x, zy - zw / 2f, Mathf.Min(dash, sw - x), zw), zc);
-            if (!rd.StrokeActive)
+            // ボタン操作の案内（描いていないとき）。ボタンより上の、右側のまん中あたり
+            if (buttons)
             {
-                Txt(ready ? "↑ ここより上に指で描くと技！" : "↑ ここより上に描くと技（気が半分いる）",
-                    sw - 10f * k, zy - 11f * k, Mathf.Max(10f * k, 13f * s), zc, TextAnchor.MiddleRight);
+                if (!rd.StrokeActive && rd.PadTrail.Count == 0)
+                {
+                    float x = sw * (TouchLayout.STICK_ZONE + 1f) * 0.5f;
+                    float size = Mathf.Max(10f * k, 12f * s);
+                    Color hc = A(cDim, ALPHA);
+                    bool ok = sim.P1.Ki >= Rules.SKILL_COST;
+                    Txt("右側をなぞると気の技：まっすぐ・まる・ジグザグ", x, sh * 0.30f, size, hc, TextAnchor.MiddleCenter);
+                    Txt(ok ? "（今出せる！）" : "（気が半分いる。「ため」を押したままでたまる）", x, sh * 0.30f + size * 1.7f, size, ok ? A(cP1, ALPHA) : hc, TextAnchor.MiddleCenter);
+                }
+                DrawTrail(rd.PadTrail, k);
+                return;
             }
+
+            // 技パッドの案内（指を置いていないとき）
+            if (rd.PadPhase == PadPhase.Idle && rd.PadTrail.Count == 0 && !rd.StrokeActive)
+            {
+                float x = sw * (TouchLayout.STICK_ZONE + 1f) * 0.5f;
+                float size = Mathf.Max(10f * k, 12f * s);
+                Color hc = A(cDim, ALPHA);
+                Txt("タップ＝弱　なでる＝強　はじく＝スマッシュ", x, sh * 0.52f, size, hc, TextAnchor.MiddleCenter);
+                Txt(sim.P1.Ki >= Rules.SKILL_COST ? "長押し＝ため　長押しして描く＝技（まる・ジグザグはなぞるだけでも）" : "長押し＝ため（描く技は気が半分いる）", x, sh * 0.52f + size * 1.7f, size, hc, TextAnchor.MiddleCenter);
+            }
+
+            // 長押しのため中
+            if (rd.PadCharging && rd.PadTrail.Count > 0)
+            {
+                Vector3 last = rd.PadTrail[rd.PadTrail.Count - 1];
+                float pr = 26f * k * (1f + 0.08f * Mathf.Sin(Time.unscaledTime * 12f));
+                Disc(new Vector2(last.x, last.y), pr, A(cCharge, ALPHA));
+            }
+
+            // 指の跡（すぐ消える）
+            DrawTrail(rd.PadTrail, k);
+        }
+
+        /// <summary>技パッドの指の跡。古いところほどうすく細い</summary>
+        private void DrawTrail(List<Vector3> trail, float k)
+        {
+            int n = trail.Count;
+            if (n == 0) return;
+            float now = Time.unscaledTime;
+            float w0 = 5f * k;
+            Matrix4x4 keep = GUI.matrix;
+            for (int i = 1; i < n; i++)
+            {
+                Vector3 a = trail[i - 1], b = trail[i];
+                float life = 1f - Mathf.Clamp01((now - b.z) / InputReader.TrailLife);
+                if (life <= 0f) continue;
+                Vector2 pa = new Vector2(a.x, a.y), pb = new Vector2(b.x, b.y);
+                Vector2 d = pb - pa;
+                float len = d.magnitude;
+                if (len < 0.5f) continue;
+                float w = Mathf.Max(1f, w0 * (0.4f + 0.6f * life));
+                float ang = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+                GUI.matrix = keep;
+                GUIUtility.RotateAroundPivot(ang, pa);
+                Fill(new Rect(pa.x, pa.y - w / 2f, len + w * 0.5f, w), A(cChalk, 0.45f * life));
+            }
+            GUI.matrix = keep;
+            Vector3 last = trail[n - 1];
+            float ll = 1f - Mathf.Clamp01((now - last.z) / InputReader.TrailLife);
+            if (ll > 0f) Disc(new Vector2(last.x, last.y), 6f * k, A(cChalk, 0.5f * ll));
         }
 
         private static Color A(Color c, float a)

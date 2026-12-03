@@ -92,6 +92,7 @@ namespace ChalkDuel.PlayTests
             yield return null;
             GameRoot root = Object.FindAnyObjectByType<GameRoot>();
             Assert.IsNotNull(root);
+            root.SetTeamSize(1); // モードは PlayerPrefs に残るので、1対1 に戻す
             root.SetChara(CharaId.Ken);
             root.StartMatch(0);
             yield return WaitSteps(root, 80); // はじめの無敵（点滅）が終わるまで

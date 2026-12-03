@@ -9,7 +9,9 @@ namespace ChalkDuel.Core
         /// </summary>
         private void UpdateFighter(Fighter f, FighterInput inp, float dt)
         {
-            Fighter o = Fighters[1 - f.Id];
+            // つかみの最中（つかんでいる・つかまれている）は、つかみの相手を相手にする。2対2 で近くにほかの人がいても入れかわらない。
+            // 1対1 ではどちらも「1 - 自分」なので今までと同じ。GrabPartner は null を返さない（いなければ FoeOf）
+            Fighter o = f.InGrab ? GrabPartner(f) : FoeOf(f);
             f.AtkCd = M.Max(0f, f.AtkCd - dt);
             f.ComboT = M.Max(0f, f.ComboT - dt);
             f.Swing = M.Max(0f, f.Swing - dt);
@@ -20,6 +22,9 @@ namespace ChalkDuel.Core
             f.Shield = M.Max(0f, f.Shield - dt);
             f.Flash = M.Max(0f, f.Flash - dt);
             f.AirCd = M.Max(0f, f.AirCd - dt);
+            // 技パッド（JS にない）。新しい入力を使わなければずっと 0 のまま
+            f.Lag = M.Max(0f, f.Lag - dt);
+            f.DashAtkT = M.Max(0f, f.DashAtkT - dt);
 
             // KO されたキャラ：重力なし。速さは高さの向きもふくめて 1 回ごとに 0.9 倍
             if (f.Ko)
@@ -34,13 +39,42 @@ namespace ChalkDuel.Core
             if (!RoundOver) f.Ki = M.Min(Rules.KI_MAX, f.Ki + Rules.KI_REGEN * dt);
             // 動けない：ひるみ中、または「ラウンド N」の表示中
             bool busy = f.Stun > 0f || (RoundTimer > 0f && !RoundOver);
-            f.Charging = !busy && inp.Charge && f.OnGround && f.DashT <= 0f;
+            // つかみ（JS にない。Combat/Sim.Grab.cs）。新しい入力を使わなければ、ここには入らない
+            if (f.InGrab || f.GrabStance || f.GrabBufT > 0f || inp.GrabStance || inp.GrabTry || inp.GrabCancel)
+            {
+                if (UpdateGrab(f, o, ref inp, busy, dt)) return;
+            }
+            // 技のすき・スマッシュのため中（JS にない。新しい入力を使わなければいつも false）
+            bool moveLock = f.Lag > 0f || f.SmashMove != GroundMove.None || f.PendMove != GroundMove.None;
+            f.Charging = !busy && !moveLock && inp.Charge && f.OnGround && f.DashT <= 0f;
             if (f.Charging) f.Ki = M.Min(Rules.KI_MAX, f.Ki + Rules.CHARGE_RATE * dt);
+            // 気ための段（技パッドの長押し。見た目と手ごたえだけ。JS にない。入力の段が 0 ならいつも 0）
+            int ks = f.Charging ? inp.Stage : 0;
+            if (ks > f.ChargeStage)
+            {
+                SimEvent se = SimEvent.Make(SimEventType.ChargeStage, f.Id, f.Pos);
+                se.Value = ks;
+                Emit(se);
+            }
+            f.ChargeStage = ks;
 
             float toO = M.Atan2(o.Pos.x - f.Pos.x, o.Pos.z - f.Pos.z);
             float dO = Vec3.Distance(f.Pos, o.Pos);
 
-            if (!busy && !f.Charging)
+            // 「出るまで」の間の技（墨。JS にない。剣士・弓使いはずっと None）
+            if (f.PendMove != GroundMove.None)
+            {
+                UpdatePending(f, o, toO, dO);
+                moveLock = f.Lag > 0f || f.SmashMove != GroundMove.None || f.PendMove != GroundMove.None;
+            }
+
+            if (f.SmashMove != GroundMove.None || f.BufMove != GroundMove.None)
+            {
+                UpdateMoves(f, o, inp, busy, toO, dO, dt);
+                moveLock = f.Lag > 0f || f.SmashMove != GroundMove.None || f.PendMove != GroundMove.None;
+            }
+
+            if (!busy && !f.Charging && !moveLock)
             {
                 if (inp.Jump)
                 {
@@ -75,6 +109,7 @@ namespace ChalkDuel.Core
                     f.DashT = Rules.DASH_TIME;
                     f.DashCd = Rules.DASH_CD;
                     f.DashesThisRound++;
+                    f.DashAtkT = Rules.DASH_TIME + Rules.DASH_ATK_AFTER; // JS にない（技パッドのダッシュ攻撃）
                     Emit(SimEvent.Make(SimEventType.Dash, f.Id, f.Pos));
                     if (f.Id == 0 && !CpuP1 && f.DashesThisRound <= Rules.DASH_POPUP_COUNT) Popup(f, "ダッシュ！（一瞬むてき）", ColorOf(f), 20f);
                 }
@@ -82,11 +117,19 @@ namespace ChalkDuel.Core
                 if (f.DashT <= 0f)
                 {
                     float spd = f.Swing > 0f ? Rules.SWING_MOVE : Rules.MOVE;
+                    float wm = CharaTable.WalkMul(f.Chara); // 墨は遅い（ほかは 1 で変わらない）
+                    if (wm != 1f) spd *= wm;
+                    if (f.GrabStance) spd *= Rules.GRAB_STANCE_SPEED_MUL; // つかみの構えは遅い（JS にない）
                     float ctrl = f.OnGround ? Rules.CTRL_GROUND : Rules.CTRL_AIR;
                     float k = M.Min(1f, dt * ctrl);
                     f.Vel.x += (inp.Mx * spd - f.Vel.x) * k;
                     f.Vel.z += (inp.Mz * spd - f.Vel.z) * k;
-                    if (M.Hypot(inp.Mx, inp.Mz) > Rules.TURN_MIN_INPUT && f.Swing <= 0f)
+                    if (f.GrabStance)
+                    {
+                        // つかみの構えの間は相手の方を向く（JS にない）
+                        f.Yaw += M.WrapAngle(toO - f.Yaw) * M.Min(1f, dt * Rules.TURN_RATE);
+                    }
+                    else if (M.Hypot(inp.Mx, inp.Mz) > Rules.TURN_MIN_INPUT && f.Swing <= 0f)
                     {
                         float want = M.Atan2(inp.Mx, inp.Mz);
                         float dy = M.WrapAngle(want - f.Yaw);
@@ -95,8 +138,9 @@ namespace ChalkDuel.Core
                     }
                 }
             }
-            else if (f.Charging)
+            else if (f.Charging || (!busy && f.SmashMove != GroundMove.None))
             {
+                // ため中（スマッシュのため中も同じ。JS にない）
                 f.Vel.x *= Rules.CHARGE_DAMP;
                 f.Vel.z *= Rules.CHARGE_DAMP;
             }
@@ -116,15 +160,22 @@ namespace ChalkDuel.Core
                     f.Vel.y = 0f;
                     f.Pos.y = 0f;
                     Emit(SimEvent.Make(SimEventType.Land, f.Id, f.Pos));
+                    if (f.Thrown) ThrowLanded(f); // 投げられた側が落ちた（JS にない）
                     if (f.BigJump)
                     {
                         // 大ジャンプの着地：横と奥で 3.6 より近く、相手が低いと 14 ダメージ
                         f.BigJump = false;
                         Emit(SimEvent.Make(SimEventType.BigLand, f.Id, f.Pos));
-                        if (Vec3.DistXZ(f.Pos, o.Pos) < Rules.BIG_LAND_RANGE && o.Pos.y < Rules.BIG_LAND_MAX_Y)
+                        // 相手チームで近くにいる全員に当たる（1対1 では相手は1人）
+                        for (int k = 0; k < Fighters.Length; k++)
                         {
-                            Vec3 kb = new Vec3((o.Pos.x - f.Pos.x) * Rules.BIG_LAND_KB, Rules.BIG_LAND_UP, (o.Pos.z - f.Pos.z) * Rules.BIG_LAND_KB);
-                            Damage(o.Id, f.Id, Rules.BIG_LAND_DMG, true, kb, HitKind.Land);
+                            Fighter g = Fighters[k];
+                            if (TeamOf(g.Id) == TeamOf(f.Id)) continue;
+                            if (Vec3.DistXZ(f.Pos, g.Pos) < Rules.BIG_LAND_RANGE && g.Pos.y < Rules.BIG_LAND_MAX_Y)
+                            {
+                                Vec3 kb = new Vec3((g.Pos.x - f.Pos.x) * Rules.BIG_LAND_KB, Rules.BIG_LAND_UP, (g.Pos.z - f.Pos.z) * Rules.BIG_LAND_KB);
+                                Damage(g.Id, f.Id, Rules.BIG_LAND_DMG, true, kb, HitKind.Land);
+                            }
                         }
                     }
                 }
@@ -139,13 +190,18 @@ namespace ChalkDuel.Core
                 f.Pos.x *= lim / r;
                 f.Pos.z *= lim / r;
             }
-            // 2人の押し合い（自分だけ半分動く。相手は相手の番で動く）
-            float sep = Vec3.DistXZ(f.Pos, o.Pos);
-            if (sep < Rules.PUSH_DIST && sep > 0f && !o.Ko && M.Abs(f.Pos.y - o.Pos.y) < Rules.PUSH_MAX_DY)
+            // 押し合い（自分だけ半分動く。相手は相手の番で動く）。チーム戦では味方とも押し合う
+            for (int k = 0; k < Fighters.Length; k++)
             {
-                float p = (Rules.PUSH_DIST - sep) / 2f;
-                f.Pos.x -= (o.Pos.x - f.Pos.x) / sep * p;
-                f.Pos.z -= (o.Pos.z - f.Pos.z) / sep * p;
+                Fighter g = Fighters[k];
+                if (g == f) continue;
+                float sep = Vec3.DistXZ(f.Pos, g.Pos);
+                if (sep < Rules.PUSH_DIST && sep > 0f && !g.Ko && !IsAbsent(g) && !IsAbsent(f) && M.Abs(f.Pos.y - g.Pos.y) < Rules.PUSH_MAX_DY)
+                {
+                    float p = (Rules.PUSH_DIST - sep) / 2f;
+                    f.Pos.x -= (g.Pos.x - f.Pos.x) / sep * p;
+                    f.Pos.z -= (g.Pos.z - f.Pos.z) / sep * p;
+                }
             }
             f.Walk += M.Hypot(f.Vel.x, f.Vel.z) * dt * Rules.WALK_RATE;
         }

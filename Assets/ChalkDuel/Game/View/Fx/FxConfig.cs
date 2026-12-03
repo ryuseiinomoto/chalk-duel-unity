@@ -127,5 +127,32 @@ namespace ChalkDuel.Game.View
         /// <summary>同じ側の当たりが、この秒より短い間に続いたら「〇ヒット」（本当の時間）</summary>
         public const float COMBO_GAP = 1.1f;
         public const float COMBO_POPUP_SIZE = 26f, COMBO_POPUP_GROW = 4f, COMBO_POPUP_LIFE = 0.9f, COMBO_POPUP_Y = 3.1f;
+
+        // ---- 見た目「マンガ」（MangaLook と Shaders/MangaLook）。明るさは見た目の明るさ（sRGB、0〜1）----
+        // 2026-12-03：白黒＋チームの色だけ → 「色がぼやけて見にくい・エフェクトが見づらい」でカラーに変えた
+        /// <summary>画面の高さを網点の何列ぶんにするか（720 の高さで 1 つ約 7.6 px）</summary>
+        public const float MANGA_DOT_ROWS = 95f;
+        /// <summary>網点の間かくの下限（px。小さい画面でつぶれないように）</summary>
+        public const float MANGA_DOT_MIN_PX = 3f;
+        /// <summary>網点の丸の大きさの倍率（1.15 で、いちばん暗いところで丸どうしがつながる）</summary>
+        public const float MANGA_DOT_SIZE = 1.15f;
+        /// <summary>網点が出はじめる明るさ（これより明るい床や壁には網点を置かない）と、いちばん濃くなる明るさ</summary>
+        public const float MANGA_SHADE_START = 0.42f, MANGA_SHADE_FULL = 0.08f;
+        /// <summary>網点の濃さ（1 で墨そのもの。下げると影の色がすける）</summary>
+        public const float MANGA_DOT_ALPHA = 0.7f;
+        /// <summary>明るさの帯の数と、帯の境めのなめらかさ（0〜0.5。0 でぱきっと分かれる）</summary>
+        public const float MANGA_BANDS = 4f, MANGA_BAND_SOFT = 0.12f;
+        /// <summary>鮮やかさの倍率（1 で元のまま）</summary>
+        public const float MANGA_SAT_BOOST = 1.35f;
+        /// <summary>光るもの（技・属性・レア武器）とみなす明るさと鮮やかさ。こえたところは元の色をそのまま残す</summary>
+        public const float MANGA_GLOW_VAL = 0.82f, MANGA_GLOW_SAT = 0.45f;
+        /// <summary>線の太さ（画面の高さ 1 px あたり。1080 で 1.5 px）</summary>
+        public const float MANGA_LINE_PER_PX = 1f / 720f;
+        /// <summary>近いもの（キャラ）の線の太さの倍率と、倍率が 1 に戻る距離（m）</summary>
+        public const float MANGA_LINE_NEAR_MUL = 1.8f, MANGA_LINE_NEAR_DIST = 14f;
+        /// <summary>線になる奥行きの差（奥行きの逆数の 2 回の差を、その点の奥行きの逆数で割ったもの）</summary>
+        public const float MANGA_EDGE = 0.06f;
+        /// <summary>墨の色</summary>
+        public const uint MANGA_INK = 0x121214;
     }
 }

@@ -121,5 +121,16 @@ namespace ChalkDuel.Tests
             GestureResult r = Gesture.Recognize(pts, W, H);
             Assert.AreEqual(GestureType.None, r.Type);
         }
+
+        /// <summary>ジグザグは角の数も返す（技パッドで長押しせずに描いた線の見分けに使う）。行って戻っただけは角1つ</summary>
+        [Test]
+        public void Zigzag_ReturnsCorners()
+        {
+            GestureResult z = Gesture.Recognize(Zigzag(), W, H);
+            Assert.AreEqual(GestureType.Zigzag, z.Type);
+            Assert.GreaterOrEqual(z.Corners, 2);
+            GestureResult back = Gesture.Recognize(Polyline(4f, 300, 400, 700, 400, 320, 400), W, H);
+            if (back.Type == GestureType.Zigzag) Assert.Less(back.Corners, 2, "行って戻っただけは角1つ");
+        }
     }
 }

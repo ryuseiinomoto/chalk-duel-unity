@@ -5,7 +5,7 @@ using UnityEngine;
 namespace ChalkDuel.Game.View
 {
     /// <summary>
-    /// 弾・矢・いなずま・粒の見た目（JS: effects.js と update.js の見た目の部分）。
+    /// 弾・矢・いなずま・粒の見た目（JS: effects.js と update.js の見た目の部分）。チョーク砲といなずまは Fx/KiFx（光の見た目）。
     /// Core の弾といなずまを番号（Id）で形と結びつけ、毎コマ位置を写す。
     /// 見た目の乱数は System.Random（Core の乱数とは別）。
     /// </summary>
@@ -15,12 +15,8 @@ namespace ChalkDuel.Game.View
         {
             public GameObject Go;
             public int Owner;
-        }
-
-        private sealed class BoltVis
-        {
-            public Transform Ring;
-            public Transform Line;
+            /// <summary>チョーク砲のときだけ（Fx/KiBeam）</summary>
+            public KiBeam Beam;
         }
 
         private struct Particle
@@ -33,17 +29,20 @@ namespace ChalkDuel.Game.View
 
         private readonly Transform root;
         private readonly Dictionary<int, BulletVis> bullets = new Dictionary<int, BulletVis>();
-        private readonly Dictionary<int, BoltVis> bolts = new Dictionary<int, BoltVis>();
+        private readonly Dictionary<int, KiBolt> bolts = new Dictionary<int, KiBolt>();
         private readonly HashSet<int> alive = new HashSet<int>();
         private readonly List<int> dead = new List<int>();
         private readonly List<Particle> particles = new List<Particle>();
         private readonly Stack<Transform> freeParts = new Stack<Transform>();
         private readonly System.Random rnd = new System.Random();
+        /// <summary>気の技の火の粉（砲の尾・いなずま）</summary>
+        private readonly KiSparks kiSparks;
 
         public EffectsView(Transform parent)
         {
             root = new GameObject("Effects").transform;
             root.SetParent(parent, false);
+            kiSparks = new KiSparks(root);
         }
 
         private float Rand(float a, float b)
@@ -53,7 +52,7 @@ namespace ChalkDuel.Game.View
 
         private static uint OwnerColor(int owner)
         {
-            return owner == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2;
+            return (owner & 1) == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2; // 色はチームで決まる
         }
 
         /// <summary>弾といなずまを Core に合わせる。running = Core が進んでいる（止めていない）</summary>
@@ -70,9 +69,18 @@ namespace ChalkDuel.Game.View
                 {
                     v = new BulletVis();
                     bool arrow = b.Kind == HitKind.Arrow;
-                    v.Go = Prim.Make(arrow ? PrimitiveType.Cube : PrimitiveType.Sphere, root, Prim.Hex(OwnerColor(b.Owner)), arrow ? "Arrow" : "Bullet");
-                    if (arrow) v.Go.transform.localScale = new Vector3(ViewConfig.ARROW_THICK, ViewConfig.ARROW_THICK, ViewConfig.ARROW_LEN);
-                    else v.Go.transform.localScale = Vector3.one * (b.R * 2f);
+                    if (b.Kind == HitKind.Line)
+                    {
+                        // チョーク砲：光の弾（芯・光・尾）。当たりの大きさ b.R はそのまま
+                        v.Beam = new KiBeam(root, new Vector3(b.Pos.x, b.Pos.y, b.Pos.z), b.R, Prim.Hex(OwnerColor(b.Owner)));
+                        v.Go = v.Beam.Go;
+                    }
+                    else
+                    {
+                        v.Go = Prim.Make(arrow ? PrimitiveType.Cube : PrimitiveType.Sphere, root, Prim.Hex(OwnerColor(b.Owner)), arrow ? "Arrow" : "Bullet");
+                        if (arrow) v.Go.transform.localScale = new Vector3(ViewConfig.ARROW_THICK, ViewConfig.ARROW_THICK, ViewConfig.ARROW_LEN);
+                        else v.Go.transform.localScale = Vector3.one * (b.R * 2f);
+                    }
                     v.Owner = b.Owner;
                     bullets[b.Id] = v;
                 }
@@ -80,9 +88,15 @@ namespace ChalkDuel.Game.View
                 {
                     // はね返して持ち主が変わった：色を変える
                     v.Owner = b.Owner;
-                    v.Go.GetComponent<Renderer>().sharedMaterial = Prim.Mat(Prim.Hex(OwnerColor(b.Owner)));
+                    if (v.Beam != null) v.Beam.SetTeam(Prim.Hex(OwnerColor(b.Owner)), new Vector3(b.Pos.x, b.Pos.y, b.Pos.z));
+                    else v.Go.GetComponent<Renderer>().sharedMaterial = Prim.Mat(Prim.Hex(OwnerColor(b.Owner)));
                 }
                 Vector3 pos = new Vector3(b.Pos.x, b.Pos.y, b.Pos.z);
+                if (v.Beam != null)
+                {
+                    v.Beam.Sync(pos, new Vector3(b.V.x, b.V.y, b.V.z), running ? Time.deltaTime : 0f, timeMs / 1000f, kiSparks, rnd);
+                    continue; // チョークの粉の代わりに火の粉（KiBeam が出す）
+                }
                 v.Go.transform.localPosition = pos;
                 if (b.Kind == HitKind.Arrow)
                 {
@@ -95,65 +109,39 @@ namespace ChalkDuel.Game.View
             foreach (KeyValuePair<int, BulletVis> kv in bullets) if (!alive.Contains(kv.Key)) dead.Add(kv.Key);
             for (int i = 0; i < dead.Count; i++)
             {
-                Object.Destroy(bullets[dead[i]].Go);
+                DestroyBullet(bullets[dead[i]]);
                 bullets.Remove(dead[i]);
             }
 
-            // ---- いなずま ----
+            // ---- いなずま（Fx/KiBolt：予告の輪 → 枝分かれする稲妻・床の光）----
             alive.Clear();
+            float dt = running ? Time.deltaTime : 0f;
             for (int i = 0; i < sim.Bolts.Count; i++)
             {
                 Bolt b = sim.Bolts[i];
                 alive.Add(b.Id);
-                BoltVis v;
+                KiBolt v;
                 if (!bolts.TryGetValue(b.Id, out v))
                 {
-                    v = new BoltVis();
-                    v.Ring = Prim.Ring(root, "BoltRing", (ViewConfig.BOLT_RING_IN + ViewConfig.BOLT_RING_OUT) / 2f,
-                        ViewConfig.BOLT_RING_OUT - ViewConfig.BOLT_RING_IN, 40, Prim.Hex(ViewConfig.C_BOLT), 0);
-                    v.Ring.localPosition = new Vector3(b.X, ViewConfig.BOLT_RING_Y, b.Z);
-                    v.Ring.localScale = new Vector3(1f, 0.1f, 1f); // 平たくする（見た目だけ）
+                    v = new KiBolt(root, b.X, b.Z, Prim.Hex(OwnerColor(b.Owner)));
                     bolts[b.Id] = v;
                 }
-                if (!b.Struck)
-                {
-                    // 予告の輪の点滅（JS は不透明度。ここでは出す・消す）
-                    bool on = Mathf.Sin(timeMs / ViewConfig.BOLT_RING_BLINK_MS) > -0.5f; // しきい値は見た目だけ
-                    if (v.Ring.gameObject.activeSelf != on) v.Ring.gameObject.SetActive(on);
-                }
-                else
-                {
-                    if (!v.Ring.gameObject.activeSelf) v.Ring.gameObject.SetActive(true);
-                    if (v.Line == null) v.Line = MakeBoltLine(b.X, b.Z);
-                }
+                if (!b.Struck) v.SyncWarn(b.T / Rules.BOLT_DELAY, timeMs / 1000f, dt, kiSparks, rnd);
+                else v.SyncStrike(b.Flash / Rules.BOLT_FLASH, kiSparks, rnd);
             }
             dead.Clear();
-            foreach (KeyValuePair<int, BoltVis> kv in bolts) if (!alive.Contains(kv.Key)) dead.Add(kv.Key);
+            foreach (KeyValuePair<int, KiBolt> kv in bolts) if (!alive.Contains(kv.Key)) dead.Add(kv.Key);
             for (int i = 0; i < dead.Count; i++)
             {
-                BoltVis v = bolts[dead[i]];
-                Object.Destroy(v.Ring.gameObject);
-                if (v.Line != null) Object.Destroy(v.Line.gameObject);
+                bolts[dead[i]].Destroy();
                 bolts.Remove(dead[i]);
             }
         }
 
-        /// <summary>空から落ちるいなずまの線（JS: 高さ 16 から 2 ずつ下がり、横に ±0.8 ずれる）</summary>
-        private Transform MakeBoltLine(float x, float z)
+        private static void DestroyBullet(BulletVis v)
         {
-            Transform g = new GameObject("BoltLine").transform;
-            g.SetParent(root, false);
-            List<Vector3> pts = new List<Vector3>();
-            for (float y = ViewConfig.BOLT_TOP; y > 0f; y -= ViewConfig.BOLT_STEP)
-                pts.Add(new Vector3(x + Rand(-ViewConfig.BOLT_JITTER, ViewConfig.BOLT_JITTER), y, z + Rand(-ViewConfig.BOLT_JITTER, ViewConfig.BOLT_JITTER)));
-            pts.Add(new Vector3(x, 0f, z));
-            Color c = Prim.Hex(ViewConfig.C_BOLT);
-            for (int i = 1; i < pts.Count; i++)
-            {
-                GameObject s = Prim.Make(PrimitiveType.Cube, g, c, "Seg");
-                Prim.PlaceBeam(s.transform, pts[i - 1], pts[i], ViewConfig.BOLT_TUBE * 2f);
-            }
-            return g;
+            if (v.Beam != null) v.Beam.Destroy();
+            else Object.Destroy(v.Go);
         }
 
         /// <summary>粒を出す（JS: dust(p, color, n, spd, up)）</summary>
@@ -178,6 +166,7 @@ namespace ChalkDuel.Game.View
         /// <summary>粒を動かす（JS: updateParticles。本当の時間で進む）</summary>
         public void UpdateDust(float rawDt)
         {
+            kiSparks.Update(rawDt);
             int n = 0;
             for (int i = 0; i < particles.Count; i++)
             {
@@ -207,14 +196,11 @@ namespace ChalkDuel.Game.View
         /// <summary>試合が変わったときに全部消す</summary>
         public void Clear()
         {
-            foreach (KeyValuePair<int, BulletVis> kv in bullets) Object.Destroy(kv.Value.Go);
+            foreach (KeyValuePair<int, BulletVis> kv in bullets) DestroyBullet(kv.Value);
             bullets.Clear();
-            foreach (KeyValuePair<int, BoltVis> kv in bolts)
-            {
-                Object.Destroy(kv.Value.Ring.gameObject);
-                if (kv.Value.Line != null) Object.Destroy(kv.Value.Line.gameObject);
-            }
+            foreach (KeyValuePair<int, KiBolt> kv in bolts) kv.Value.Destroy();
             bolts.Clear();
+            kiSparks.Clear();
             for (int i = 0; i < particles.Count; i++)
             {
                 particles[i].T.gameObject.SetActive(false);

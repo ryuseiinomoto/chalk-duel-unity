@@ -9,6 +9,7 @@
 
 - Unity 6.3 LTS（6000.3.29f1）・URP で、タイトルから試合・結果まで遊べる。ルールは Web 版 v0.12.6 と同じになるのを、JS と並べて動かして確かめた（EditMode 38 テスト）
 - 見た目は Web 版を超えて、本物らしい教室と黒板・チョークの人形にした。当てたところ（床と体）に当てた側の色の塗料が残る
+- 試合のあとに、ごくまれにレア武器（黄金・鬼火・虹。武器の見た目だけ）が手に入る。手に入れたものはタイトルで付けられる（Unity 版だけ。くわしくは Assets/ChalkDuel/README.md）
 - スマホのタッチ操作と、作り直した効果音は書いたが、iPhone の実機ではまだ確かめていない
 - 写したもの・まだのもの：[Assets/ChalkDuel/README.md](Assets/ChalkDuel/README.md)
 
@@ -33,8 +34,18 @@
 
 - [docs/unity-migration-plan.md](docs/unity-migration-plan.md)：Unity 移行の進め方。7章が、Unity 版だけのリポジトリにしたときの決めごと
 - [docs/unity-porting-map.md](docs/unity-porting-map.md)：Web 版のどこが Unity 版のどこになるかの対応表と、数値の一覧
+- [docs/team-battle-spec.md](docs/team-battle-spec.md)：2対2 のチーム戦（Unity 版だけ）の仕様
 - [docs/ranged-character-spec.md](docs/ranged-character-spec.md)：弓使い（遠距離キャラ）の設計書
+- [docs/titles-spec.md](docs/titles-spec.md)：称号（通算 10・100・1000 勝）の決まり
+- [docs/progress-spec.md](docs/progress-spec.md)：ポイント・セーブ・武器のレベル（Unity 版だけの機能）の設計書
+- [docs/ios-device-build.md](docs/ios-device-build.md)：ほかの Mac から iPhone に入れる手順（Xcode のサインイン、取ってくる枝、`tools/ios-build.sh device --run`、よくある失敗）
 - [docs/logging-design.md](docs/logging-design.md)：Web 版のプレイログで何を取っているか（Unity 版の記録を作るときの参考）
+
+## ブランチの流れ
+
+- **`dev` が作業の本線**。新しいブランチは `dev` から切って、PR も `dev` に向けて出す
+- `main` は「ある程度まとまって遊べる版」。`dev` に変更がたまったら、`dev` → `main` の PR でまとめて入れる
+- `main` に直接 PR を出したり push したりはしない
 
 ## 確認のしかた（PR を出す前）
 
@@ -53,3 +64,4 @@ PR には、この表と「手で確かめたこと」（エディタで Play・
 - フォント：M PLUS Rounded 1c（Copyright 2016 The Rounded M+ Project Authors）。[SIL Open Font License 1.1](Assets/ChalkDuel/Resources/Fonts/OFL.txt)。`Assets/ChalkDuel/Resources/Fonts/` に入れてある
 - スキン「ねこ耳パーカー」のモデル：`VRM1_Constraint_Twist_Sample` (c) 2022 pixiv Inc.、[VRM Public License 1.0](https://vrm.dev/licenses/1.0/)。配布元は [vrm-c/vrm-specification](https://github.com/vrm-c/vrm-specification/tree/master/samples/VRM1_Constraint_Twist_Sample)。Web 版と同じファイル（絵を小さくしたもの）を `Assets/ChalkDuel/Art/Avatar/Resources/Avatar/girl.vrm` に入れてある。髪と目の色はゲームの中で変えている
 - [UniVRM](https://github.com/vrm-c/UniVRM) v0.131.4（`com.vrmc.gltf`・`com.vrmc.vrm`、MIT License）。VRM のモデルを読みこみ、表情・ばね骨・コンストレイントを動かすのに使う
+- 集中線（`Game/View/Fx/SpeedLines.cs`・`Resources/Shaders/SpeedLines.shader`）：[MirzaBeig/Anime-Speed-Lines](https://github.com/MirzaBeig/Anime-Speed-Lines)（Unlicense）の考え方（角度で線を分けて乱数で太さ・始まりを決める）を参考にした。コードはそのまま使わず、Unity 6 の render graph 用に書き直している

@@ -9,7 +9,7 @@ namespace ChalkDuel.Core
         /// </summary>
         private FighterInput CpuInput(Fighter f, Fighter o, float dt)
         {
-            AiParams P = AiTable.AI[Difficulty];
+            AiParams P = AiTable.AI[CpuLevelOf(f)]; // ふだんは Difficulty。測る道具だけ 2 人別々にできる（Sim.CpuLevel.cs）
             AiState s = f.Ai;
             FighterInput inp = new FighterInput();
             inp.Mx = s.Mx;
@@ -32,12 +32,12 @@ namespace ChalkDuel.Core
             float dx = (o.Pos.x - f.Pos.x) / dd;
             float dz = (o.Pos.z - f.Pos.z) / dd;
 
-            // 飛んでくる弾（相手の弾で、近くて、こっちに向かっている）
+            // 飛んでくる弾（相手チームの弾で、近くて、こっちに向かっている）
             Bullet threat = null;
             for (int i = 0; i < Bullets.Count; i++)
             {
                 Bullet b = Bullets[i];
-                if (b.Owner != f.Id && Vec3.Distance(b.Pos, f.Pos) < AiTable.THREAT_DIST
+                if (TeamOf(b.Owner) != TeamOf(f.Id) && Vec3.Distance(b.Pos, f.Pos) < AiTable.THREAT_DIST
                     && ((f.Pos.x - b.Pos.x) * b.V.x + (f.Pos.z - b.Pos.z) * b.V.z) > 0f)
                 {
                     threat = b;
@@ -76,7 +76,7 @@ namespace ChalkDuel.Core
             for (int i = 0; i < Bolts.Count; i++)
             {
                 Bolt b = Bolts[i];
-                if (b.Owner != f.Id && M.Hypot(b.X - f.Pos.x, b.Z - f.Pos.z) < AiTable.BOLT_DODGE_DIST)
+                if (TeamOf(b.Owner) != TeamOf(f.Id) && M.Hypot(b.X - f.Pos.x, b.Z - f.Pos.z) < AiTable.BOLT_DODGE_DIST)
                 {
                     boltNear = true;
                     break;

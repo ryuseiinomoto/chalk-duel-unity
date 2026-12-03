@@ -150,6 +150,13 @@ namespace ChalkDuel.Game.Sounds
                     s.Crackle(b, 0.03f, 0.5f, 30, 0.35f, 1800f);
                     return s.Finish(b, 1.3f);
                 }
+                case "stage":
+                {
+                    // ための段が上がった（JS にない）。短い「ピッ」。高さは Play の pitch で段ごとに変える
+                    float[] b = s.Buf(0.1f);
+                    s.Osc(b, 0f, 0.09f, 1320f, 1320f, Wave.Triangle, 0.22f, 0.002f);
+                    return s.Finish(b, 1f);
+                }
                 case "point":
                 {
                     float[] b = s.Buf(0.42f);
@@ -193,6 +200,23 @@ namespace ChalkDuel.Game.Sounds
                     float[] b = s.Buf(0.14f);
                     s.Web(b, 600f, 300f, 0.08f, Wave.Triangle, 0.12f);
                     s.Noise(b, 0f, 0.1f, 0.5f, 0.004f, Filter.BandPass, 2600f, 1200f, 1.4f, false); // 「シュッ」
+                    return s.Finish(b, 1f);
+                }
+                case "grab":
+                {
+                    // つかんだ（JS にない）。短く固い「ガッ」：低い音を短く切って、高いところに小さな「カチッ」
+                    float[] b = s.Buf(0.16f);
+                    s.Osc(b, 0f, 0.1f, 140f, 70f, Wave.Square, 0.35f, 0.001f);
+                    s.Noise(b, 0f, 0.02f, 0.9f, 0.0003f, Filter.BandPass, 2200f, 2200f, 1f, false);
+                    s.Noise(b, 0.005f, 0.07f, 0.6f, 0.001f, Filter.LowPass, 900f, 300f, 0.8f, false);
+                    return s.Finish(b, 1.1f);
+                }
+                case "throw":
+                {
+                    // 投げた（JS にない）。重い物を振る「ブン」
+                    float[] b = s.Buf(0.26f);
+                    s.Noise(b, 0f, 0.22f, 0.7f, 0.04f, Filter.BandPass, 400f, 1400f, 1.6f, false);
+                    s.Osc(b, 0f, 0.18f, 90f, 160f, Wave.Sine, 0.25f, 0.002f);
                     return s.Finish(b, 1f);
                 }
                 case "swing":

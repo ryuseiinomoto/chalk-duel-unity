@@ -46,11 +46,12 @@ namespace ChalkDuel.Game.View
         private WeaponRig stickW, katanaW, bowW, weapon;
         private string skinShown;
         private int skinCheck;
+        // レア武器（自分だけ。武器の見た目だけを変える。Unity 版だけ）
+        private readonly RareWeaponFx rareFx = new RareWeaponFx();
+        private string rareShown = RareWeapons.None;
         private CharaId shownChara = (CharaId)(-1);
 
-        private readonly Transform shield;
-        private readonly Material shieldMat;
-        private float shieldSpin;
+        private readonly KiShield shield;
         private readonly Transform chargeRing;
         private readonly Material chargeMat;
         private float ringSpin;
@@ -74,6 +75,8 @@ namespace ChalkDuel.Game.View
         private Vector2 koDir = new Vector2(0f, -1f);
         private float hitShake;
         private float charge;                  // ため（0〜1 をなめらかに）
+        private float punchT, recoilT;         // つかみ攻撃：持つ側のなぐる動き・つかまれた側ののけぞり（残りの秒。JS にない）
+        private const float PunchTime = 0.18f, RecoilTime = 0.24f, PunchLean = 0.35f, RecoilLean = 0.45f;
         private float dashK;                   // ダッシュののび（0〜1）
         private Vector2 dashDir = new Vector2(0f, 1f);
         private float ghostT, dashTail;
@@ -81,6 +84,10 @@ namespace ChalkDuel.Game.View
         private float stringZ, stringV;        // 弓の弦（つがえる点の前後）
         private float lastFlashE = -1f, lastGlowE = -1f;
         private readonly float[] koSph = new float[6]; // 倒れたとき床にめりこまないための球（高さ・半径）
+        private float bank, bankV, accLean, accLeanV; // 曲がるときのかたむき・前へ速くなるときの前のめり
+        private float prevYaw, prevFwd;
+        private float flipT = -1f;             // 大ジャンプの前宙の経過（-1 = していない）
+        private bool prevBig;
 
         // 見た目だけの数
         private const float LEAN_SPEED = 0.018f;      // 速さ 1 あたりのかたむき（ラジアン）
@@ -88,12 +95,17 @@ namespace ChalkDuel.Game.View
         private const float DASH_LEAN = 0.42f;
         private const float KO_LIE = 1.47f;           // 倒れたときの角度（ほぼ寝る）
         private const float TRAIL_ALPHA = 0.6f;
+        // 剣の属性（見た目だけ。ElementFx が SetElement で決める）：振りの残りを属性の色で明るく長くし、武器をうっすら光らせる
+        private const float TRAIL_LIFE = 0.13f, ELEMENT_TRAIL_LIFE = 0.26f, ELEMENT_TRAIL_ALPHA = 0.95f, ELEMENT_TRAIL_BRIGHT = 2.4f, ELEMENT_GLOW = 1.6f;
+        private Element element = Element.None;
+        private bool bladeOn, bladeKnown;
+        private Vector3 bladeBase, bladeTip;
 
         public FighterView(Transform parent, int id)
         {
             this.id = id;
             this.parent = parent;
-            mineHex = id == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2;
+            mineHex = (id & 1) == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2; // 色はチームで決まる（2対2 の味方 = 2 は自分と同じ色）
             mine = Prim.Hex(mineHex);
             rng = new System.Random(1234 + id * 77);
             game = parent != null ? parent.GetComponentInParent<GameRoot>() : null;
@@ -113,18 +125,8 @@ namespace ChalkDuel.Game.View
             pivot.SetParent(fig, false);
             pivot.localPosition = new Vector3(ViewConfig.PIVOT_X, ViewConfig.PIVOT_Y, ViewConfig.PIVOT_Z);
 
-            // シールド：チョークで描いた縦の輪2つを十字に（JS: shield と shield2）
-            shield = new GameObject("Shield").transform;
-            shield.SetParent(root, false);
-            shield.localPosition = new Vector3(0f, ViewConfig.SHIELD_Y, 0f);
-            shieldMat = Prim.NewUnlit(Prim.Hex(ViewConfig.C_SHIELD, 0.85f), FxTex.Shield(), true, true, false);
-            Mesh torus = MeshGen.Torus(ViewConfig.SHIELD_R, ViewConfig.SHIELD_TUBE, 8, 72);
-            GameObject ra = Prim.FromMesh(torus, shield, shieldMat, "RingA");
-            GameObject rb = Prim.FromMesh(torus, shield, shieldMat, "RingB");
-            rb.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
-            NoShadow(ra);
-            NoShadow(rb);
-            shield.gameObject.SetActive(false);
+            // シールド：半透明のエネルギーの膜（Fx/KiShield。JS の チョークの輪2つ から作りかえた。見た目だけ）
+            shield = new KiShield(root, ViewConfig.SHIELD_Y, mine);
 
             // ための輪（足元にチョークで描いた円）
             Mesh quad = FigMesh.Quad("FxQuad");
@@ -144,7 +146,7 @@ namespace ChalkDuel.Game.View
             trail = new SwingTrail(parent, mine, "SwingTrail" + id);
             ghosts = new Afterimages(mine);
 
-            ApplySkin(id == 0 ? Skins.Current : Skins.Chalk);
+            ApplySkin(id == 0 ? Skins.ForChara(game != null ? game.MyChara : CharaId.Ken) : Skins.Chalk);
             // 墨の背中の字はフォントを読むので時間がかかる（200 ms ほど）。試合のはじめに止まらないよう、起動のときに作っておく
             if (id == 0) FigTex.InkGlyph();
         }
@@ -228,6 +230,18 @@ namespace ChalkDuel.Game.View
                 w = stickW;
             }
             weapon = w;
+            if (katanaW != null)
+            {
+                // 墨の刀は、届く距離に合わせて長く見せる（弱 3.1 ÷ 剣士の斬り 2.6。docs/chara-moves-design.md の 3 章）
+                // 刃は Root の +z 向き（置き場所 z 0.31、長さ 1.45）。振りの残像の先（TrailTip）も合わせてのばす
+                Transform blade = katanaW.Root.transform.Find("Blade");
+                if (blade != null)
+                {
+                    float len = chara == CharaId.Sumi ? Rules.SUMI_JAB_REACH / Rules.SLASH_REACH : 1f;
+                    blade.localScale = new Vector3(blade.localScale.x, blade.localScale.y, len);
+                    katanaW.TrailTip = new Vector3(0f, 0.08f, 0.31f + 1.44f * len);
+                }
+            }
             PlaceWeapon(stickW, HomeStick);
             PlaceWeapon(bowW, HomeBow);
             if (stickW != null) stickW.Root.SetActive(w == stickW);
@@ -239,9 +253,49 @@ namespace ChalkDuel.Game.View
                 Transform saya = sumiRig.Root.transform.Find("Saya");
                 if (saya != null) saya.gameObject.SetActive(w == katanaW);
             }
-            if (w == katanaW) trail.SetColor(new Color(0.93f, 0.96f, 1f), TRAIL_ALPHA);
-            else trail.SetColor(mine, TRAIL_ALPHA);
+            ApplyTrailLook();
             lastGlowE = -1f;
+            // レア武器：いま持つ武器に付け直す（ふつうの武器なら外すだけ。振りの残りの色は Sync が毎コマ入れる）
+            rareShown = id == 0 ? RareWeapons.Current : RareWeapons.None;
+            rareFx.Apply(w, rareShown, w == bowW, w == katanaW ? 1.75f : ViewConfig.STICK_LEN);
+        }
+
+        /// <summary>振りの残りの色と長さ（属性があれば属性の色、なければ自分の色。刀は白）</summary>
+        private void ApplyTrailLook()
+        {
+            if (element != Element.None)
+            {
+                Color c = Elements.Core(element) * ELEMENT_TRAIL_BRIGHT; // 1 より明るくして光らせる（ブルーム）
+                trail.SetColor(c, ELEMENT_TRAIL_ALPHA);
+                trail.Life = ELEMENT_TRAIL_LIFE;
+            }
+            else
+            {
+                if (weapon == katanaW && katanaW != null) trail.SetColor(new Color(0.93f, 0.96f, 1f), TRAIL_ALPHA);
+                else trail.SetColor(mine, TRAIL_ALPHA);
+                trail.Life = TRAIL_LIFE;
+            }
+        }
+
+        /// <summary>剣の属性を変える（見た目だけ）。振りの残りと武器の光が属性の色になる</summary>
+        public void SetElement(Element e)
+        {
+            if (element == e) return;
+            element = e;
+            ApplyTrailLook();
+            lastGlowE = -1f;
+        }
+
+        /// <summary>
+        /// 刃の両はし（親の座標＝粒と同じ座標）。見えていない・止まっているコマは false。swinging = いま振っている。
+        /// 属性のエフェクト（ElementFx）が、ここから粒を出す（持っているだけの間は少し、振っている間はたくさん）
+        /// </summary>
+        public bool Blade(out Vector3 basePt, out Vector3 tipPt, out bool swinging)
+        {
+            basePt = bladeBase;
+            tipPt = bladeTip;
+            swinging = bladeOn;
+            return bladeKnown && visible;
         }
 
         /// <summary>
@@ -301,6 +355,9 @@ namespace ChalkDuel.Game.View
             lastFlashE = -1f;
             lastGlowE = -1f;
         }
+
+        /// <summary>シールドの見た目（当たったときの波紋を出すのに使う）</summary>
+        public KiShield Shield { get { return shield; } }
 
         // ================= 塗料 =================
 
@@ -427,6 +484,9 @@ namespace ChalkDuel.Game.View
 
         // ================= 毎コマ =================
 
+        /// <summary>いま見せているか（SetVisible の値）</summary>
+        public bool Visible { get { return visible; } }
+
         public void SetVisible(bool on)
         {
             if (on && !visible) ResetDynamics();
@@ -447,31 +507,35 @@ namespace ChalkDuel.Game.View
             if (sumiRig != null) foreach (ClothTail t in sumiRig.Tails) t.SetVisible(on && rig == sumiRig);
         }
 
-        /// <summary>振りの進み（0〜1）を、ため（少し後ろへ）→ 一気に振りぬく（少し行き過ぎる）にする</summary>
+        /// <summary>振りの進み（0〜1）を、ごく短い引き → 一気に振りぬいて行き過ぎる → 振りぬいた形へ落ちつく、にする（MotionFeel.Slash）</summary>
         private static float SwingCurve(float t)
         {
-            if (t < 0.16f)
-            {
-                float k = t / 0.16f;
-                return -0.1f * k * k * (3f - 2f * k);
-            }
-            float u = (t - 0.16f) / 0.84f;
-            float e = 1f - (1f - u) * (1f - u) * (1f - u);
-            return -0.1f + 1.18f * e;
+            return MotionFeel.Slash(t);
         }
 
         /// <summary>JS: syncMesh。timeMs は本当の時間（ミリ秒）、frameDt は見た目の1コマの秒</summary>
+        /// <summary>つかみ攻撃でなぐった（持つ側）</summary>
+        public void GrabPunch() { punchT = PunchTime; }
+
+        /// <summary>つかみ攻撃でなぐられた（つかまれた側）</summary>
+        public void GrabRecoil() { recoilT = RecoilTime; }
+
+        /// <summary>のけぞり・なぐりの残り（確かめ用）</summary>
+        public float GrabPunchLeft { get { return punchT; } }
+        public float GrabRecoilLeft { get { return recoilT; } }
+
         public void Sync(Fighter f, float timeMs, float frameDt)
         {
             float time = timeMs * 0.001f;
             // スキン（自分だけ。タイトルで変わるので、ときどき読む）
             if (id == 0)
             {
-                if (--skinCheck <= 0)
+                if (--skinCheck <= 0 || shownChara != f.Chara)
                 {
                     skinCheck = 20;
-                    string s = Skins.Current;
+                    string s = Skins.ForChara(f.Chara); // 墨はいつも墨の見た目（docs/chara-moves-design.md の 2 章）
                     if (s != skinShown) ApplySkin(s);
+                    if (RareWeapons.Current != rareShown) shownChara = (CharaId)(-1); // レア武器を変えた：武器を選び直す
                 }
             }
             if (shownChara != f.Chara) ApplyWeapon(f.Chara);
@@ -507,6 +571,11 @@ namespace ChalkDuel.Game.View
                 prevKo = f.Ko;
                 sq = sqV = lx = lxV = lz = lzV = tw = twV = hx = hxV = hz = hzV = 0f;
                 koA = koAV = koSpin = koSpinV = 0f;
+                bank = bankV = accLean = accLeanV = 0f;
+                prevYaw = f.Yaw;
+                prevFwd = 0f;
+                prevBig = f.BigJump;
+                flipT = -1f;
                 ResetDynamics();
             }
             root.localPosition = pos;
@@ -548,6 +617,7 @@ namespace ChalkDuel.Game.View
                 else
                 {
                     lzV += 2.2f; // ふみこみ
+                    sqV -= 1.4f; // 踏みこんだ足に体重がのって少し沈む
                     twV -= (f.Combo % 2 != 0 ? -1f : 1f) * 2f;
                     trail.Clear();
                 }
@@ -565,6 +635,12 @@ namespace ChalkDuel.Game.View
             {
                 koA = koAV = koSpin = koSpinV = 0f;
             }
+            if (f.BigJump && !prevBig) flipT = 0f; // 大ジャンプ：前宙
+            if (flipT >= 0f)
+            {
+                flipT += gdt;
+                if (flipT > MotionFeel.BIG_FLIP_TIME || f.OnGround || f.Ko) flipT = -1f;
+            }
             if (f.DashT > prevDashT + 0.01f)
             {
                 Vector2 dd = new Vector2(lv.x, lv.z);
@@ -574,29 +650,47 @@ namespace ChalkDuel.Game.View
 
             // ---- ばね ----
             bool moving = hs > ViewConfig.WALK_MIN_SPEED && f.OnGround;
-            charge = Mathf.MoveTowards(charge, f.Charging ? 1f : 0f, rdt * (f.Charging ? 5f : 3f));
+            charge = Mathf.MoveTowards(charge, f.ChargePose ? 1f : 0f, rdt * (f.ChargePose ? 5f : 3f));
             float dashTarget = f.DashT > 0f ? 1f : 0f;
             dashK = Mathf.MoveTowards(dashK, dashTarget, gdt * (dashTarget > dashK ? 25f : 7f));
 
             // のび・つぶれ（息・ため・空中）
             float sqT = 0.012f * Mathf.Sin(time * 2.3f + id * 1.7f);
-            if (f.Charging) sqT -= 0.07f + 0.012f * Mathf.Sin(time * 40f);
+            if (f.ChargePose) sqT -= 0.07f + 0.012f * Mathf.Sin(time * 40f);
             if (!f.OnGround && !f.Ko) sqT += Mathf.Clamp(f.Vel.y * 0.011f, -0.05f, 0.1f);
             FSpring.Step(ref sq, ref sqV, sqT, 17f, 0.28f, gdt);
 
             // かたむき（走る向きへ）
             float tx = Mathf.Clamp(lv.x * LEAN_SPEED, -LEAN_MAX, LEAN_MAX);
             float tz = Mathf.Clamp(lv.z * LEAN_SPEED, -LEAN_MAX, LEAN_MAX);
+            // 曲がるときは内側へ、前へ速くなる途中は前へかたむく（走りの重さ）
+            float bankT = 0f, accT = 0f;
+            if (gdt > 0f && f.OnGround && !f.Ko && f.Swing <= 0f && f.DashT <= 0f && hs > ViewConfig.WALK_MIN_SPEED)
+            {
+                float yawRate = MotionFeel.AngleDiff(f.Yaw, prevYaw) / gdt;
+                bankT = Mathf.Clamp(yawRate * hs * MotionFeel.BANK_PER, -MotionFeel.BANK_MAX, MotionFeel.BANK_MAX);
+                accT = Mathf.Clamp((lv.z - prevFwd) / gdt * MotionFeel.ACCEL_LEAN_PER, -MotionFeel.ACCEL_LEAN_MAX * 0.5f, MotionFeel.ACCEL_LEAN_MAX);
+            }
+            FSpring.Step(ref bank, ref bankV, bankT, 9f, 0.8f, gdt);
+            FSpring.Step(ref accLean, ref accLeanV, accT, 9f, 0.8f, gdt);
+            tx += bank;
+            tz += accLean;
             if (f.DashT > 0f) { tx = dashDir.x * DASH_LEAN; tz = dashDir.y * DASH_LEAN; }
             if (!f.OnGround) { tx *= 0.5f; tz *= 0.5f; }
-            if (f.Charging) tz += ViewConfig.CHARGE_TILT;
+            if (f.ChargePose) tz += ViewConfig.CHARGE_TILT;
+            if (f.PendMove != GroundMove.None) tz -= 0.1f; // 「出るまで」：うしろへ引く
+            if (f.GrabStance || f.Holding) tz += 0.12f; // つかみの構え・持っている：前のめり（JS にない）
             if (f.Swing > 0f && !f.Shot) tz += 0.1f;
             if (f.Stun > 0f) { tx *= 0.3f; tz *= 0.3f; }
+            // つかみ攻撃（2026-12-03 オーナー「つかんだときに攻撃したら、実際に攻撃されるように」）：
+            // 持つ側は前へ突っこむようになぐり、つかまれた側はうしろへのけぞる
+            if (punchT > 0f) { punchT -= gdt; tz += PunchLean * Mathf.Clamp01(punchT / PunchTime); }
+            if (recoilT > 0f) { recoilT -= gdt; tz -= RecoilLean * Mathf.Clamp01(recoilT / RecoilTime); }
             if (nekoOn)
             {
                 // ねこ耳パーカーは骨で前のめり・ダッシュの形を作るので、体ごとはかたむけない（Web 版はためだけ 0.15）。当たった・着地のはずみは残す
-                tx = 0f;
-                tz = f.Charging ? ViewConfig.CHARGE_TILT : 0f;
+                tx = bank;
+                tz = (f.ChargePose ? ViewConfig.CHARGE_TILT : 0f) + accLean * 0.6f;
             }
             FSpring.Step(ref lx, ref lxV, tx, 11f, 0.42f, gdt);
             FSpring.Step(ref lz, ref lzV, tz, 11f, 0.42f, gdt);
@@ -655,6 +749,14 @@ namespace ChalkDuel.Game.View
                 jit = new Vector3(((float)rng.NextDouble() - 0.5f) * a, 0f, ((float)rng.NextDouble() - 0.5f) * a);
             }
             lean.localPosition = new Vector3(jit.x, liftY, jit.z);
+            if (flipT >= 0f)
+            {
+                // 前宙：体のまんなかを中心に前へ1回転（体の形はそのまま、まわりの見た目だけ）
+                Quaternion fq = Quaternion.AngleAxis(360f * MotionFeel.Flip(flipT / MotionFeel.BIG_FLIP_TIME), Vector3.right);
+                Vector3 c = new Vector3(0f, MotionFeel.BIG_FLIP_CENTER_Y, 0f);
+                lean.localRotation = fq * lean.localRotation;
+                lean.localPosition += c - fq * c;
+            }
 
             // のび・つぶれ（体積をたもつ）とダッシュののび
             float sy = Mathf.Max(0.6f, 1f + sq);
@@ -693,7 +795,9 @@ namespace ChalkDuel.Game.View
             else { tpy = ViewConfig.IDLE_KEN_Y; tpx = ViewConfig.IDLE_KEN_X; }
             tpy += 0.04f * Mathf.Sin(time * 1.7f + id);
             tpx += 0.03f * Mathf.Sin(time * 2.1f + id);
-            if (f.Charging) { tpx = -0.85f; tpy = 0.25f; }   // ためは武器を高く
+            if (f.ChargePose) { tpx = -0.85f; tpy = 0.25f; }   // ためは武器を高く
+            if (f.PendMove != GroundMove.None) { tpx = -1.0f; tpy = 0.45f; } // 「出るまで」（墨）：刀を引く構え。相手が見てよけられるように
+            if (f.GrabStance || f.Holding) { tpx = -0.2f; tpy = 0.7f; } // つかみ：武器をわきへよけて前を空ける（JS にない）
             if (f.Stun > 0f || f.Ko) { tpx = 0.45f; tpy = 0.9f; } // ひるみ・KO は下がる
             Vector3 bowPos = new Vector3(0f, 0f, ViewConfig.BOW_Z);
             if (f.Swing > 0f && f.Shot)
@@ -726,15 +830,20 @@ namespace ChalkDuel.Game.View
             }
 
             // 振りの残り
-            if (swinging && gdt > 0f && weapon != null)
+            bladeKnown = gdt > 0f && weapon != null && (swinging || element != Element.None);
+            bladeOn = bladeKnown && swinging;
+            if (bladeKnown)
             {
-                trail.Push(parent.InverseTransformPoint(TrailPoint(weapon.TrailBase)), parent.InverseTransformPoint(TrailPoint(weapon.TrailTip)));
+                bladeBase = parent.InverseTransformPoint(TrailPoint(weapon.TrailBase));
+                bladeTip = parent.InverseTransformPoint(TrailPoint(weapon.TrailTip));
+                if (bladeOn) trail.Push(bladeBase, bladeTip);
             }
 
             // ---- 無敵中は点滅（JS: m.g.visible。シールドとための輪もいっしょに消える）----
             bool blinkOff = f.Inv > 0f && ((int)Mathf.Floor(f.Inv * ViewConfig.INV_BLINK)) % 2 != 0;
             bool show = visible && !blinkOff;
             if (root.gameObject.activeSelf == blinkOff) root.gameObject.SetActive(!blinkOff);
+            if (blinkOff) bladeOn = bladeKnown = false;
             trail.Update(gdt, show);
 
             // 残像（ダッシュ中とその少しあと）
@@ -761,14 +870,7 @@ namespace ChalkDuel.Game.View
             }
 
             // ---- シールド（1コマ 0.08 ラジアン回る。60 fps のときと同じ速さ）----
-            bool sh = f.Shield > 0f;
-            if (shield.gameObject.activeSelf != sh) shield.gameObject.SetActive(sh);
-            if (sh)
-            {
-                shieldSpin += ViewConfig.SHIELD_SPIN_PER_FRAME * 60f * frameDt;
-                shield.localRotation = Quaternion.Euler(0f, shieldSpin * Mathf.Rad2Deg, 0f);
-                shieldMat.color = Prim.Hex(ViewConfig.C_SHIELD, 0.5f + 0.35f * Mathf.Sin(timeMs / 60f));
-            }
+            shield.Sync(f.Shield, frameDt);
 
             // ---- ため：足元のチョークの円と、体と武器の光 ----
             bool ringOn = charge > 0.02f;
@@ -793,10 +895,19 @@ namespace ChalkDuel.Game.View
                 for (int i = 0; i < rig.FlashMats.Count; i++) rig.FlashMats[i].SetColor("_EmissionColor", e);
             }
             float ge = glowK * 1.4f + flashK * 0.4f;
-            if (weapon != null && Mathf.Abs(ge - lastGlowE) > 0.004f)
+            if (rareFx.Active)
+            {
+                // レア武器は光が強弱する（虹は色も流れる）ので、毎コマ色を入れる
+                Color tc;
+                rareFx.Update(time, mine * (glowK * 1.4f) + Color.white * (flashK * 0.4f), out tc);
+                trail.SetColor(tc, TRAIL_ALPHA);
+                lastGlowE = -1f;
+            }
+            else if (weapon != null && Mathf.Abs(ge - lastGlowE) > 0.004f)
             {
                 lastGlowE = ge;
                 Color e = mine * (glowK * 1.4f) + Color.white * (flashK * 0.4f);
+                if (element != Element.None) e += Elements.Core(element) * ELEMENT_GLOW;
                 for (int i = 0; i < weapon.GlowMats.Count; i++) weapon.GlowMats[i].SetColor("_EmissionColor", e);
             }
 
@@ -818,6 +929,9 @@ namespace ChalkDuel.Game.View
             prevDashT = f.DashT;
             prevKo = f.Ko;
             prevPos = pos;
+            prevYaw = f.Yaw;
+            prevFwd = lv.z;
+            prevBig = f.BigJump;
         }
 
         /// <summary>値を決めた値へ動かし、そのときの速さをおぼえる（あとのばねに勢いを渡す）</summary>

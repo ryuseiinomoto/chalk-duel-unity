@@ -7,6 +7,9 @@ namespace ChalkDuel.Core
     /// </summary>
     public static class Rules
     {
+        /// <summary>ルールの版（プレイログに書く）。ルールの数値やふるまいを変えたら上げる</summary>
+        public const string VERSION = "0.12.6+pad2+grab2";
+
         // ---- Unity 版の決まり ----
         /// <summary>Core を進める1回の時間（1 秒に 60 回）。JS にはない（JS は画面の1コマごと）</summary>
         // NOTE: 時間がちょうど 1/60 秒の倍のもの（ラウンドの表示 1.3 秒 = 78 回、ヒットストップ 0.05 秒 = 3 回、いなずま 0.8 秒 = 48 回など）は、
@@ -20,6 +23,10 @@ namespace ChalkDuel.Core
         public const float R = 15f;
         /// <summary>何本とったら勝ちか（JS: WIN_POINTS）</summary>
         public const int WIN_POINTS = 3;
+        /// <summary>1チームの人数の上限（JS にない。2 = 2対2）</summary>
+        public const int TEAM_SIZE_MAX = 2;
+        /// <summary>チーム戦のラウンドのはじめ、同じチームの2人の奥行きの間かく（JS にない）</summary>
+        public const float TEAM_GAP_Z = 5f;
         /// <summary>剣士の体力（JS: MAX_HP）</summary>
         public const float MAX_HP = 180f;
         /// <summary>気の上限（JS: KI_MAX）</summary>
@@ -205,6 +212,13 @@ namespace ChalkDuel.Core
         public const float SLASH_ANGLE = 1.2f;
         /// <summary>コンボ1・2・3段目のダメージ（JS: [8, 9, 15]）</summary>
         public static readonly float[] SLASH_DMG = { 8f, 9f, 15f };
+        /// <summary>
+        /// 技パッドの決まり（Sim.PadRules）が入っている試合・練習での、剣士の斬りのダメージ（1・2・3 段目）。2 人とも（CPU も）この数字。
+        /// 設計側の追加 2026-12-03（弱攻撃の連打だけで勝ててしまうため）。満タンの横スマッシュ（17 × 1.9 = 32.3）が斬り 3 連（20）より大きい（仮）
+        /// </summary>
+        public static readonly float[] PAD_SLASH_DMG = { 5f, 5f, 10f };
+        /// <summary>技パッドの決まりでの、斬りを当てたときに増える気（1・2・3 段目）。ほかの技は KI_ON_HIT のまま（仮）</summary>
+        public static readonly float[] PAD_SLASH_KI = { 3f, 3f, 6f };
         /// <summary>1・2段目の押し返し（JS: kb = 4）</summary>
         public const float SLASH_KB = 4f;
         /// <summary>3段目の押し返し（JS: kb = 14）</summary>
@@ -245,22 +259,276 @@ namespace ChalkDuel.Core
         public const float PUSH_MAX_DY = 1.5f;
         /// <summary>歩きのゆれの進み方（JS: f.walk += ... * dt * 1.4）</summary>
         public const float WALK_RATE = 1.4f;
+
+        // ---- 技パッドの技（JS にない。数字は仮。docs/thumb-pad-design.md の表）----
+        /// <summary>先に入れた技を覚えておく秒</summary>
+        public const float MOVE_BUFFER = 0.15f;
+        /// <summary>ダッシュが終わってから、タップがダッシュ攻撃になる秒</summary>
+        public const float DASH_ATK_AFTER = 0.25f;
+        /// <summary>
+        /// ための段の数（0 = ため無し、1・2、3 = 満タン）。段は入力の側が指を置いていた時間から決めて FrameInput.Stage でわたす
+        /// （段の時間は端末の「調整」で変えられるので Core は時間を持たない。Core は段の数だけを見るので、2台で答えがずれない）
+        /// </summary>
+        public const int CHARGE_STAGES = 3;
+        /// <summary>
+        /// 段ごとのスマッシュのダメージ・押す強さの倍率（ため無し・1段目・2段目・満タン）。
+        /// iPhone で触ったあと（2026-12-03）、ためた分の見返りを大きくした（設計側の追加。前は 1.0 / 1.1 / 1.25 / 1.4）（仮）
+        /// </summary>
+        public static readonly float[] SMASH_STAGE_MUL = { 1.0f, 1.2f, 1.5f, 1.9f };
+        /// <summary>
+        /// スマッシュの振りかぶり（Core の回数。12 回 = 0.2 秒 = 1段目の時間）。はじいてからこれだけたつまで出ない。
+        /// 指を早く離しても、この回に段 0 で出る（設計側の追加 2026-12-03。はじき続けるだけで勝てないように）（仮）
+        /// </summary>
+        public const int SMASH_WINDUP_FRAMES = 12;
+        /// <summary>
+        /// スマッシュの振りかぶり・ための間に、無いものにできる弱い当たりの回数（オーナーの案 2026-12-03「連打されるはじめの何回かの攻撃は無敵」）。
+        /// 弱い当たり = 斬りの 1・2 段目、はたき、空中のチョーク弾、矢（Sim.IsArmorHit）（仮）
+        /// </summary>
+        public const int SMASH_ARMOR_HITS = 2;
+        /// <summary>満タンになってから、まだ持っていられる Core の回数（30 回 = 0.5 秒）。過ぎると自動で出す</summary>
+        public const int SMASH_FULL_HOLD_FRAMES = 30;
+        /// <summary>スマッシュをためていられる Core の回数の上限（段が満タンにならなくても、これで出す。4 秒）</summary>
+        public const int SMASH_MAX_FRAMES = 240;
+
+        // ---- つかみ（JS にない。Combat/Sim.Grab.cs）。数字は全部仮 ----
+        /// <summary>つかみが届く距離（高さもふくめた距離。弱攻撃の SLASH_REACH 2.6 より少し短い）（仮）</summary>
+        public const float GRAB_REACH = 2.2f;
+        /// <summary>つかみが届く角度（向いている向きからのずれ。斬りの SLASH_ANGLE と同じ）（仮）</summary>
+        public const float GRAB_ANGLE = 1.2f;
+        /// <summary>構えの間の歩く速さの倍率（仮）</summary>
+        public const float GRAB_STANCE_SPEED_MUL = 0.4f;
+        /// <summary>構えを取り消したときのすき（秒）（仮）</summary>
+        public const float GRAB_CANCEL_LAG = 0.15f;
+        /// <summary>つかみを外したときのすき（秒）（仮）</summary>
+        public const float GRAB_MISS_LAG = 0.5f;
+        /// <summary>つかんだ瞬間のヒットストップ（Core の回数）（仮）</summary>
+        public const int GRAB_HITSTOP_FRAMES = 5;
+        /// <summary>持っていられる最大の秒（仮）。つかみ攻撃をしてものびない</summary>
+        public const float GRAB_HOLD_MAX = 1.6f; // 2026-12-03 に 1.0 から（iPhone で 3 回とも約 0.77 秒でふりほどかれたため）
+        /// <summary>持っている間、つかまれた側を置く距離（自分の前）。押し合いの PUSH_DIST 1.2 より少し遠く（仮）</summary>
+        public const float GRAB_HOLD_DIST = 1.3f;
+        /// <summary>ふりほどかれた・時間切れのとき、持っていた側のすき（秒）。つかまれていた側はすぐ動ける（仮）</summary>
+        public const float GRAB_BREAK_LAG = 0.3f;
+        /// <summary>ふりほどかれたとき2人を離す速さ（つかまれていた側。持っていた側はこの半分で後ろへ）（仮）</summary>
+        public const float GRAB_BREAK_PUSH = 6f;
+        /// <summary>スティックがこれより小さいと「まん中に戻した」（指を離した 0 もふくむ）（仮）</summary>
+        public const float GRAB_STICK_CENTER = 0.3f;
+        /// <summary>まん中に戻したあと、スティックがこれより大きいと投げる（仮）</summary>
+        public const float GRAB_THROW_STICK = 0.6f;
+        /// <summary>投げたあとのすき（秒）（仮）</summary>
+        public const float GRAB_THROW_LAG = 0.25f;
+        /// <summary>つかみ攻撃のダメージ（仮）</summary>
+        public const float GRAB_ATTACK_DMG = 3f; // 2026-12-03 に 2 から
+        /// <summary>つかみ攻撃の間（秒。本当の時間で数える）（仮）</summary>
+        public const float GRAB_ATTACK_INTERVAL = 0.25f; // 2026-12-03 に 0.2 から
+        /// <summary>つかみ攻撃のヒットストップ（Core の回数）（仮）。この回数ぶん、持っていられる時間を先に減らす（ヒットストップで持つ時間がのびないように）</summary>
+        public const int GRAB_ATTACK_HITSTOP_FRAMES = 3;
+        /// <summary>ふりほどきの操作1回で減る、持っていられる残りの秒（仮）</summary>
+        public const float GRAB_ESCAPE_STEP = 0.08f;
+        /// <summary>つかまれた側のスティックがこれより大きいと「倒した」と見る（ガチャガチャの見分け）（仮）</summary>
+        public const float GRAB_ESCAPE_STICK = 0.5f;
+        /// <summary>CPU・練習の相手がつかまれたとき、持っていられる時間が減る速さの倍率（1.5 なら 1.0 秒が約 0.67 秒。1.0 なら GRAB_HOLD_MAX のまま）（仮）</summary>
+        public const float GRAB_CPU_ESCAPE_MUL = 1.0f; // 2026-12-03 に 1.5 から
+
+        /// <summary>投げの数値（ThrowDir の順。None は使わない）（仮）</summary>
+        public static readonly ThrowSpec[] THROWS =
+        {
+            default(ThrowSpec), // None
+            //            名前        ダメージ 押す  上
+            new ThrowSpec("前投げ",   10f,     14f,  6f),
+            new ThrowSpec("後ろ投げ", 12f,     14f,  7f),
+            new ThrowSpec("左投げ",   8f,      11f,  6f),
+            new ThrowSpec("右投げ",   8f,      11f,  6f),
+        };
+
+        /// <summary>投げの数値</summary>
+        public static ThrowSpec Throw(ThrowDir d) { return THROWS[(int)d]; }
+
+        /// <summary>Core の回数ぶんのヒットストップの秒（ちょうどその回数だけ止まるように、半回ぶん引いておく）</summary>
+        public static float HitStopFrames(int frames) { return (frames - 0.5f) * STEP_DT; }
+
+        // ---- 練習モード（JS にない。Sim.Practice.cs）。数字は仮 ----
+        /// <summary>攻撃がこの秒当たらなければ、体力を満タンに戻す</summary>
+        public const float PRACTICE_HEAL_WAIT = 1.5f;
+        /// <summary>自分の気が減ってからこの秒で満タンに戻す（「気を減らさない」のとき）</summary>
+        public const float PRACTICE_KI_WAIT = 1.0f;
+        /// <summary>練習のとき体力はここより下がらない</summary>
+        public const float PRACTICE_MIN_HP = 1f;
+        /// <summary>相手が元の場所からこれより離れて落ち着いたら、元へ戻す</summary>
+        public const float PRACTICE_RETURN_DIST = 1.5f;
+        /// <summary>落ち着いてからこの秒で元の場所に立ち直る</summary>
+        public const float PRACTICE_RETURN_WAIT = 1.0f;
+        /// <summary>「シールドを張りつづける」相手のシールドの残り（毎回これより少なければ足す）</summary>
+        public const float PRACTICE_SHIELD_KEEP = 0.5f;
+
+        /// <summary>技の数値（GroundMove の順。None と Jab は使わない）</summary>
+        public static readonly MoveSpec[] MOVES =
+        {
+            default(MoveSpec), // None
+            default(MoveSpec), // Jab（今の攻撃を使う）
+            //            名前              ダメージ 届く  角度   高さ  押す  上   前へ  すき   ひるみ
+            new MoveSpec("横強",            10f, 2.9f, 1.4f,  1.6f, 8f,  2f,  4f,  0.30f, 0.30f, HitKind.Tilt),
+            new MoveSpec("上強",            9f,  2.4f, 1.3f,  2.6f, 2f,  10f, 1f,  0.30f, 0.30f, HitKind.Tilt),
+            new MoveSpec("下強",            7f,  2.7f, 1.5f,  1.2f, 6f,  0f,  2f,  0.22f, 0.40f, HitKind.Tilt),
+            new MoveSpec("横スマッシュ",    17f, 3.0f, 1.2f,  1.6f, 15f, 5f,  7f,  0.55f, 0.40f, HitKind.Smash),
+            new MoveSpec("上スマッシュ",    15f, 2.6f, 1.4f,  3.2f, 3f,  14f, 0f,  0.55f, 0.40f, HitKind.Smash),
+            new MoveSpec("下スマッシュ",    14f, 2.8f, 4f,    1.2f, 11f, 4f,  0f,  0.60f, 0.40f, HitKind.Smash),
+            new MoveSpec("ダッシュ攻撃",    11f, 2.8f, 1.3f,  1.6f, 11f, 5f,  12f, 0.40f, 0.32f, HitKind.DashAttack),
+        };
+
+        /// <summary>
+        /// 墨（笠の浪人）の技の数値（GroundMove の順。None と Jab は使わない。弱は SUMI_JAB_*）。docs/chara-moves-design.md の 3 章。数字は全部仮。
+        /// 書いていない項目（角度・高さの差・上向き・前へ・ひるみ）は剣士と同じ。スマッシュの「出るまで」は振りかぶり（CharaTable.WindupFrames）
+        /// </summary>
+        public static readonly MoveSpec[] SUMI_MOVES =
+        {
+            default(MoveSpec), // None
+            default(MoveSpec), // Jab（SUMI_JAB_* を使う）
+            //            名前              ダメージ 届く  角度   高さ  押す  上   前へ  すき   ひるみ                    出るまで
+            new MoveSpec("横強",            14f, 3.4f, 1.4f,  1.6f, 11f, 2f,  4f,  0.40f, 0.30f, HitKind.Tilt,       0.13f),
+            new MoveSpec("上強",            12f, 2.8f, 1.3f,  3.0f, 2f,  12f, 1f,  0.40f, 0.30f, HitKind.Tilt,       0.12f),
+            new MoveSpec("下強",            10f, 3.1f, 1.5f,  1.2f, 6f,  0f,  2f,  0.32f, 0.40f, HitKind.Tilt,       0.10f),
+            new MoveSpec("横スマッシュ",    24f, 3.6f, 1.2f,  1.6f, 19f, 6f,  7f,  0.70f, 0.40f, HitKind.Smash,      0f),
+            new MoveSpec("上スマッシュ",    21f, 3.0f, 1.4f,  3.6f, 3f,  17f, 0f,  0.70f, 0.40f, HitKind.Smash,      0f),
+            new MoveSpec("下スマッシュ",    19f, 3.3f, 4f,    1.2f, 14f, 4f,  0f,  0.75f, 0.40f, HitKind.Smash,      0f),
+            new MoveSpec("ダッシュ攻撃",    14f, 3.2f, 1.3f,  1.6f, 13f, 5f,  10f, 0.50f, 0.32f, HitKind.DashAttack, 0.10f),
+        };
+
+        // ---- 墨の弱（2 連。斬り下ろし → 斬り上げ）。角度・高さの差・前へ出る速さは剣士の斬りと同じ（仮）----
+        /// <summary>墨の弱の段の数（剣士は 3 連）</summary>
+        public const int SUMI_JAB_HITS = 2;
+        /// <summary>墨の弱のダメージ（1・2 段目）。技パッドの決まりでも同じ（剣士の PAD_SLASH_DMG は使わない）</summary>
+        public static readonly float[] SUMI_JAB_DMG = { 8f, 14f };
+        /// <summary>墨の弱の届く距離（剣士は SLASH_REACH 2.6）</summary>
+        public const float SUMI_JAB_REACH = 3.1f;
+        /// <summary>墨の弱の出るまで（秒）</summary>
+        public const float SUMI_JAB_STARTUP = 0.07f;
+        /// <summary>墨の弱の、次の弱までの間かく（1・2 段目。出しはじめた回から数える。剣士は ATK_CD 0.24・ATK_CD_FINISH 0.45）</summary>
+        public static readonly float[] SUMI_JAB_CD = { 0.34f, 0.55f };
+        /// <summary>墨の弱の押す強さ（1・2 段目）</summary>
+        public static readonly float[] SUMI_JAB_KB = { 5f, 15f };
+        /// <summary>墨の弱の上向き（1・2 段目。2 段目で浮かせる）</summary>
+        public static readonly float[] SUMI_JAB_UP = { 0f, 7f };
+
+        // ---- 墨の体（docs/chara-moves-design.md の 3 章「体」）。数字は全部仮 ----
+        /// <summary>墨の体力（剣士 180）</summary>
+        public const float SUMI_HP = 210f;
+        /// <summary>墨の歩く速さの倍率</summary>
+        public const float SUMI_WALK_MUL = 0.85f;
+        /// <summary>墨がふっとばされる強さの倍率（受ける側）</summary>
+        public const float SUMI_KB_TAKEN_MUL = 0.8f;
+        /// <summary>墨のスマッシュのアーマー（剣士は SMASH_ARMOR_HITS 2）</summary>
+        public const int SUMI_SMASH_ARMOR_HITS = 3;
+        /// <summary>墨のスマッシュの振りかぶり（Core の回数。18 回 = 0.3 秒。剣士は SMASH_WINDUP_FRAMES 12）</summary>
+        public const int SUMI_SMASH_WINDUP_FRAMES = 18;
+
+        /// <summary>技の数値（剣士の表。弓使いも同じ）</summary>
+        public static MoveSpec Move(GroundMove m) { return MOVES[(int)m]; }
+
+        /// <summary>キャラの技の数値（墨は SUMI_MOVES、ほかは MOVES）</summary>
+        public static MoveSpec Move(CharaId c, GroundMove m) { return c == CharaId.Sumi ? SUMI_MOVES[(int)m] : MOVES[(int)m]; }
+
+        /// <summary>「出るまで」の秒を Core の回数にする（切り上げ。0 秒なら 0 回）</summary>
+        public static int StartupFrames(float sec) { return sec <= 0f ? 0 : (int)System.Math.Ceiling(sec / STEP_DT - 1e-3f); }
+
+        /// <summary>スマッシュか</summary>
+        public static bool IsSmash(GroundMove m) { return m == GroundMove.SmashSide || m == GroundMove.SmashUp || m == GroundMove.SmashDown; }
+
+        /// <summary>段を 0〜CHARGE_STAGES におさめる</summary>
+        public static int ClampStage(int stage) { return stage < 0 ? 0 : stage > CHARGE_STAGES ? CHARGE_STAGES : stage; }
+
+        /// <summary>ための段 → ダメージ・押す強さの倍率</summary>
+        public static float SmashMul(int stage) { return SMASH_STAGE_MUL[ClampStage(stage)]; }
     }
 
-    /// <summary>キャラ（性能）の表（JS: fighter.js の CHARAS）。スキン（見た目）とは別。</summary>
+    /// <summary>技パッドの技1つの数値（JS にない）。角度は「向いている向き」からのずれ（±）。π より大きければ全周</summary>
+    public struct MoveSpec
+    {
+        public readonly string Name;
+        public readonly float Dmg, Reach, Angle, Dy, Kb, Up, Lunge, Lag, Stun;
+        public readonly HitKind Kind;
+        /// <summary>出るまで（秒）。出しはじめてからこれが過ぎた回に当たりを決める。剣士・弓使いは 0（JS と同じく、出した瞬間）</summary>
+        public readonly float Startup;
+
+        public MoveSpec(string name, float dmg, float reach, float angle, float dy, float kb, float up, float lunge, float lag, float stun, HitKind kind)
+            : this(name, dmg, reach, angle, dy, kb, up, lunge, lag, stun, kind, 0f)
+        {
+        }
+
+        public MoveSpec(string name, float dmg, float reach, float angle, float dy, float kb, float up, float lunge, float lag, float stun, HitKind kind, float startup)
+        {
+            Startup = startup;
+            Name = name;
+            Dmg = dmg;
+            Reach = reach;
+            Angle = angle;
+            Dy = dy;
+            Kb = kb;
+            Up = up;
+            Lunge = lunge;
+            Lag = lag;
+            Stun = stun;
+            Kind = kind;
+        }
+    }
+
+    /// <summary>投げ1つの数値（JS にない）。上向きは 0 より大きくする（投げた相手が地面に落ちた瞬間を ThrowLand で知らせるため）</summary>
+    public struct ThrowSpec
+    {
+        public readonly string Name;
+        public readonly float Dmg, Kb, Up;
+
+        public ThrowSpec(string name, float dmg, float kb, float up)
+        {
+            Name = name;
+            Dmg = dmg;
+            Kb = kb;
+            Up = up;
+        }
+    }
+
+    /// <summary>
+    /// キャラ（性能）の表（JS: fighter.js の CHARAS）。スキン（見た目）とは別。
+    /// キャラごとの数字はここに集める（墨は JS にない。docs/chara-moves-design.md）
+    /// </summary>
     public static class CharaTable
     {
-        public static float Hp(CharaId c) { return c == CharaId.Yumi ? Rules.YUMI_HP : Rules.MAX_HP; }
+        /// <summary>選べるキャラの並び（タイトルのキャラ選びの順）</summary>
+        public static readonly CharaId[] All = { CharaId.Ken, CharaId.Sumi, CharaId.Yumi };
+
+        public static float Hp(CharaId c) { return c == CharaId.Yumi ? Rules.YUMI_HP : c == CharaId.Sumi ? Rules.SUMI_HP : Rules.MAX_HP; }
 
         /// <summary>JS: CHARAS.*.name</summary>
-        public static string Name(CharaId c) { return c == CharaId.Yumi ? "弓使い" : "剣士"; }
+        public static string Name(CharaId c) { return c == CharaId.Yumi ? "弓使い" : c == CharaId.Sumi ? "墨" : "剣士"; }
 
         /// <summary>JS: CHARAS.*.note</summary>
         public static string Note(CharaId c)
         {
+            if (c == CharaId.Sumi) return "重い一撃。遅いが、刀が長く、ふっとばされにくい";
             return c == CharaId.Yumi
                 ? "離れて矢を撃つ。近づかれると弱い（はたいて押し返すだけ）。体力は少なめ"
                 : "近づいて斬る。連打で3連コンボ。体力が多い";
         }
+
+        /// <summary>ログ・端末の保存に使う名前（ken・yumi・sumi）</summary>
+        public static string Key(CharaId c) { return c == CharaId.Yumi ? "yumi" : c == CharaId.Sumi ? "sumi" : "ken"; }
+
+        /// <summary>Key の逆（知らない名前は剣士）</summary>
+        public static CharaId FromKey(string k) { return k == "yumi" ? CharaId.Yumi : k == "sumi" ? CharaId.Sumi : CharaId.Ken; }
+
+        /// <summary>歩く速さの倍率</summary>
+        public static float WalkMul(CharaId c) { return c == CharaId.Sumi ? Rules.SUMI_WALK_MUL : 1f; }
+
+        /// <summary>ふっとばされる強さの倍率（受ける側）</summary>
+        public static float KbTakenMul(CharaId c) { return c == CharaId.Sumi ? Rules.SUMI_KB_TAKEN_MUL : 1f; }
+
+        /// <summary>スマッシュのアーマーの回数</summary>
+        public static int ArmorHits(CharaId c) { return c == CharaId.Sumi ? Rules.SUMI_SMASH_ARMOR_HITS : Rules.SMASH_ARMOR_HITS; }
+
+        /// <summary>スマッシュの振りかぶり（Core の回数）</summary>
+        public static int WindupFrames(CharaId c) { return c == CharaId.Sumi ? Rules.SUMI_SMASH_WINDUP_FRAMES : Rules.SMASH_WINDUP_FRAMES; }
+
+        /// <summary>弱の段の数（剣士 3・墨 2。弓使いは連打の段がない）</summary>
+        public static int JabHits(CharaId c) { return c == CharaId.Sumi ? Rules.SUMI_JAB_HITS : 3; }
     }
 }

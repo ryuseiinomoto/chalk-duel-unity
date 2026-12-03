@@ -107,7 +107,12 @@ namespace ChalkDuel.Core
                 }
             }
             if (corners >= GestureConfig.ZIG_MIN_CORNERS || (corners >= 1 && d / len < GestureConfig.ZIG_STRAIGHT && len > GestureConfig.ZIG_LEN))
-                return GestureResult.Of(GestureType.Zigzag);
+            {
+                // 角の数も返す（JS にない。技パッドで長押しせずに描いた線を、行って戻っただけの指と分けるのに使う）
+                GestureResult zig = GestureResult.Of(GestureType.Zigzag);
+                zig.Corners = corners;
+                return zig;
+            }
 
             GestureResult none = GestureResult.Of(GestureType.None);
             none.Len = Math.Round(len);
