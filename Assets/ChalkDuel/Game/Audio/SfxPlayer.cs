@@ -26,6 +26,7 @@ namespace ChalkDuel.Game.Sounds
         public static readonly string[] Names =
         {
             "hit", "hit2", "hit3", "block", "cast", "zap", "ko", "point", "fizzle", "dash", "jump", "land", "shot", "swing",
+            "slash", "logo", "tap", // 起動画面（タイトルの一閃・ロゴ・ボタン。docs/home-screen.md）
         };
 
         private const int PoolSize = 6;
@@ -217,6 +218,35 @@ namespace ChalkDuel.Game.Sounds
                     float[] b = s.Buf(0.26f);
                     s.Noise(b, 0f, 0.22f, 0.7f, 0.04f, Filter.BandPass, 400f, 1400f, 1.6f, false);
                     s.Osc(b, 0f, 0.18f, 90f, 160f, Wave.Sine, 0.25f, 0.002f);
+                    return s.Finish(b, 1f);
+                }
+                case "slash":
+                {
+                    // タイトルの一閃（JS にない）。刃が走る「シャキン」：風を切る音のすぐあとに、高い金物の音が長めに残る
+                    float[] b = s.Buf(0.6f);
+                    s.Noise(b, 0f, 0.1f, 0.6f, 0.01f, Filter.BandPass, 1500f, 5200f, 2f, false);
+                    s.Noise(b, 0.05f, 0.03f, 0.5f, 0.0005f, Filter.HighPass, 5000f, 5000f, 0.8f, false);
+                    s.Osc(b, 0.06f, 0.5f, 2640f, 2600f, Wave.Sine, 0.1f, 0.001f);
+                    s.Osc(b, 0.06f, 0.42f, 3960f, 3900f, Wave.Sine, 0.06f, 0.001f);
+                    s.Osc(b, 0.06f, 0.3f, 5730f, 5650f, Wave.Sine, 0.035f, 0.001f);
+                    return s.Finish(b, 1.1f);
+                }
+                case "logo":
+                {
+                    // タイトルのロゴが出る（JS にない）。重い「ドン」：低い音が下がりながら残り、頭に短い打つ音
+                    float[] b = s.Buf(0.7f);
+                    s.Osc(b, 0f, 0.6f, 95f, 34f, Wave.Sine, 0.85f, 0.001f);
+                    s.Osc(b, 0f, 0.22f, 190f, 70f, Wave.Triangle, 0.3f, 0.001f);
+                    s.Noise(b, 0f, 0.3f, 0.8f, 0.002f, Filter.LowPass, 1400f, 180f, 0.8f, false);
+                    s.Noise(b, 0f, 0.03f, 0.5f, 0.0005f, Filter.BandPass, 2600f, 2600f, 1f, false);
+                    return s.Finish(b, 1.3f);
+                }
+                case "tap":
+                {
+                    // ボタンを押した（JS にない）。チョークで軽くたたく「コッ」
+                    float[] b = s.Buf(0.09f);
+                    s.Osc(b, 0f, 0.06f, 760f, 520f, Wave.Triangle, 0.22f, 0.001f);
+                    s.Noise(b, 0f, 0.02f, 0.35f, 0.0005f, Filter.BandPass, 3200f, 3200f, 1.2f, false);
                     return s.Finish(b, 1f);
                 }
                 case "swing":

@@ -101,6 +101,9 @@ namespace ChalkDuel.Game
         public SpeedLines Lines { get { return lines; } }
         private SfxPlayer sfx;
         private GameGui gui;
+        /// <summary>起動画面の舞台（タイトルの一閃とロゴ・ホームのキャラ。docs/home-screen.md）</summary>
+        private HomeStage home;
+        public HomeStage Home { get { return home; } }
         private float acc;
         private float loggedTempo = -1f;
         private bool wasLocked;
@@ -142,26 +145,30 @@ namespace ChalkDuel.Game
             sfx = new SfxPlayer(gameObject);
             gui = new GameGui(this);
             MyChara = CharaTable.FromKey(PlayerPrefs.GetString(CharaPrefKey, "ken"));
+            home = new HomeStage(this, fviews, CamRig, lines, impact, paint, sfx); // タイトル（一閃とロゴ）から始まる
             TeamSize = PlayerPrefs.GetString(ModePrefKey, "1v1") == "2v2" ? 2 : 1;
             Difficulty = 1;
             ShowCmd = true;
             State = AppState.Title;
-            // アプリを開いたら、ホーム（タイトル）を出す。ひとりで練習するか CPU と試合するかと、設定はここで選ぶ
-            // （オーナーの指示 2026-12-03。前の「起動したらひとりの練習場」を上書き）
+            // アプリを開いたら、タイトル（一閃とロゴ）を出し、タップでホームへ。遊び方・キャラ・設定はホームで選ぶ
+            // （オーナーの指示 2026-12-04。docs/home-screen.md）
             OpenDevScreen(System.Environment.GetEnvironmentVariable("CHALKDUEL_SCREEN"));
         }
 
         /// <summary>
         /// 開発用：起動したときに開く画面（シミュレータで画面の収まりを撮るため。環境変数 CHALKDUEL_SCREEN。ふだんは何もしない）。
-        /// title = ホーム、settings = ホームの「設定」、practice = ひとりの練習、match = 試合のはじめ（「ラウンド 1」）、menu = メニュー、tune = 「調整」。
+        /// intro = タイトル（一閃とロゴ）、title = ホーム、fight = 「たたかう」の強さ選び、chara = 「キャラ」の画面、settings = ホームの「設定」、practice = ひとりの練習、match = 試合のはじめ（「ラウンド 1」）、menu = メニュー、tune = 「調整」。
         /// シミュレータでは SIMCTL_CHILD_CHALKDUEL_SCREEN=tune xcrun simctl launch … でわたす
         /// </summary>
         private void OpenDevScreen(string screen)
         {
             switch (screen)
             {
-                case "title": break;
-                case "settings": gui.OpenHomeSettings(); break;
+                case "intro": break;
+                case "title": home.Enter(false); break;
+                case "fight": home.Enter(false); gui.OpenHomeView(1); break;
+                case "chara": home.Enter(false); gui.OpenHomeView(2); break;
+                case "settings": home.Enter(false); gui.OpenHomeSettings(); break;
                 case "practice": StartPractice(); break;
                 case "match": StartMatch(1); break;
                 case "menu": StartPractice(); OpenMenu(); break;
@@ -558,6 +565,26 @@ namespace ChalkDuel.Game
             post.Reset();
             Reader.Reset();
             InputReader.Unlock();
+            EnterHome();
+        }
+
+        /// <summary>試合からホームへ戻る：試合の見た目（弾・技の輪・塗料・粒）を片づけて、ホームの舞台にする</summary>
+        private void EnterHome()
+        {
+            fx.Clear();
+            moveFx.Clear();
+            paint.Clear();
+            impact.Clear();
+            lines.Reset();
+            CamRig.Shake = 0f;
+            if (soloMark.activeSelf) soloMark.SetActive(false);
+            home.Enter(false);
+        }
+
+        /// <summary>ボタンを押した音（GameGui から）</summary>
+        public void UiClick()
+        {
+            sfx.Play("tap");
         }
 
         /// <summary>結果の画面の「もう一回」</summary>
@@ -571,6 +598,9 @@ namespace ChalkDuel.Game
         {
             State = AppState.Title;
             InputReader.Unlock();
+            camJuice.Reset();
+            post.Reset();
+            EnterHome();
         }
 
         public void ToggleCommands()
@@ -624,7 +654,12 @@ namespace ChalkDuel.Game
             fx.UpdateDust(dt);
             CamRig.Shake = Mathf.Max(0f, CamRig.Shake - dt * ViewConfig.SHAKE_DECAY);
 
-            if (Match != null)
+            if (State == AppState.Title)
+            {
+                // 起動画面：キャラとカメラは HomeStage が動かす（試合の Sim は見ない）
+                home.Update(dt, nowMs);
+            }
+            else if (Match != null)
             {
                 bool stepping = State == AppState.Play && !Paused;
                 // 練習の相手なし：相手の体を出さず、床の印を出す（「立つ」などに切りかえたら、その場で体が出る）
