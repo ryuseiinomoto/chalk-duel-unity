@@ -37,6 +37,37 @@ namespace ChalkDuel.EditorTools
             Debug.Log("[ChalkDuel] 画面を保存: " + Path.GetFullPath(path));
         }
 
+        // ---- レアスキン（ふだんは試合のあとに低い確率で落ちる。見た目を確かめるための近道）----
+
+        [MenuItem("ChalkDuel/開発/レアスキン：次の試合でかならず落とす")]
+        private static void ForceDrop()
+        {
+            ChalkDuel.Game.View.Skins.ForceNextDrop = true;
+            Debug.Log("[ChalkDuel] 次に終わった試合で、まだ持っていないレアスキンが 1 つ落ちる");
+        }
+
+        [MenuItem("ChalkDuel/開発/レアスキン：全部もらう")]
+        private static void GrantAllRare()
+        {
+            foreach (string id in ChalkDuel.Game.View.Skins.Rare) ChalkDuel.Game.View.Skins.Grant(id);
+            Debug.Log("[ChalkDuel] レアスキンを全部もらった（タイトルの「レア」の行で選べる）");
+        }
+
+        [MenuItem("ChalkDuel/開発/レアスキン：全部なくす")]
+        private static void RevokeAllRare()
+        {
+            ChalkDuel.Game.View.Skins.RevokeAll();
+            Debug.Log("[ChalkDuel] レアスキンを全部なくした");
+        }
+
+        [MenuItem("ChalkDuel/開発/レアスキン：次の試合でかならず落とす", true)]
+        [MenuItem("ChalkDuel/開発/レアスキン：全部もらう", true)]
+        [MenuItem("ChalkDuel/開発/レアスキン：全部なくす", true)]
+        private static bool InPlayForSkins()
+        {
+            return EditorApplication.isPlaying;
+        }
+
         [MenuItem("ChalkDuel/開発/試合を始める（ふつう）", true)]
         [MenuItem("ChalkDuel/開発/タイトルへ", true)]
         [MenuItem("ChalkDuel/開発/Game の画面を保存", true)]

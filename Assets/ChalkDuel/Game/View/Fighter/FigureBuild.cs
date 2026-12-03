@@ -32,6 +32,8 @@ namespace ChalkDuel.Game.View.Figure
         public float BodyR, BodyY0, BodyY1;
         /// <summary>いつも少しだけ光らせる色（チョークの白が影で灰色に沈まないように）</summary>
         public Color BaseEmission = Color.black;
+        /// <summary>レアスキンが足す光（ふつうのスキンは黒。FighterView.ApplyLook が決める）</summary>
+        public Color LookEmission = Color.black;
     }
 
     /// <summary>武器（大きなチョーク・刀・弓）</summary>
