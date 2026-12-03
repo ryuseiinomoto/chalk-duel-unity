@@ -113,9 +113,9 @@ namespace ChalkDuel.Game
             fx.Clear();
             paint.Clear();
             impact.Clear();
+            lines.Reset();
             camJuice.Reset();
             post.Reset();
-            lines.Reset();
             fviews[0].ClearPaint();
             fviews[1].ClearPaint();
             ResetCombo();
@@ -369,11 +369,11 @@ namespace ChalkDuel.Game
                         sfx.Play(hs, Pitch(), 1f);
                         fx.Dust(V(e.Pos, 1.2f), ColorOf(e.Who), 12, 8f); // JS: dust(t.pos.setY(1.2), t.color, 12, 8)（受けた側のチョークのかけら）
                         feel.Hit(Match, e, finisher);
-                        if (finisher || e.Value >= SpeedLines.BIG_HIT_DMG) lines.Burst(V(e.Pos, e.Pos.y + 1.1f), SpeedLines.BIG_HIT_POWER, SpeedLines.BIG_HIT_LIFE);
                         float dsize = ViewConfig.DMG_POPUP_SIZE * (1f + Mathf.Max(0f, e.Value - 9f) / 40f); // 大きいダメージほど大きい数字（JS にない）
                         PopupList.Add(new Vector3(e.Pos.x + RandS(ViewConfig.DMG_POPUP_JITTER), e.Pos.y + ViewConfig.DMG_POPUP_Y, e.Pos.z),
                             "-" + Mathf.RoundToInt(e.Value), Popups.ColorOf(PopupColor.Chalk), ViewConfig.DMG_POPUP_LIFE, dsize);
                         CountCombo(e);
+                        if (finisher || e.Value >= SpeedLines.BIG_HIT_DMG) lines.Burst(V(e.Pos, e.Pos.y + 1.1f), SpeedLines.BIG_HIT_POWER, SpeedLines.BIG_HIT_LIFE);
                         break;
                     }
                     case SimEventType.Blocked:
