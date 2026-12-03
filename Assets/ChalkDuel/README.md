@@ -15,9 +15,11 @@ Assets/ChalkDuel/
 │  ├─ Sim/      試合・ラウンド・キャラ・弾・いなずま・ゆっくり再生・ヒットストップ（Sim・Fighter・SimEvent など）
 │  ├─ Combat/   攻撃・ダメージ・KO・描く技（cast）・線をわたしたときの判断（finishStroke）
 │  ├─ Gesture/  線の見分け（recognize をそのまま写したもの）
+│  ├─ Progress/ ポイント・セーブの中身（Profile）・武器のレベルの表（Unity 版だけ。docs/progress-spec.md）
 │  └─ Ai/       CPU（cpuInput）
 ├─ Game/     Unity 側。asmdef: ChalkDuel.Game（ChalkDuel.Core と Unity.InputSystem を使う）
 │  ├─ Bootstrap.cs  Play を押すと GameRoot を作る（どのシーンでも、空のシーンでも）
+│  ├─ ProfileStore.cs  記録（Profile）をこの端末に保存する・読む（PlayerPrefs の chalkduel-profile）
 │  ├─ GameRoot.cs   毎コマの流れ、Core を 1/60 秒ごとに進める、起きたことから音・粒・ゆれ・文字を出す、画面の切りかえ
 │  ├─ View/     床・キャラ・弾・いなずま・粒（CreatePrimitive だけで作る）
 │  ├─ Input/    キーボードとマウス（Input System）
@@ -70,6 +72,10 @@ JS と同じ数になるか（`JsParityTests`。場面は `JsScenario`、答え�
 ジャンプと大ジャンプの着地ダメージ、3連コンボ（ダメージ・押し返し・前へ出る）、弓使いの矢の先読みと反動、はたき、シールドではね返したチョーク砲、
 いなずま、ためと描いている間のゆっくり再生、空中のチョーク弾、CPU の判断（3つの強さ。乱数を引いた回数まで同じ）。
 自分も CPU（`Sim.CpuP1`）：CPU どうしの試合が終わる・同じ種なら同じ試合（3つの強さと弓使い）、自分の入力を使わない。
+ポイント・セーブ・武器のレベル（`ProgressTests`）：記録を文字にして読みもどす（こわれた文字でも落ちない）、勝ち負けと強さ別のポイント、
+解放は順番でポイントが足りないとできない、装備は解放した段だけ、段ごとの斬りのダメージと届く距離・矢のダメージと速さ、はたきと空中のチョーク弾は変わらない。
+
+Unity がなくても、Core と Tests は素の C# なので .NET SDK だけで動かせる（`tools/core-test.sh`。Unity の画面・入力のコードは確かめられない）。
 
 ## 写したもの
 
@@ -104,6 +110,10 @@ JS と同じ数になるか（`JsParityTests`。場面は `JsScenario`、答え�
 - 確かめるための近道（エディタで再生中）：ChalkDuel > 開発 > 「レアスキン：次の試合でかならず落とす」「全部もらう」「全部なくす」
 - テスト：`Tests/SkinDropTests.cs`（確率より下のときだけ落ちる・重みどおりに選ぶ・持っているものは落ちない・全部持っていたら落ちない・2万試合で 3% 前後）
 
+## Unity 版だけの機能
+
+- ポイント・セーブ・武器のレベル（剣・弓それぞれ 5 段。試合でポイントがたまり、タイトルで解放する）。数値と保存の形は [docs/progress-spec.md](../../docs/progress-spec.md)
+
 ## まだやっていないこと
 
 - トラックパッドの二本指で回す・ピンチ
@@ -122,6 +132,7 @@ JS と同じ数になるか（`JsParityTests`。場面は `JsScenario`、答え�
 | `Core/Combat/Sim.Combat.cs`（Damage） | `ranged-character-spec.md` の「起き上がりの無敵」は JS にないので入れていない（無敵はラウンドはじめの 1.2 秒だけ） |
 | `Core/Combat/Sim.Combat.cs`（Damage） | 試合が終わったあと（MatchOver）はダメージが入らない。JS では試合が終わると update が止まるので、ふるまいは同じ |
 | `Core/Config/Rules.cs`（STEP_DT） | 時間がちょうど 1/60 秒の倍のもの（ラウンドの表示 1.3 秒、ヒットストップ 0.05 秒、いなずま 0.8 秒など）は、float の Core と double の JS（ちょうど 60 fps）で終わる回が 1 回ずれることがある。気がちょうど 50 になる回の「気が足りるか」も同じ。JS も1コマの時間がゆれるので、どちらに転ぶかは決まっていない。式は JS と同じ |
+| `Core/Combat/Sim.Combat.cs`（Attack）・`Core/Progress/` | 武器のレベル（JS にない）。斬りのダメージと届く距離、矢のダメージと速さに、装備している段の数値をかける・足す。1 段目は倍率 1・足す長さ 0 なので JS と同じ |
 | `Core/Sim/Sim.cs`（CpuP1） | 自分も CPU にできる（JS にない。見本の動き・絵をとるため）。自分の CPU にも CPU 用の数（ねらいのずれ・空中弾の間かく・弓使いの矢の間かく）を使い、ダッシュのポップアップは出さない |
 | `Core/Sim/FrameInput.cs` | 押した1回分（攻撃・ダッシュ・ジャンプ）は Core のキャラが持つ（JS は input.js）。ヒットストップ中などキャラが動かない Step では残る。ふるまいは JS と同じ |
 | `Game/GameRoot.cs` | JS は1コマの時間を 0.033 秒で頭打ち（30 fps より遅いとゆっくり）。Unity 版は1コマで最大 5 回（12 fps）まで Core を進めて追いつく |
@@ -134,6 +145,7 @@ JS と同じ数になるか（`JsParityTests`。場面は `JsScenario`、答え�
 | `Game/View/Avatar/` | ねこ耳パーカーは Web 版の avatar.js のまま（身長 2.45、LOOKS[0] の色、強気の顔、動き）。ちがうところ：動きの時間はゲームの時間（ゆっくり再生・ヒットストップで止まる。ばね骨も）。武器は弓も右手に持つ（Web 版は弓だけ体の横の点）。体ごとのかたむき（KO で倒れる・当たったはずみ）は Unity 版のばねを使う。教室の強い日ざしで白くとばないよう、トゥーンの色を 0.42 倍（リニア）にし、ふちの光を少し足した。画面の SSAO が肌をざらざらにするので、不透明のあとの順（2501）で描く。当たると体に塗料のかたまりが付く（骨に付ける、32 こを使い回す。Web 版にない） |
 | `Game/Ui/GameGui.cs`（技の表） | 「二本指スワイプ／視界を回す」を「マウス／視界を回す」にした |
 | `Game/Ui/GameGui.cs`（タイトル） | HTML の説明から、トラックパッドとオンライン対戦の話をはずした。スマホの行はタッチのときだけ出す |
+| `Game/Ui/GameGui.cs`（タイトル・結果・ゲーム中） | ポイントと武器の段の行、結果の「+N ポイント」、名前の「Lv3」は JS にない |
 | `Game/Ui/GameGui.cs`（ゲーム中） | 体力の減った分が遅れて縮む、当たった側のゆれ、「2 HIT!」などは JS にない（見た目だけ） |
 | `Game/View/Paint/`・`Game/View/Fx/` | 床と体に当てた側の色の塗料を残す、粒・カメラのパンチ・画面の効果は JS にない（見た目だけ。ルールは変えていない） |
 

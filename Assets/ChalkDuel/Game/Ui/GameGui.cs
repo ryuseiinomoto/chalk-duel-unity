@@ -16,7 +16,7 @@ namespace ChalkDuel.Game.Ui
     /// </summary>
     public sealed class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, Weapon, ToggleAim, Resume, Quit, Again, Title, Menu }
 
         private enum BtnKind { Main, Row, Opt }
 
@@ -122,7 +122,22 @@ namespace ChalkDuel.Game.Ui
         // レアスキンの字（何度も作らないように取っておく）
         private string rareNote, dropText, dropTextId;
         private int rareNoteN = -1;
+        private int pendingWeaponLv;
         private float titleScroll;
+
+        // 武器の段の行・ポイント（記録かキャラが変わったときだけ文字を作り直す）。Unity 版だけ（JS にない）
+        private int weaponKey = -1, wUnlocked = 1, wEquipped = 1;
+        private readonly string[] weaponBtn = new string[WeaponTable.MAX_LV];
+        private string pointsText = "", weaponNote = "";
+        /// <summary>「ポイントが足りへん」を出しはじめた時刻と、出している秒</summary>
+        private float weaponMsgT = -100f;
+        private const float WeaponMsgTime = 2.5f;
+        private const string WeaponLack = "ポイントが足りへん！ 試合をするとたまるで";
+        /// <summary>結果の画面に出す「+N ポイント」（記録しない試合なら null）</summary>
+        private string resultPts;
+        // ゲーム中の自分の名前（キャラと武器の段が変わったときだけ作り直す）
+        private int hudNameKey = -1;
+        private string hudName = "";
 
         private readonly Color cChalk, cP1, cP2, cDim, cShield, cBolt;
 
@@ -237,6 +252,7 @@ namespace ChalkDuel.Game.Ui
                 case UiAction.CharaKen: root.SetChara(CharaId.Ken); break;
                 case UiAction.CharaYumi: root.SetChara(CharaId.Yumi); break;
                 case UiAction.Skin: if (pendingSkin != null) Skins.Current = pendingSkin; break;
+                case UiAction.Weapon: if (!root.PickWeapon(pendingWeaponLv)) weaponMsgT = now; break;
                 case UiAction.ToggleAim: root.ToggleAim(); break;
                 case UiAction.Resume: root.CloseMenu(); break;
                 case UiAction.Quit: root.QuitMatch(); break;
@@ -257,6 +273,7 @@ namespace ChalkDuel.Game.Ui
                 // 勝ちを数えた試合だけ、通算の勝ち数と（あれば）新しい称号を出す
                 resultRecord = root.WinCounted ? RecordText(WinRecord.Wins, false) : null;
                 resultTitle = root.NewTitle != null ? Y + "称号「" + root.NewTitle + "」をもらったで！" + E : null;
+                resultPts = root.LastReward > 0 ? "+" + root.LastReward + " ポイント（持っているポイント " + ProfileStore.Current.Points + "）" : null;
             }
             if (state == AppState.Title && lastState != AppState.Title) titleScroll = 0f;
             lastState = state;
@@ -492,7 +509,7 @@ namespace ChalkDuel.Game.Ui
                 float pad = P(ViewConfig.HUD_PAD), bw = P(Mathf.Min(cssW * ViewConfig.HUD_BAR_W_RATIO, ViewConfig.HUD_BAR_W_MAX));
                 float kw = bw * ViewConfig.HUD_KI_W;
                 Vector2 o1 = Shake(0), o2 = Shake(1);
-                Txt(p1Names[p.Chara == CharaId.Yumi ? 1 : 0], pad + o1.x, S(22f) + o1.y, S(20f), cP1, TextAnchor.MiddleLeft);
+                Txt(HudName(p), pad + o1.x, S(22f) + o1.y, S(20f), cP1, TextAnchor.MiddleLeft);
                 Txt(cpuNames[Mathf.Clamp(sim.Difficulty, 0, 2)], SW - pad + o2.x, S(22f) + o2.y, S(20f), cP2, TextAnchor.MiddleRight);
                 HpBar(pad + o1.x, S(38f) + o1.y, bw, S(16f), p, 0, cP1, false);
                 HpBar(SW - pad - bw + o2.x, S(38f) + o2.y, bw, S(16f), c, 1, cP2, true);
@@ -537,6 +554,20 @@ namespace ChalkDuel.Game.Ui
                 DrawRoundBanner(sim);
             }
             DrawMenuButton();
+        }
+
+        /// <summary>ゲーム中の自分の名前。武器が 2 段目より上なら段も出す（「あなた（剣士 Lv3）」。JS にない）</summary>
+        private string HudName(Fighter p)
+        {
+            int ci = p.Chara == CharaId.Yumi ? 1 : 0;
+            if (p.WeaponLv <= 1) return p1Names[ci];
+            int key = ci * 16 + p.WeaponLv;
+            if (key != hudNameKey)
+            {
+                hudNameKey = key;
+                hudName = "あなた（" + CharaTable.Name(p.Chara) + " Lv" + p.WeaponLv + "）";
+            }
+            return hudName;
         }
 
         /// <summary>星（JS: txt('★' / '☆')）。とったばかりの星は大きいところから縮む（見た目だけ）</summary>
@@ -929,6 +960,9 @@ namespace ChalkDuel.Game.Ui
             y -= P(8f);
             y += HowBlock(charaNotes[root.MyChara == CharaId.Yumi ? 1 : 0], y, Vw(11f, 1.5f, 15f), 0.75f, draw) + gap;
 
+            // ポイントと武器の段（Unity 版だけ。JS にない）
+            y += WeaponBlock(y, rh, rf, gap, draw);
+
             // スキン（#skinRow）
             if (draw) SkinRow("スキン", Skins.All, y, rh, rf, gap);
             y += rh + gap;
@@ -1000,6 +1034,74 @@ namespace ChalkDuel.Game.Ui
                 dropText = "レアスキン「" + Skins.Label(id) + "」を手に入れた！";
             }
             return dropText;
+        }
+
+        /// <summary>ポイントと武器の段の文字を、記録かキャラが変わったときだけ作り直す</summary>
+        private void WeaponTexts()
+        {
+            CharaId c = root.MyChara;
+            int key = ProfileStore.Version * 2 + (c == CharaId.Yumi ? 1 : 0);
+            if (key == weaponKey) return;
+            weaponKey = key;
+            Profile p = ProfileStore.Current;
+            wUnlocked = Progress.Unlocked(p, c);
+            wEquipped = Progress.Equipped(p, c);
+            pointsText = "ポイント：" + p.Points;
+            for (int lv = 1; lv <= WeaponTable.MAX_LV; lv++)
+            {
+                // 次に解放できる段だけ、使うポイントを書く
+                weaponBtn[lv - 1] = lv == wUnlocked + 1 ? "Lv" + lv + " " + WeaponTable.Get(c, lv).Cost + "pt" : "Lv" + lv;
+            }
+            weaponNote = "Lv" + wEquipped + " " + WeaponTable.Get(c, wEquipped).Name + "：" + WeaponTable.Describe(c, wEquipped)
+                + (wUnlocked < WeaponTable.MAX_LV ? "　（ポイントをためて次の段を解放）" : "　（ぜんぶ解放した！）");
+        }
+
+        /// <summary>
+        /// ポイントと武器の段の行（Unity 版だけ。JS にない）。高さを返す。
+        /// 段のボタン 5 つ：解放ずみは押すと装備（装備中は黄色のふち）、次の段は「Lv3 800pt」で押すと解放、その上はうすく出すだけ。
+        /// スマホの縦でも1行に入るよう、ボタンの左右の余白と間はキャラの行より小さい
+        /// </summary>
+        private float WeaponBlock(float y0, float rh, float rf, float gap, bool draw)
+        {
+            WeaponTexts();
+            float y = y0, cx = SW / 2f, lf = P(16f);
+
+            if (draw) Txt(pointsText, cx, y + lf * LineNormal / 2f, lf, cP1, TextAnchor.MiddleCenter);
+            y += lf * LineNormal + gap;
+
+            if (draw)
+            {
+                string label = WeaponTable.KindName(root.MyChara);
+                float bpad = P(8f * 2f + 3f * 2f), bgap = P(8f);
+                float lw = st.Width(label, lf, true), total = lw;
+                for (int i = 0; i < weaponBtn.Length; i++) total += bgap + st.Width(weaponBtn[i], rf, true) + bpad;
+                float x = cx - total / 2f;
+                Txt(label, x, y + rh / 2f, lf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft);
+                x += lw + bgap;
+                for (int i = 0; i < weaponBtn.Length; i++)
+                {
+                    int lv = i + 1;
+                    float w = st.Width(weaponBtn[i], rf, true) + bpad;
+                    bool locked = lv > wUnlocked + 1;
+                    Color old = GUI.color;
+                    if (locked) GUI.color = new Color(old.r, old.g, old.b, old.a * 0.5f);
+                    bool hit = Btn(new Rect(x, y, w, rh), weaponBtn[i], rf, BtnKind.Row, lv == wEquipped);
+                    GUI.color = old;
+                    if (hit && !locked)
+                    {
+                        pendingWeaponLv = lv;
+                        action = UiAction.Weapon;
+                    }
+                    x += w + bgap;
+                }
+            }
+            y += rh + gap;
+
+            // 装備している段の説明（#charaNote と同じ形）。ポイントが足りなかったときは、少しの間その知らせ
+            y -= P(8f);
+            bool lack = now - weaponMsgT < WeaponMsgTime;
+            y += HowBlock(lack ? WeaponLack : weaponNote, y, Vw(11f, 1.5f, 15f), 0.75f, draw) + gap;
+            return y - y0;
         }
 
         /// <summary>ラベルとボタン2つの行（#charaRow）。押したら true と、押したボタン（0 か 1）</summary>
@@ -1127,6 +1229,19 @@ namespace ChalkDuel.Game.Ui
                         new Color(cChalk.r, cChalk.g, cChalk.b, 0.75f * col.a), TextAnchor.MiddleCenter, false);
                 }
                 y += df * LineNormal + nf * LineHow + gap;
+            }
+
+            // もらったポイント（Unity 版だけ。JS にない）
+            if (resultPts != null)
+            {
+                float pf = Vw(12f, 1.7f, 18f);
+                if (draw)
+                {
+                    Color col = cChalk;
+                    col.a = Mathf.Clamp01((a - ResultIn) / 0.2f);
+                    Txt(resultPts, SW / 2f, y + pf * LineNormal / 2f, pf, col, TextAnchor.MiddleCenter);
+                }
+                y += pf * LineNormal + gap;
             }
 
             int hit = Buttons2("もう一回", "タイトルへ", y, draw, out float bh);

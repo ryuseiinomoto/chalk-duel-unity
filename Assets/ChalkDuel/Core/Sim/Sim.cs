@@ -81,6 +81,15 @@ namespace ChalkDuel.Core
         public Fighter P1 { get { return Fighters[0]; } }
         public Fighter P2 { get { return Fighters[1]; } }
 
+        /// <summary>
+        /// 武器の段を決める（1〜5。外の数は収める）。試合を作ったすぐあとに呼ぶ。決めなければ 1（Web 版と同じ強さ）。
+        /// NOTE: JS にない（Unity 版のポイントと武器のレベル）。CPU はいつも 1 のまま
+        /// </summary>
+        public void SetWeaponLevel(int who, int lv)
+        {
+            Fighters[who].WeaponLv = WeaponTable.Clamp(lv);
+        }
+
         // ================= 試合とラウンド（JS: match.js）=================
 
         /// <summary>JS: startMatch（点数を 0 にして1ラウンド目へ）</summary>

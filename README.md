@@ -36,6 +36,7 @@
 - [docs/unity-porting-map.md](docs/unity-porting-map.md)：Web 版のどこが Unity 版のどこになるかの対応表と、数値の一覧
 - [docs/ranged-character-spec.md](docs/ranged-character-spec.md)：弓使い（遠距離キャラ）の設計書
 - [docs/titles-spec.md](docs/titles-spec.md)：称号（通算 10・100・1000 勝）の決まり
+- [docs/progress-spec.md](docs/progress-spec.md)：ポイント・セーブ・武器のレベル（Unity 版だけの機能）の設計書
 - [docs/logging-design.md](docs/logging-design.md)：Web 版のプレイログで何を取っているか（Unity 版の記録を作るときの参考）
 
 ## クレジット

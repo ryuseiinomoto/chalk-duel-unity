@@ -46,6 +46,8 @@ namespace ChalkDuel.Game
         public string NewTitle { get; private set; }
         /// <summary>いま終わった試合で手に入れたレアスキンの id（落ちなければ null。結果の画面が読む）</summary>
         public string LastDrop { get; private set; }
+        /// <summary>いま終わった試合でもらったポイント（記録しない試合・まだ終わっていないときは 0）</summary>
+        public int LastReward { get; private set; }
 
         public OrbitCamera CamRig { get; private set; }
         public InputReader Reader { get; private set; }
@@ -116,6 +118,9 @@ namespace ChalkDuel.Game
             WinCounted = false;
             NewTitle = null;
             LastDrop = null;
+            // 装備している武器の段（ポイントで解放したもの）。CPU は 1 段目のまま
+            Match.SetWeaponLevel(0, Progress.Equipped(ProfileStore.Current, MyChara));
+            LastReward = 0;
             fx.Clear();
             paint.Clear();
             impact.Clear();
@@ -142,6 +147,28 @@ namespace ChalkDuel.Game
             MyChara = c;
             PlayerPrefs.SetString(CharaPrefKey, c == CharaId.Yumi ? "yumi" : "ken");
             PlayerPrefs.Save();
+        }
+
+        /// <summary>
+        /// タイトルで武器の段のボタンを押した。解放ずみの段なら装備する。次の段なら、ポイントを使って解放する（そして装備する）。
+        /// それより上の段は順番がまだなので何もしない。ポイントが足りなかったときだけ false
+        /// </summary>
+        public bool PickWeapon(int lv)
+        {
+            Profile p = ProfileStore.Current;
+            int unlocked = Progress.Unlocked(p, MyChara);
+            if (lv <= unlocked)
+            {
+                if (lv == Progress.Equipped(p, MyChara) || !Progress.Equip(p, MyChara, lv)) return true;
+            }
+            else if (lv == unlocked + 1)
+            {
+                if (Progress.UnlockNext(p, MyChara) != UnlockResult.Ok) return false;
+                sfx.Play("point");
+            }
+            else return true;
+            ProfileStore.Save();
+            return true;
         }
 
         public void ToggleAim()
@@ -434,6 +461,8 @@ namespace ChalkDuel.Game
                             NewTitle = Titles.Earned(winsBefore, WinRecord.Wins);
                             WinCounted = true;
                         }
+                        // 記録（勝ち負け・ポイント）。自分も CPU の試合（見本・自動撮影）は記録しない
+                        LastReward = Match.CpuP1 ? 0 : ProfileStore.RecordMatch(MatchResult.From(Match));
                         State = AppState.Result;
                         Reader.Reset();
                         InputReader.Unlock();
