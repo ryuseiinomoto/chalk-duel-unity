@@ -68,7 +68,11 @@ namespace ChalkDuel.Game.View
             // 床：空中で当たったときは小さめ（高いほど散る）
             float low = Mathf.Clamp01(1f - vp.y / 6f);
             float size = t.Paint * (0.55f + 0.45f * low);
-            if (e.Kind == HitKind.Zigzag) paint.Burst(Ground(vp), col, size, 7);
+            if (e.Kind == HitKind.Zigzag)
+            {
+                paint.Burst(Ground(vp), col, size, 7);
+                paint.Burst(Ground(vp), Prim.Hex(KiConfig.SCORCH_COLOR), KiConfig.SCORCH_SIZE * 0.35f, 4); // いなずまの焦げ（塗料の上に小さく）
+            }
             else paint.Splat(Ground(vp) + dir * 0.25f, dir, col, size);
 
             // 体
@@ -156,7 +160,7 @@ namespace ChalkDuel.Game.View
             if (e.Kind == HitKind.Line)
             {
                 // チョーク砲が床に当たった：焦げと火花
-                paint.Burst(Ground(p), Prim.Hex(KiConfig.SCORCH_COLOR), KiConfig.SCORCH_SIZE * 0.7f, 6);
+                paint.Burst(Ground(p), Prim.Hex(KiConfig.SCORCH_COLOR), KiConfig.SCORCH_SIZE * 0.4f, 6);
                 BeamBurst(new Vector3(p.x, 0.2f, p.z), Vector3.up, col);
             }
         }
@@ -178,7 +182,7 @@ namespace ChalkDuel.Game.View
             Color bc = Prim.Hex(KiConfig.BOLT_COLOR);
             paint.Burst(Ground(p), col, 1.8f, 8);
             // 落ちたまん中は焦げる（チームの色のしぶきの上に、黒い焦げと放射状のすじ）
-            paint.Burst(Ground(p), Prim.Hex(KiConfig.SCORCH_COLOR), KiConfig.SCORCH_SIZE, 9);
+            paint.Burst(Ground(p), Prim.Hex(KiConfig.SCORCH_COLOR), KiConfig.SCORCH_SIZE, 12);
             fx.Puffs(p + Vector3.up * 0.3f, Prim.Hex(0x2a2622), 5, 1.4f, 2.2f);
             fx.Flash(p + Vector3.up * 0.6f, Color.white, 6f, 0.18f);
             fx.Flash(p + Vector3.up * 0.6f, bc, 4f, 0.25f);

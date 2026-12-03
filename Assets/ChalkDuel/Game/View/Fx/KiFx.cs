@@ -59,9 +59,9 @@ namespace ChalkDuel.Game.View
         public const float BOLT_GROUND_R = 6.5f, BOLT_GROUND_BOOST = 1.4f;
         /// <summary>予告の輪の明るさ、輪のまわりのぱちぱち（1 秒あたり）</summary>
         public const float BOLT_WARN_BOOST = 1.5f, BOLT_WARN_SPARKS = 30f;
-        /// <summary>床の焦げ（色・大きさ m・濃さ）</summary>
+        /// <summary>床の焦げ（色・大きさ m）。チームの色のしぶき（1.8〜2 m）より大きくして、まわりに黒いすじがはみ出すように</summary>
         public const uint SCORCH_COLOR = 0x15110e;
-        public const float SCORCH_SIZE = 1.3f;
+        public const float SCORCH_SIZE = 2.4f;
 
         // ---- 火の粉 ----
         public const int SPARK_MAX = 260;

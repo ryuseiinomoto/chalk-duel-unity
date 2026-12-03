@@ -74,9 +74,12 @@ namespace ChalkDuel.PlayTests
             yield return WaitSteps(root, 30);
             Save("ki-02-shield");
 
-            // チョーク砲：飛んでいるところ
+            // チョーク砲：飛んでいるところ（2 人がくっついているとすぐ当たって写らないので、はなしてから撃つ）
+            root.Match.Fighters[0].Pos = new Vec3(-7f, 0f, 0f);
+            root.Match.Fighters[1].Pos = new Vec3(7f, 0f, 0f);
+            yield return null;
             root.Match.Cast(0, GestureType.Line);
-            yield return WaitSteps(root, 5);
+            yield return WaitSteps(root, 8);
             Save("ki-03-beam");
             yield return WaitSteps(root, 60);
 
@@ -90,7 +93,7 @@ namespace ChalkDuel.PlayTests
             Save("ki-05-bolt-strike");
             for (int i = 0; i < 10; i++) yield return null;
             Save("ki-06-bolt-restrike");
-            yield return WaitSteps(root, 60);
+            yield return WaitSteps(root, 20);
             Save("ki-07-bolt-scorch");
 
             root.BackToTitle();
