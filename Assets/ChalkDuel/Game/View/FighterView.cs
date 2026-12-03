@@ -146,7 +146,7 @@ namespace ChalkDuel.Game.View
             trail = new SwingTrail(parent, mine, "SwingTrail" + id);
             ghosts = new Afterimages(mine);
 
-            ApplySkin(id == 0 ? Skins.Current : Skins.Chalk);
+            ApplySkin(id == 0 ? Skins.ForChara(game != null ? game.MyChara : CharaId.Ken) : Skins.Chalk);
             // 墨の背中の字はフォントを読むので時間がかかる（200 ms ほど）。試合のはじめに止まらないよう、起動のときに作っておく
             if (id == 0) FigTex.InkGlyph();
         }
@@ -230,6 +230,18 @@ namespace ChalkDuel.Game.View
                 w = stickW;
             }
             weapon = w;
+            if (katanaW != null)
+            {
+                // 墨の刀は、届く距離に合わせて長く見せる（弱 3.1 ÷ 剣士の斬り 2.6。docs/chara-moves-design.md の 3 章）
+                // 刃は Root の +z 向き（置き場所 z 0.31、長さ 1.45）。振りの残像の先（TrailTip）も合わせてのばす
+                Transform blade = katanaW.Root.transform.Find("Blade");
+                if (blade != null)
+                {
+                    float len = chara == CharaId.Sumi ? Rules.SUMI_JAB_REACH / Rules.SLASH_REACH : 1f;
+                    blade.localScale = new Vector3(blade.localScale.x, blade.localScale.y, len);
+                    katanaW.TrailTip = new Vector3(0f, 0.08f, 0.31f + 1.44f * len);
+                }
+            }
             PlaceWeapon(stickW, HomeStick);
             PlaceWeapon(bowW, HomeBow);
             if (stickW != null) stickW.Root.SetActive(w == stickW);
@@ -518,10 +530,10 @@ namespace ChalkDuel.Game.View
             // スキン（自分だけ。タイトルで変わるので、ときどき読む）
             if (id == 0)
             {
-                if (--skinCheck <= 0)
+                if (--skinCheck <= 0 || shownChara != f.Chara)
                 {
                     skinCheck = 20;
-                    string s = Skins.Current;
+                    string s = Skins.ForChara(f.Chara); // 墨はいつも墨の見た目（docs/chara-moves-design.md の 2 章）
                     if (s != skinShown) ApplySkin(s);
                     if (RareWeapons.Current != rareShown) shownChara = (CharaId)(-1); // レア武器を変えた：武器を選び直す
                 }
@@ -666,6 +678,7 @@ namespace ChalkDuel.Game.View
             if (f.DashT > 0f) { tx = dashDir.x * DASH_LEAN; tz = dashDir.y * DASH_LEAN; }
             if (!f.OnGround) { tx *= 0.5f; tz *= 0.5f; }
             if (f.ChargePose) tz += ViewConfig.CHARGE_TILT;
+            if (f.PendMove != GroundMove.None) tz -= 0.1f; // 「出るまで」：うしろへ引く
             if (f.GrabStance || f.Holding) tz += 0.12f; // つかみの構え・持っている：前のめり（JS にない）
             if (f.Swing > 0f && !f.Shot) tz += 0.1f;
             if (f.Stun > 0f) { tx *= 0.3f; tz *= 0.3f; }
@@ -783,6 +796,7 @@ namespace ChalkDuel.Game.View
             tpy += 0.04f * Mathf.Sin(time * 1.7f + id);
             tpx += 0.03f * Mathf.Sin(time * 2.1f + id);
             if (f.ChargePose) { tpx = -0.85f; tpy = 0.25f; }   // ためは武器を高く
+            if (f.PendMove != GroundMove.None) { tpx = -1.0f; tpy = 0.45f; } // 「出るまで」（墨）：刀を引く構え。相手が見てよけられるように
             if (f.GrabStance || f.Holding) { tpx = -0.2f; tpy = 0.7f; } // つかみ：武器をわきへよけて前を空ける（JS にない）
             if (f.Stun > 0f || f.Ko) { tpx = 0.45f; tpy = 0.9f; } // ひるみ・KO は下がる
             Vector3 bowPos = new Vector3(0f, 0f, ViewConfig.BOW_Z);

@@ -51,7 +51,7 @@ namespace ChalkDuel.Game
             string element = Arg("-chalkduel-element");
             if (element != null) Elements.Current = Elements.Parse(element);
             string chara = Arg("-chalkduel-chara");
-            if (chara != null) root.SetChara(chara == "yumi" ? CharaId.Yumi : CharaId.Ken);
+            if (chara != null) root.SetChara(CharaTable.FromKey(chara));
             string mode = Arg("-chalkduel-mode"); // 1v1 か 2v2（付けなければ、アプリが覚えているモード）
             if (mode != null) root.SetTeamSize(mode == "2v2" ? 2 : 1);
 

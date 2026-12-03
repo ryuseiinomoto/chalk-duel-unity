@@ -55,6 +55,12 @@ namespace ChalkDuel.Core
                 return;
             }
 
+            if (f.Chara == CharaId.Sumi)
+            {
+                SumiJabStart(f, toO, dO);
+                return;
+            }
+
             // 剣士：3連コンボ
             f.Shot = false;
             if (dO < Rules.AUTO_FACE_RANGE) f.Yaw = toO;
@@ -88,6 +94,44 @@ namespace ChalkDuel.Core
                     Damage(g.Id, f.Id, dmg, true, kb, HitKind.Slash);
                 }
             }
+        }
+
+        // ================= 墨の弱（2 連。JS にない。docs/chara-moves-design.md の 3 章）=================
+
+        /// <summary>墨の弱を出しはじめる（段を進め、次の弱までの間かくを決め、「出るまで」に入る）</summary>
+        private void SumiJabStart(Fighter f, float toO, float dO)
+        {
+            f.Shot = false;
+            if (dO < Rules.AUTO_FACE_RANGE) f.Yaw = toO; // 向くのは出しはじめた回だけ
+            f.Combo = f.ComboT > 0f ? (f.Combo + 1) % Rules.SUMI_JAB_HITS : 0;
+            f.ComboT = Rules.COMBO_WINDOW;
+            f.AtkCd = Rules.SUMI_JAB_CD[f.Combo];
+            BeginPending(f, GroundMove.Jab, 0, Rules.StartupFrames(Rules.SUMI_JAB_STARTUP), Rules.SUMI_JAB_STARTUP, f.Combo);
+        }
+
+        /// <summary>墨の弱の当たりを決める（「出るまで」が過ぎた回）。振りの線と音（Swing）もこの回</summary>
+        private void SumiJabFire(Fighter f, Fighter o, float toO, float dO)
+        {
+            int c = f.Combo < 0 ? 0 : f.Combo >= Rules.SUMI_JAB_HITS ? Rules.SUMI_JAB_HITS - 1 : f.Combo;
+            f.Swing = Rules.SWING_TIME;
+            SimEvent se = SimEvent.Make(SimEventType.Swing, f.Id, f.Pos);
+            se.Kind = HitKind.Slash;
+            se.Value = c;
+            Emit(se);
+            f.Vel.x += M.Sin(f.Yaw) * Rules.LUNGE;
+            f.Vel.z += M.Cos(f.Yaw) * Rules.LUNGE;
+            float da = M.Abs(M.WrapAngle(toO - f.Yaw));
+            bool inReach = dO < Rules.SUMI_JAB_REACH && da < Rules.SLASH_ANGLE && M.Abs(o.Pos.y - f.Pos.y) < Rules.MELEE_DY;
+            if (!inReach) return;
+            float kbs = Rules.SUMI_JAB_KB[c];
+            Vec3 kb = new Vec3(M.Sin(f.Yaw) * kbs, Rules.SUMI_JAB_UP[c], M.Cos(f.Yaw) * kbs);
+            Damage(o.Id, f.Id, Rules.SUMI_JAB_DMG[c], true, kb, HitKind.Slash);
+        }
+
+        /// <summary>弱のしめ（剣士は 3 段目、墨は 2 段目）か。アーマーではじけない・増える気が多い</summary>
+        private static bool IsJabFinish(Fighter src)
+        {
+            return src != null && src.Combo == CharaTable.JabHits(src.Chara) - 1;
         }
 
         // ================= ダメージ・KO（JS: combat.js の damage・knockOut）=================
@@ -148,8 +192,11 @@ namespace ChalkDuel.Core
             t.Flash = Rules.HIT_FLASH;
             t.Charging = false;
             if (t.SmashMove != GroundMove.None) CancelSmash(t); // スマッシュのためは消える（JS にない）
+            InterruptPending(t); // 「出るまで」の間の技は出ない（墨。JS にない）
             if (hasKb)
             {
+                float km = CharaTable.KbTakenMul(t.Chara); // ふっとばされる強さ（墨 0.8。ほかは 1 で変わらない）
+                if (km != 1f) kb = new Vec3(kb.x * km, kb.y * km, kb.z * km);
                 t.Vel.x += kb.x;
                 t.Vel.z += kb.z;
                 if (kb.y != 0f)
@@ -162,7 +209,9 @@ namespace ChalkDuel.Core
             if (src != null)
             {
                 // 技パッドの決まりでは、斬りで増える気を減らす（1・2 段目 +3、3 段目 +6。ほかは +10 のまま）
-                float gain = PadRules && kind == HitKind.Slash ? Rules.PAD_SLASH_KI[src.Combo < 0 ? 0 : src.Combo > 2 ? 2 : src.Combo] : Rules.KI_ON_HIT;
+                // 墨の弱は 1 段目 +3、2 段目（しめ）+6（剣士の 3 段目と同じあつかい）
+                int ki = IsJabFinish(src) ? 2 : src.Combo < 0 ? 0 : src.Combo > 2 ? 2 : src.Combo;
+                float gain = PadRules && kind == HitKind.Slash ? Rules.PAD_SLASH_KI[ki] : Rules.KI_ON_HIT;
                 src.Ki = M.Min(Rules.KI_MAX, src.Ki + gain);
             }
             SimEvent h = SimEvent.Make(SimEventType.Hit, t.Id, t.Pos);
@@ -193,7 +242,7 @@ namespace ChalkDuel.Core
         /// </summary>
         private static bool IsArmorHit(HitKind kind, Fighter src)
         {
-            if (kind == HitKind.Slash) return src == null || src.Combo != 2;
+            if (kind == HitKind.Slash) return src == null || !IsJabFinish(src); // しめ（剣士 3 段目・墨 2 段目）ははじけない
             return kind == HitKind.Bash || kind == HitKind.Air || kind == HitKind.Arrow;
         }
 

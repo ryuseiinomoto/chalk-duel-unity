@@ -53,6 +53,25 @@ namespace ChalkDuel.Game.View
             cached = null;
         }
 
+        private static readonly string[] SumiOnly = { Sumi };
+        private static readonly string[] NotSumi = { Chalk, Neko };
+
+        /// <summary>
+        /// キャラで選べるスキン（docs/chara-moves-design.md の 2 章。見た目で技が分かるように、墨の見た目はキャラ「墨」だけ。設計側の仮の判断）
+        /// </summary>
+        public static string[] For(ChalkDuel.Core.CharaId c)
+        {
+            return c == ChalkDuel.Core.CharaId.Sumi ? SumiOnly : NotSumi;
+        }
+
+        /// <summary>そのキャラで見せるスキン：墨は墨。ほかは選んだスキン（墨を選んでいたらチョーク）</summary>
+        public static string ForChara(ChalkDuel.Core.CharaId c)
+        {
+            if (c == ChalkDuel.Core.CharaId.Sumi) return Sumi;
+            string s = Current;
+            return s == Sumi ? Chalk : s;
+        }
+
         /// <summary>ボタンに出す名前（JS: スキンのボタン）</summary>
         public static string Label(string id)
         {

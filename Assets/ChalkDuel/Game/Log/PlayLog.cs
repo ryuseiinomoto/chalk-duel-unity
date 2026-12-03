@@ -565,7 +565,7 @@ namespace ChalkDuel.Game.Log
                 j.Prop("difficulty", difficulty);
                 j.Prop("mode", s.Practice != null ? "practice" : "match");
                 j.Prop("matchId", mid);
-                j.Prop("chara", chara == CharaId.Yumi ? "yumi" : "ken");
+                j.Prop("chara", CharaTable.Key(chara));
                 j.Prop("input", InputReader.TouchUI ? "touch" : "mouse");
                 j.Prop("controls", PadSettings.Mode == ControlMode.Button ? "button" : "gesture"); // スマホの右手の操作
                 j.Prop("tempo", PadSettings.Tempo, 2);

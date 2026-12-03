@@ -86,13 +86,14 @@ namespace ChalkDuel.Game.View
         {
             int i = e.Who;
             if (i < 0 || i > 1) return;
-            MoveSpec s = Rules.Move(e.Move);
+            MoveSpec s = Rules.Move(f.Chara, e.Move);
             float c = Rules.IsSmash(e.Move) ? Mathf.Clamp01(e.Value / Rules.CHARGE_STAGES) : 0f;
             float yawDeg = f.Yaw * Mathf.Rad2Deg;
             Vector3 pos = new Vector3(f.Pos.x, f.Pos.y, f.Pos.z);
             Quaternion yaw = Quaternion.Euler(0f, yawDeg, 0f);
             float big = 1f + 0.6f * c;
             float tube = 0.05f * (1f + 1.5f * c);
+            if (f.Chara == CharaId.Sumi) tube *= 1.6f; // 墨の振りの線は太く（docs/chara-moves-design.md の 3 章）
             Mesh mesh;
             Quaternion rot;
             float r;

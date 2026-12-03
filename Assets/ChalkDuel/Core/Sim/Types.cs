@@ -5,6 +5,8 @@ namespace ChalkDuel.Core
     {
         Ken = 0,
         Yumi = 1,
+        /// <summary>墨（笠の浪人）。重い一撃・遅い・刀が長い。JS にない（docs/chara-moves-design.md）</summary>
+        Sumi = 2,
     }
 
     /// <summary>
