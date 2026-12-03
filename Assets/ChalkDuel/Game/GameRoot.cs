@@ -40,6 +40,8 @@ namespace ChalkDuel.Game
         public bool Paused { get; private set; }
         /// <summary>技の表を出す（JS: showCmd。H で切りかえ）</summary>
         public bool ShowCmd { get; private set; }
+        /// <summary>いま終わった試合で手に入れたレアスキンの id（落ちなければ null。結果の画面が読む）</summary>
+        public string LastDrop { get; private set; }
 
         public OrbitCamera CamRig { get; private set; }
         public InputReader Reader { get; private set; }
@@ -105,6 +107,7 @@ namespace ChalkDuel.Game
             matchCounter++;
             uint seed = unchecked((uint)System.Environment.TickCount * 2654435761u + matchCounter);
             Match = new Sim(difficulty, MyChara, seed);
+            LastDrop = null;
             fx.Clear();
             paint.Clear();
             impact.Clear();
@@ -239,6 +242,8 @@ namespace ChalkDuel.Game
                         Vector3 p = new Vector3(f.Pos.x + RandS(0.8f), 0.1f, f.Pos.z + RandS(0.8f)); // JS: rand(-0.8, 0.8)、0.1
                         fx.Dust(p, ColorOf(i), 1, 0.5f, 5f); // JS: dust(..., 1, 0.5, 5)
                     }
+                    // レアスキンの粒（自分だけ。体のまわりにきらきらが出る。Unity 版だけ）
+                    if (i == 0 && stepping && !f.Ko) RareAura(f, nowMs * 0.001f);
                 }
                 fx.SyncShots(Match, nowMs, stepping);
                 bool assist = State == AppState.Play && !Paused && !Reader.StrokeActive;
@@ -283,6 +288,28 @@ namespace ChalkDuel.Game
                 if (Paused) CloseMenu();
                 else OpenMenu();
             }
+        }
+
+        /// <summary>レアスキンを使っているとき、体のまわりに粒を出す</summary>
+        private void RareAura(Fighter f, float time)
+        {
+            SkinLook look;
+            if (!Skins.Look(Skins.Current, time, out look) || look.Aura == 0u) return;
+            if (viewRnd.NextDouble() >= look.AuraChance) return;
+            Vector3 p = new Vector3(f.Pos.x + RandS(0.6f), f.Pos.y + 0.3f + (float)viewRnd.NextDouble() * 1.8f, f.Pos.z + RandS(0.6f));
+            fx.Dust(p, look.Aura, 1, 0.4f, 2.5f);
+        }
+
+        /// <summary>
+        /// 試合が終わったとき：低い確率でレアスキンが落ちる（確率は Core の SkinDrop）。
+        /// 自分も CPU の試合（確かめ用の Sim.CpuP1）では落とさない
+        /// </summary>
+        private void RollSkinDrop()
+        {
+            LastDrop = null;
+            if (Match == null || Match.CpuP1) return;
+            LastDrop = Skins.RollAfterMatch(Match.Score[0] > Match.Score[1], viewRnd);
+            if (LastDrop != null) sfx.PlayLater("cast", 1.0f); // 結果の文字のあとに鳴らす
         }
 
         private float RandS(float s)
@@ -393,6 +420,7 @@ namespace ChalkDuel.Game
                         State = AppState.Result;
                         Reader.Reset();
                         InputReader.Unlock();
+                        RollSkinDrop();
                         break;
                     case SimEventType.Cast:
                         sfx.Play("cast");

@@ -47,6 +47,9 @@ namespace ChalkDuel.Game.Ui
         private const float ComboGap = 1.1f, ComboFade = 0.35f;
         /// <summary>大きな文字が大きいところから縮んで止まるまでの秒と、はじめの倍率</summary>
         private const float BannerIn = 0.22f, BannerPeak = 1.7f, IpponIn = 0.3f, IpponPeak = 2.4f, ResultIn = 0.35f, ResultPeak = 2f, StarIn = 0.3f, StarPeak = 2.2f;
+        /// <summary>結果の画面で、レアスキンを手に入れた字が出はじめるまでの秒と、はじめの倍率、字の色（金）</summary>
+        private const float DropDelay = 0.9f, DropPeak = 1.6f;
+        private static readonly Color DropGold = new Color(1f, 0.84f, 0.3f, 1f);
         /// <summary>動かす文字のフォントの大きさの上限（画面のピクセル。これより大きいときは引きのばす）</summary>
         private const float MaxFont = 256f;
 
@@ -116,6 +119,9 @@ namespace ChalkDuel.Game.Ui
         private bool paint;
         private UiAction action;
         private string pendingSkin;
+        // レアスキンの字（何度も作らないように取っておく）
+        private string rareNote, dropText, dropTextId;
+        private int rareNoteN = -1;
         private float titleScroll;
 
         private readonly Color cChalk, cP1, cP2, cDim, cShield, cBolt;
@@ -907,29 +913,21 @@ namespace ChalkDuel.Game.Ui
             y += HowBlock(charaNotes[root.MyChara == CharaId.Yumi ? 1 : 0], y, Vw(11f, 1.5f, 15f), 0.75f, draw) + gap;
 
             // スキン（#skinRow）
-            if (draw)
-            {
-                string cur = Skins.Current;
-                string[] all = Skins.All;
-                float total = st.Width("スキン", P(16f), true) + gap;
-                for (int i = 0; i < all.Length; i++) total += st.Width(Skins.Label(all[i]), rf, true) + P(26f * 2f + 3f * 2f) + (i > 0 ? gap : 0f);
-                float x = cx - total / 2f;
-                float lw = st.Width("スキン", P(16f), true);
-                Txt("スキン", x, y + rh / 2f, P(16f), new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft); // .skinLabel
-                x += lw + gap;
-                for (int i = 0; i < all.Length; i++)
-                {
-                    string label = Skins.Label(all[i]);
-                    float w = st.Width(label, rf, true) + P(26f * 2f + 3f * 2f);
-                    if (Btn(new Rect(x, y, w, rh), label, rf, BtnKind.Row, all[i] == cur))
-                    {
-                        pendingSkin = all[i];
-                        action = UiAction.Skin;
-                    }
-                    x += w + gap;
-                }
-            }
+            if (draw) SkinRow("スキン", Skins.All, y, rh, rf, gap);
             y += rh + gap;
+
+            // レアスキン（Unity 版だけ）：手に入れたものだけ、もう1行に並べる
+            string[] rares = Skins.OwnedRare;
+            if (rares.Length > 0)
+            {
+                if (draw) SkinRow("レア", rares, y, rh, rf, gap);
+                y += rh + gap;
+            }
+            // レアスキンをいくつ持っているか（.how と同じ小さい字。margin-top -8px）
+            y -= P(8f);
+            float nf = Vw(11f, 1.5f, 15f);
+            if (draw) Txt(RareNote(rares.Length), cx, y + nf * LineHow / 2f, nf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.75f), TextAnchor.MiddleCenter, false);
+            y += nf * LineHow + gap;
 
             // #verNote（opacity 0.5、11px）
             float vf = P(11f);
@@ -939,6 +937,52 @@ namespace ChalkDuel.Game.Ui
             // エイム補助（.optBtn）
             y += AimButton(y, draw);
             return y - y0;
+        }
+
+        /// <summary>スキンの行（#skinRow）：ラベルと、ids のスキンのボタン。押したらそのスキンにする</summary>
+        private void SkinRow(string label, string[] ids, float y, float rh, float rf, float gap)
+        {
+            string cur = Skins.Current;
+            float lf = P(16f), lw = st.Width(label, lf, true);
+            float total = lw + gap;
+            for (int i = 0; i < ids.Length; i++) total += st.Width(Skins.Label(ids[i]), rf, true) + P(26f * 2f + 3f * 2f) + (i > 0 ? gap : 0f);
+            float x = SW / 2f - total / 2f;
+            Txt(label, x, y + rh / 2f, lf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft); // .skinLabel
+            x += lw + gap;
+            for (int i = 0; i < ids.Length; i++)
+            {
+                string text = Skins.Label(ids[i]);
+                float w = st.Width(text, rf, true) + P(26f * 2f + 3f * 2f);
+                if (Btn(new Rect(x, y, w, rh), text, rf, BtnKind.Row, ids[i] == cur))
+                {
+                    pendingSkin = ids[i];
+                    action = UiAction.Skin;
+                }
+                x += w + gap;
+            }
+        }
+
+        /// <summary>「レアスキン 1 / 3（…）」の字（数が変わったときだけ作り直す）</summary>
+        private string RareNote(int have)
+        {
+            if (rareNote == null || rareNoteN != have)
+            {
+                rareNoteN = have;
+                int all = Skins.Rare.Length;
+                rareNote = "レアスキン " + have + " / " + all + (have >= all ? "（全部そろった！）" : "（試合のあと、まれに手に入る）");
+            }
+            return rareNote;
+        }
+
+        /// <summary>結果の画面の「レアスキンを手に入れた」の字（同じスキンの間は使い回す）</summary>
+        private string DropText(string id)
+        {
+            if (dropTextId != id)
+            {
+                dropTextId = id;
+                dropText = "レアスキン「" + Skins.Label(id) + "」を手に入れた！";
+            }
+            return dropText;
         }
 
         /// <summary>ラベルとボタン2つの行（#charaRow）。押したら true と、押したボタン（0 か 1）</summary>
@@ -1041,6 +1085,24 @@ namespace ChalkDuel.Game.Ui
                 SpacedTxt(GlyphsOf(ScoreText(sim.Score[0], sim.Score[1])), SW / 2f, y + sf * LineNormal / 2f, sf, col, 0.2f);
             }
             y += sf * LineNormal + gap;
+
+            // レアスキンが落ちたとき（Unity 版だけ）：点数のあとに、金色の字がふくらんで出る
+            string drop = root.LastDrop;
+            if (drop != null)
+            {
+                float df = Vw(16f, 2.4f, 26f), nf = Vw(11f, 1.5f, 15f);
+                if (draw)
+                {
+                    float t = a - DropDelay;
+                    float e = 1f - Mathf.Clamp01(t / ResultIn);
+                    Color col = DropGold;
+                    col.a = Mathf.Clamp01(t / 0.15f);
+                    TxtScaled(DropText(drop), SW / 2f, y + df * LineNormal / 2f, df, col, 1f + (DropPeak - 1f) * e * e * e, DropPeak, true);
+                    Txt("タイトルの「レア」の行で選べるで", SW / 2f, y + df * LineNormal + nf * LineHow / 2f, nf,
+                        new Color(cChalk.r, cChalk.g, cChalk.b, 0.75f * col.a), TextAnchor.MiddleCenter, false);
+                }
+                y += df * LineNormal + nf * LineHow + gap;
+            }
 
             int hit = Buttons2("もう一回", "タイトルへ", y, draw, out float bh);
             if (hit == 0) action = UiAction.Again;
