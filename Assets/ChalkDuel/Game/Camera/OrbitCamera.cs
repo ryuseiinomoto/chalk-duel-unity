@@ -132,13 +132,15 @@ namespace ChalkDuel.Game.Cameras
             CamTarget = Vector3.Lerp(CamTarget, want, Mathf.Min(1f, dt * CamConfig.FOLLOW_RATE));
             AimAssistStep(sim, dt, assistActive, moveX, moveZ);
             float fx = Mathf.Sin(CamYaw), fz = Mathf.Cos(CamYaw), cp = Mathf.Cos(CamPitch), sp = Mathf.Sin(CamPitch);
-            Vector3 pos = new Vector3(CamTarget.x - fx * CamDist * cp, CamTarget.y + CamDist * sp + CamConfig.CAM_UP, CamTarget.z - fz * CamDist * cp);
+            // 肩ごし：カメラと見る点を、画面の右（= (fz, 0, -fx)）へずらす（JS にない。見た目だけ）
+            float sx = fz * CamConfig.SHOULDER, sz = -fx * CamConfig.SHOULDER;
+            Vector3 pos = new Vector3(CamTarget.x - fx * CamDist * cp + sx, CamTarget.y + CamDist * sp + CamConfig.CAM_UP, CamTarget.z - fz * CamDist * cp + sz);
             if (Shake > 0f)
             {
                 pos += new Vector3(RandS(viewRnd, Shake), RandS(viewRnd, Shake), RandS(viewRnd, Shake));
             }
             Cam.transform.position = pos;
-            Cam.transform.LookAt(new Vector3(CamTarget.x + fx * CamConfig.LOOK_AHEAD, CamTarget.y + CamConfig.LOOK_UP, CamTarget.z + fz * CamConfig.LOOK_AHEAD));
+            Cam.transform.LookAt(new Vector3(CamTarget.x + fx * CamConfig.LOOK_AHEAD + sx, CamTarget.y + CamConfig.LOOK_UP, CamTarget.z + fz * CamConfig.LOOK_AHEAD + sz));
         }
 
         private static float RandS(System.Random r, float s)
@@ -169,7 +171,7 @@ namespace ChalkDuel.Game.Cameras
             aimPrevBearing = bearingP;
             hasPrevBearing = true;
             float fx = Mathf.Sin(CamYaw), fz = Mathf.Cos(CamYaw), cp = Mathf.Cos(CamPitch);
-            float cx = CamTarget.x - fx * CamDist * cp, cz = CamTarget.z - fz * CamDist * cp;
+            float cx = CamTarget.x - fx * CamDist * cp + fz * CamConfig.SHOULDER, cz = CamTarget.z - fz * CamDist * cp - fx * CamConfig.SHOULDER; // 肩ごしのずれもふくめたカメラの位置
             float errP = M.WrapAngle(bearingP - CamYaw);
             // 相手が自分より後ろにいるときは、自分から見た向きで回す
             float err = ox * fx + oz * fz < 0f ? errP : M.WrapAngle(Mathf.Atan2(o.Pos.x - cx, o.Pos.z - cz) - CamYaw);

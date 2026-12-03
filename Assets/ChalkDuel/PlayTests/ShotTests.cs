@@ -68,6 +68,7 @@ namespace ChalkDuel.PlayTests
         {
             // スキンなどの選択は PlayerPrefs に残るので、はじめに既定へ戻す
             ChalkDuel.Game.View.Skins.Current = ChalkDuel.Game.View.Skins.Chalk;
+            ChalkDuel.Game.View.MangaLook.On = true;
             PlayerPrefs.SetString(GameRoot.CharaPrefKey, "ken");
             yield return null;
             yield return null;
@@ -97,6 +98,17 @@ namespace ChalkDuel.PlayTests
             yield return WaitSteps(root, 200);
             Save("06-skin-sumi");
             ChalkDuel.Game.View.Skins.Current = ChalkDuel.Game.View.Skins.Chalk;
+
+            // 見た目「マンガ」の描く手順が用意できている（シェーダーが読めて動く）
+            Assert.IsNotNull(root.Manga, "MangaLook がない");
+            Assert.IsTrue(root.Manga.Ready, "MangaLook のシェーダーが読めない・動かない");
+
+            // 見た目「ふつう」（比べる用）。終わったらマンガに戻す
+            ChalkDuel.Game.View.MangaLook.On = false;
+            root.StartMatch(1);
+            yield return WaitSteps(root, 240);
+            Save("07-look-plain");
+            ChalkDuel.Game.View.MangaLook.On = true;
 
             root.BackToTitle();
             for (int i = 0; i < 5; i++) yield return null;
