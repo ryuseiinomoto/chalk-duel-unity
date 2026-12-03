@@ -47,6 +47,20 @@ namespace ChalkDuel.PlayTests
             Debug.Log("[ChalkDuel] shot: " + path);
         }
 
+        /// <summary>確かめ用のカメラ（ゲームのカメラは動かさない）</summary>
+        private static Camera ViewCam(Vector3 pos, Vector3 look, float fov)
+        {
+            GameObject go = new GameObject("ElementTestCam");
+            Camera c = go.AddComponent<Camera>();
+            c.enabled = false;
+            c.fieldOfView = fov;
+            c.nearClipPlane = 0.1f;
+            c.farClipPlane = 200f;
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.LookRotation(look - pos, Vector3.up);
+            return c;
+        }
+
         private static GameRoot Root()
         {
             GameRoot root = Object.FindAnyObjectByType<GameRoot>();
@@ -124,6 +138,15 @@ namespace ChalkDuel.PlayTests
                 yield return null;
                 yield return null;
                 Save(Camera.main, "2" + k + "-element-burst-" + Elements.Id(el));
+                // 近くから（相手の横ななめ前。はじけの形と色を見る）
+                Camera near = ViewCam(p2 + Vector3.up * 1.6f - dir * 4.5f + Vector3.Cross(Vector3.up, dir) * 2.2f, p2 + Vector3.up * 1.3f, 50f);
+                Save(near, "2" + k + "-element-burst-near-" + Elements.Id(el));
+                Object.Destroy(near.gameObject);
+                // 自分の剣（持っているだけで属性が分かるか）。粒がたまるまで少し待つ
+                yield return WaitSteps(root, 30);
+                Camera sword = ViewCam(p1 + Vector3.up * 1.5f + dir * 3.2f + Vector3.Cross(Vector3.up, dir) * 1.6f, p1 + Vector3.up * 1.2f, 45f);
+                Save(sword, "2" + k + "-element-sword-" + Elements.Id(el));
+                Object.Destroy(sword.gameObject);
                 Debug.Log("[ChalkDuel] element test: " + Elements.Id(el) + " burst=" + burst + " fx=" + root.Impact.Count);
 
                 // 本当に斬って当てる：自分も CPU にして、相手の体力が減った直後を撮る（技で減ることもある）

@@ -89,9 +89,9 @@ namespace ChalkDuel.Game.View
         private const float KO_LIE = 1.47f;           // 倒れたときの角度（ほぼ寝る）
         private const float TRAIL_ALPHA = 0.6f;
         // 剣の属性（見た目だけ。ElementFx が SetElement で決める）：振りの残りを属性の色で明るく長くし、武器をうっすら光らせる
-        private const float TRAIL_LIFE = 0.13f, ELEMENT_TRAIL_LIFE = 0.22f, ELEMENT_TRAIL_ALPHA = 0.85f, ELEMENT_TRAIL_BRIGHT = 1.7f, ELEMENT_GLOW = 0.55f;
+        private const float TRAIL_LIFE = 0.13f, ELEMENT_TRAIL_LIFE = 0.26f, ELEMENT_TRAIL_ALPHA = 0.95f, ELEMENT_TRAIL_BRIGHT = 2.4f, ELEMENT_GLOW = 1.6f;
         private Element element = Element.None;
-        private bool bladeOn;
+        private bool bladeOn, bladeKnown;
         private Vector3 bladeBase, bladeTip;
 
         public FighterView(Transform parent, int id)
@@ -275,14 +275,15 @@ namespace ChalkDuel.Game.View
         }
 
         /// <summary>
-        /// 剣を振っている間の、刃の両はし（親の座標＝粒と同じ座標）。振っていない・止まっているコマは false。
-        /// 属性のエフェクト（ElementFx）が、ここから粒を出す
+        /// 刃の両はし（親の座標＝粒と同じ座標）。見えていない・止まっているコマは false。swinging = いま振っている。
+        /// 属性のエフェクト（ElementFx）が、ここから粒を出す（持っているだけの間は少し、振っている間はたくさん）
         /// </summary>
-        public bool Blade(out Vector3 basePt, out Vector3 tipPt)
+        public bool Blade(out Vector3 basePt, out Vector3 tipPt, out bool swinging)
         {
             basePt = bladeBase;
             tipPt = bladeTip;
-            return bladeOn && visible;
+            swinging = bladeOn;
+            return bladeKnown && visible;
         }
 
         /// <summary>
@@ -767,19 +768,20 @@ namespace ChalkDuel.Game.View
             }
 
             // 振りの残り
-            bladeOn = swinging && gdt > 0f && weapon != null;
-            if (bladeOn)
+            bladeKnown = gdt > 0f && weapon != null && (swinging || element != Element.None);
+            bladeOn = bladeKnown && swinging;
+            if (bladeKnown)
             {
                 bladeBase = parent.InverseTransformPoint(TrailPoint(weapon.TrailBase));
                 bladeTip = parent.InverseTransformPoint(TrailPoint(weapon.TrailTip));
-                trail.Push(bladeBase, bladeTip);
+                if (bladeOn) trail.Push(bladeBase, bladeTip);
             }
 
             // ---- 無敵中は点滅（JS: m.g.visible。シールドとための輪もいっしょに消える）----
             bool blinkOff = f.Inv > 0f && ((int)Mathf.Floor(f.Inv * ViewConfig.INV_BLINK)) % 2 != 0;
             bool show = visible && !blinkOff;
             if (root.gameObject.activeSelf == blinkOff) root.gameObject.SetActive(!blinkOff);
-            if (blinkOff) bladeOn = false;
+            if (blinkOff) bladeOn = bladeKnown = false;
             trail.Update(gdt, show);
 
             // 残像（ダッシュ中とその少しあと）
