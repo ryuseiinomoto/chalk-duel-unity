@@ -274,6 +274,10 @@ namespace ChalkDuel.PlayTests
             b.Vel = Vec3.Zero;
             b.Hp = b.MaxHp;
             b.Stun = 10f; // 相手は止めておく
+            // 前に相手が出した弾・いなずまが、あとの行の最中に自分に当たらないように消す
+            // （当たるとひるみ 0.22 秒で気ためが始まらず、EveryRow がときどき落ちた。2026-12-03 Mac で1回）
+            Sim.Bullets.Clear();
+            Sim.Bolts.Clear();
             yield return Frames(2);
         }
 
