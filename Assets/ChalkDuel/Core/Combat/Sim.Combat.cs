@@ -48,7 +48,9 @@ namespace ChalkDuel.Core
                     f.AtkCd = IsCpu(f) ? Rules.CPU_YUMI_ATK_CD[Difficulty] : Rules.ARROW_CD;
                     f.Vel.x -= M.Sin(f.Yaw) * Rules.ARROW_RECOIL;
                     f.Vel.z -= M.Cos(f.Yaw) * Rules.ARROW_RECOIL;
-                    SpawnBullet(f, o, Rules.ARROW_SPEED, Rules.ARROW_DMG, Rules.ARROW_R, HitKind.Arrow, Rules.ARROW_LEAD);
+                    // NOTE: 武器の段（JS にない）。1段目は倍率 1 なので JS と同じ数になる
+                    WeaponLevel bow = WeaponTable.Get(f.Chara, f.WeaponLv);
+                    SpawnBullet(f, o, Rules.ARROW_SPEED * bow.SpeedMul, Rules.ARROW_DMG * bow.DmgMul, Rules.ARROW_R, HitKind.Arrow, Rules.ARROW_LEAD);
                 }
                 return;
             }
@@ -68,10 +70,12 @@ namespace ChalkDuel.Core
             f.Vel.z += M.Cos(f.Yaw) * Rules.LUNGE;
             float da = M.Abs(toO - f.Yaw);
             if (da > M.PI) da = M.TAU - da;
-            bool inReach = dO < Rules.SLASH_REACH && da < Rules.SLASH_ANGLE && M.Abs(o.Pos.y - f.Pos.y) < Rules.MELEE_DY;
+            // NOTE: 武器の段（JS にない）。1段目は倍率 1・足す長さ 0 なので JS と同じ数になる
+            WeaponLevel sword = WeaponTable.Get(f.Chara, f.WeaponLv);
+            bool inReach = dO < Rules.SLASH_REACH + sword.ReachAdd && da < Rules.SLASH_ANGLE && M.Abs(o.Pos.y - f.Pos.y) < Rules.MELEE_DY;
             if (inReach)
             {
-                float dmg = Rules.SLASH_DMG[f.Combo];
+                float dmg = Rules.SLASH_DMG[f.Combo] * sword.DmgMul;
                 float kbs = f.Combo == 2 ? Rules.SLASH_KB_FINISH : Rules.SLASH_KB;
                 Vec3 kb = new Vec3(M.Sin(f.Yaw) * kbs, f.Combo == 2 ? Rules.SLASH_UP_FINISH : 0f, M.Cos(f.Yaw) * kbs);
                 Damage(o.Id, f.Id, dmg, true, kb, HitKind.Slash);

@@ -24,6 +24,8 @@ namespace ChalkDuel.Core
 
         public CharaId Chara;
         public float MaxHp;
+        /// <summary>武器の段（1〜5。Core/Progress/WeaponTable）。1 は Web 版と同じ強さ。ラウンドが変わっても戻さない</summary>
+        public int WeaponLv = 1;
         /// <summary>いまの振りが「矢を撃つ」か（見た目のため）（JS: f.shot）</summary>
         public bool Shot;
 
