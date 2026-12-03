@@ -13,6 +13,8 @@
 // Unity のメインスレッドから何度呼んでもよい（重い処理は専用のキューで行い、呼んだ側は待たない）。
 // 最低の iOS は 15.0（ProjectSettings）なので、Core Haptics（iOS 13 から）はそのまま使える。
 // リンクに CoreHaptics.framework が要る（ChalkHaptics.mm.meta の FrameworkDependencies）。
+// Unity の Xcode プロジェクトは Objective-C の例外を切っている（GCC_ENABLE_OBJC_EXCEPTIONS = NO）ので、
+// このファイルだけ -fobjc-exceptions を付けてコンパイルする（.meta の CompileFlags）。付けないと @try がエラーになる。
 #import <UIKit/UIKit.h>
 #import <CoreHaptics/CoreHaptics.h>
 
