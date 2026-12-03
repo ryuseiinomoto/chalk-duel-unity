@@ -16,7 +16,7 @@ namespace ChalkDuel.Game.Ui
     /// </summary>
     public sealed class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset, Practice, PracticeKi, PracticeDummy, HomeSettingsOpen, HomeSettingsClose }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, CharaSumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset, Practice, PracticeKi, PracticeDummy, HomeSettingsOpen, HomeSettingsClose }
 
         private enum BtnKind { Main, Row, Opt }
 
@@ -132,9 +132,9 @@ namespace ChalkDuel.Game.Ui
         private readonly Color cChalk, cP1, cP2, cDim, cShield, cBolt;
 
         // 何度も作らないように取っておく文字
-        private readonly string[] p1Names = new string[2];
+        private readonly string[] p1Names = new string[3];
         private readonly string[] cpuNames = new string[3];
-        private readonly string[] charaNotes = new string[2];
+        private readonly string[] charaNotes = new string[3];
         private readonly string[] hitTexts = new string[32];
         private readonly Dictionary<string, string[]> glyphCache = new Dictionary<string, string[]>();
         private readonly string[,] scoreTexts = new string[8, 8];
@@ -168,9 +168,9 @@ namespace ChalkDuel.Game.Ui
             cDim = Prim.Hex(ViewConfig.C_CHALK, ViewConfig.DIM_ALPHA);
             cShield = Prim.Hex(ViewConfig.C_SHIELD);
             cBolt = Prim.Hex(ViewConfig.C_BOLT);
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < 3; i++)
             {
-                CharaId c = i == 0 ? CharaId.Ken : CharaId.Yumi;
+                CharaId c = (CharaId)i;
                 p1Names[i] = "あなた（" + CharaTable.Name(c) + "）";
                 charaNotes[i] = CharaTable.Name(c) + "：" + CharaTable.Note(c);
             }
@@ -264,6 +264,7 @@ namespace ChalkDuel.Game.Ui
                 case UiAction.Start2: root.StartMatch(2); break;
                 case UiAction.CharaKen: root.SetChara(CharaId.Ken); break;
                 case UiAction.CharaYumi: root.SetChara(CharaId.Yumi); break;
+                case UiAction.CharaSumi: root.SetChara(CharaId.Sumi); break;
                 case UiAction.Skin: if (pendingSkin != null) Skins.Current = pendingSkin; break;
                 case UiAction.ToggleAim: root.ToggleAim(); break;
                 case UiAction.Resume: root.CloseMenu(); break;
@@ -537,7 +538,7 @@ namespace ChalkDuel.Game.Ui
                 float bw = P(Mathf.Min(SafeW / px * ViewConfig.HUD_BAR_W_RATIO, ViewConfig.HUD_BAR_W_MAX));
                 float kw = bw * ViewConfig.HUD_KI_W;
                 Vector2 o1 = Shake(0), o2 = Shake(1);
-                Txt(p1Names[p.Chara == CharaId.Yumi ? 1 : 0], pad + o1.x, top + S(22f) + o1.y, S(20f), cP1, TextAnchor.MiddleLeft);
+                Txt(p1Names[(int)p.Chara], pad + o1.x, top + S(22f) + o1.y, S(20f), cP1, TextAnchor.MiddleLeft);
                 Txt(sim.Practice != null ? "れんしゅう" : cpuNames[Mathf.Clamp(sim.Difficulty, 0, 2)], SW - padR + o2.x, top + S(22f) + o2.y, S(20f), cP2, TextAnchor.MiddleRight);
                 HpBar(pad + o1.x, top + S(38f) + o1.y, bw, S(16f), p, 0, cP1, false);
                 bool foe = !sim.FoeAbsent; // 練習の相手なし：相手の体力と気は出さない
@@ -1060,20 +1061,22 @@ namespace ChalkDuel.Game.Ui
             float rf = P(12.8f), rh = rf * LineNormal + P(10f * 2f + 3f * 2f);
             if (draw)
             {
-                bool yumi = root.MyChara == CharaId.Yumi;
-                if (RowOf2("キャラ", "剣士（近距離）", "弓使い（遠距離）", !yumi, yumi, y, rh, rf, gap, out int hit)) action = hit == 0 ? UiAction.CharaKen : UiAction.CharaYumi;
+                // 剣士・墨・弓使い（墨は JS にない。docs/chara-moves-design.md）
+                int sel = root.MyChara == CharaId.Sumi ? 1 : root.MyChara == CharaId.Yumi ? 2 : 0;
+                if (RowOfN("キャラ", CharaLabels, sel, y, rh, rf, gap, out int hit)) action = hit == 0 ? UiAction.CharaKen : hit == 1 ? UiAction.CharaSumi : UiAction.CharaYumi;
             }
             y += rh + gap;
 
             // #charaNote（.how、clamp(11px, 1.5vw, 15px)、opacity 0.75、margin-top -8px）
             y -= P(8f);
-            y += HowBlock(charaNotes[root.MyChara == CharaId.Yumi ? 1 : 0], y, Vw(11f, 1.5f, 15f), 0.75f, draw) + gap;
+            y += HowBlock(charaNotes[(int)root.MyChara], y, Vw(11f, 1.5f, 15f), 0.75f, draw) + gap;
 
             // スキン（#skinRow）
             if (draw)
             {
-                string cur = Skins.Current;
-                string[] all = Skins.All;
+                // 選べるスキンはキャラで変わる（墨は墨だけ。剣士・弓使いはチョーク・ねこ耳パーカー）
+                string cur = Skins.ForChara(root.MyChara);
+                string[] all = Skins.For(root.MyChara);
                 float total = st.Width("スキン", P(16f), true) + gap;
                 for (int i = 0; i < all.Length; i++) total += st.Width(Skins.Label(all[i]), rf, true) + P(26f * 2f + 3f * 2f) + (i > 0 ? gap : 0f);
                 float x = cx - total / 2f;
@@ -1102,17 +1105,26 @@ namespace ChalkDuel.Game.Ui
         }
 
         /// <summary>ラベルとボタン2つの行（#charaRow）。押したら true と、押したボタン（0 か 1）</summary>
-        private bool RowOf2(string label, string a, string b, bool onA, bool onB, float y, float rh, float rf, float gap, out int hit)
+        /// <summary>キャラ選びのボタンの字（CharaTable.All の順ではなく、ボタンの並び：剣士・墨・弓使い）</summary>
+        private static readonly string[] CharaLabels = { "剣士（近距離）", "墨（重い一撃）", "弓使い（遠距離）" };
+
+        /// <summary>ラベルとボタン N 個の行（選んでいるものは sel）。押されたら hit に番号</summary>
+        private bool RowOfN(string label, string[] labels, int sel, float y, float rh, float rf, float gap, out int hit)
         {
             hit = -1;
             float lf = P(16f);
-            float lw = st.Width(label, lf, true), wa = st.Width(a, rf, true) + P(26f * 2f + 3f * 2f), wb = st.Width(b, rf, true) + P(26f * 2f + 3f * 2f);
-            float x = SW / 2f - (lw + wa + wb + gap * 2f) / 2f;
-            Txt(label, x, y + rh / 2f, lf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft); // .skinLabel
+            float lw = st.Width(label, lf, true);
+            float total = lw;
+            for (int i = 0; i < labels.Length; i++) total += gap + st.Width(labels[i], rf, true) + P(26f * 2f + 3f * 2f);
+            float x = SW / 2f - total / 2f;
+            Txt(label, x, y + rh / 2f, lf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft);
             x += lw + gap;
-            if (Btn(new Rect(x, y, wa, rh), a, rf, BtnKind.Row, onA)) hit = 0;
-            x += wa + gap;
-            if (Btn(new Rect(x, y, wb, rh), b, rf, BtnKind.Row, onB)) hit = 1;
+            for (int i = 0; i < labels.Length; i++)
+            {
+                float w = st.Width(labels[i], rf, true) + P(26f * 2f + 3f * 2f);
+                if (Btn(new Rect(x, y, w, rh), labels[i], rf, BtnKind.Row, i == sel)) hit = i;
+                x += w + gap;
+            }
             return hit >= 0;
         }
 

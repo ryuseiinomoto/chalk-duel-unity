@@ -81,6 +81,12 @@ namespace ChalkDuel.Core
         GrabCancel,
         /// <summary>つまんだが、動けない間に覚えておける時間が過ぎて、つかみを出さなかった（Who）</summary>
         GrabDropped,
+
+        // ---- キャラごとの技（JS にない。docs/chara-moves-design.md）----
+        /// <summary>「出るまで」のある技を出しはじめた（Who、Move = 技（弱は Jab）、Value = 出るまでの秒、Count = 弱の何段目か（弱でなければ -1））。当たりは GroundMove・Swing で出る</summary>
+        MoveWindup,
+        /// <summary>「出るまで」の間に攻撃を受けて、技が出なかった（Who、Move）</summary>
+        MoveInterrupted,
     }
 
     /// <summary>

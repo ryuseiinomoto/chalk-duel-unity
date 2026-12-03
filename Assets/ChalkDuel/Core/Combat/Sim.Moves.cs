@@ -32,8 +32,8 @@ namespace ChalkDuel.Core
                     Emit(e);
                 }
                 if (f.SmashStage >= Rules.CHARGE_STAGES) f.SmashFullFrames++;
-                // 振りかぶり（SMASH_WINDUP_FRAMES）が終わるまでは、指を離していても出さない
-                bool windupDone = f.SmashFrames >= Rules.SMASH_WINDUP_FRAMES;
+                // 振りかぶり（剣士 SMASH_WINDUP_FRAMES。キャラごとに CharaTable.WindupFrames）が終わるまでは、指を離していても出さない
+                bool windupDone = f.SmashFrames >= CharaTable.WindupFrames(f.Chara);
                 if ((f.SmashReleased && windupDone) || f.SmashFullFrames >= Rules.SMASH_FULL_HOLD_FRAMES || f.SmashFrames >= Rules.SMASH_MAX_FRAMES)
                 {
                     GroundMove m = f.SmashMove;
@@ -70,7 +70,7 @@ namespace ChalkDuel.Core
         /// <summary>覚えている技（BufMove）をいま出せるなら出して true。出せなければ false（覚えたまま）</summary>
         private bool TryStartMove(Fighter f, Fighter o, FighterInput inp, bool busy, float toO, float dO)
         {
-            if (busy || f.Charging || f.Lag > 0f) return false;
+            if (busy || f.Charging || f.Lag > 0f || f.PendMove != GroundMove.None) return false;
             GroundMove m = f.BufMove;
             if (!f.OnGround)
             {
@@ -82,7 +82,7 @@ namespace ChalkDuel.Core
             if (f.AtkCd > 0f) return false;
             if (m == GroundMove.Jab)
             {
-                if (f.DashAtkT > 0f) FireMove(f, o, GroundMove.DashAttack, 0, toO, dO);
+                if (f.DashAtkT > 0f) StartMove(f, o, GroundMove.DashAttack, 0, toO, dO);
                 else Attack(f, o, toO, dO); // 今の攻撃（剣士は3連コンボ、弓使いは矢・はたき）
                 return true;
             }
@@ -94,7 +94,7 @@ namespace ChalkDuel.Core
                 f.SmashStage = 0;
                 f.SmashFullFrames = 0;
                 f.SmashReleased = !inp.SmashHold;
-                f.ArmorLeft = Rules.SMASH_ARMOR_HITS; // ためはじめるたびに戻す
+                f.ArmorLeft = CharaTable.ArmorHits(f.Chara); // ためはじめるたびに戻す
                 f.Combo = 0;
                 f.ComboT = 0f;
                 if (dO < Rules.AUTO_FACE_RANGE) f.Yaw = toO;
@@ -104,8 +104,74 @@ namespace ChalkDuel.Core
                 Emit(e);
                 return true;
             }
-            FireMove(f, o, m, 0, toO, dO);
+            StartMove(f, o, m, 0, toO, dO);
             return true;
+        }
+
+        /// <summary>
+        /// 強攻撃・ダッシュ攻撃を出しはじめる。「出るまで」（MoveSpec.Startup）が 0 ならすぐ FireMove。
+        /// 0 より大きければ（墨）、その間は動けず、過ぎた回（UpdatePending）に当たりを決める。合図（MoveWindup）は出しはじめた回に出す
+        /// </summary>
+        private void StartMove(Fighter f, Fighter o, GroundMove m, int stage, float toO, float dO)
+        {
+            MoveSpec s = Rules.Move(f.Chara, m);
+            int frames = Rules.IsSmash(m) ? 0 : Rules.StartupFrames(s.Startup); // スマッシュの「出るまで」は振りかぶり
+            if (frames <= 0)
+            {
+                FireMove(f, o, m, stage, toO, dO);
+                return;
+            }
+            f.Shot = false;
+            f.Combo = 0;
+            f.ComboT = 0f;
+            if (dO < Rules.AUTO_FACE_RANGE) f.Yaw = toO; // 向くのは出しはじめた回だけ（出るまでの間に横へよけられる）
+            if (m == GroundMove.DashAttack)
+            {
+                // ダッシュ（無敵）は出しはじめた回に終わる
+                f.DashT = 0f;
+                f.DashAtkT = 0f;
+            }
+            BeginPending(f, m, stage, frames, s.Startup, -1);
+        }
+
+        /// <summary>「出るまで」の間に入る（弱・強攻撃・ダッシュ攻撃）</summary>
+        private void BeginPending(Fighter f, GroundMove m, int stage, int frames, float sec, int jabIndex)
+        {
+            f.PendMove = m;
+            f.PendFrames = frames;
+            f.PendStage = stage;
+            SimEvent e = SimEvent.Make(SimEventType.MoveWindup, f.Id, f.Pos);
+            e.Move = m;
+            e.Value = sec;
+            e.Count = jabIndex;
+            Emit(e);
+        }
+
+        /// <summary>「出るまで」を 1 回進め、過ぎたら当たりを決める（UpdateFighter から毎回）</summary>
+        private void UpdatePending(Fighter f, Fighter o, float toO, float dO)
+        {
+            if (f.PendMove == GroundMove.None) return;
+            f.PendFrames--;
+            if (f.PendFrames > 0) return;
+            GroundMove m = f.PendMove;
+            int stage = f.PendStage;
+            f.PendMove = GroundMove.None;
+            f.PendFrames = 0;
+            f.PendStage = 0;
+            if (m == GroundMove.Jab) SumiJabFire(f, o, toO, dO);
+            else FireMove(f, o, m, stage, toO, dO, false);
+        }
+
+        /// <summary>「出るまで」の間に攻撃を受けた・つかまれた：技は出ない</summary>
+        private void InterruptPending(Fighter f)
+        {
+            if (f.PendMove == GroundMove.None) return;
+            SimEvent e = SimEvent.Make(SimEventType.MoveInterrupted, f.Id, f.Pos);
+            e.Move = f.PendMove;
+            Emit(e);
+            f.PendMove = GroundMove.None;
+            f.PendFrames = 0;
+            f.PendStage = 0;
         }
 
         /// <summary>スマッシュのためをやめる（何も出さない。すきもない）</summary>
@@ -129,11 +195,17 @@ namespace ChalkDuel.Core
         /// </summary>
         private void FireMove(Fighter f, Fighter o, GroundMove m, int stage, float toO, float dO)
         {
-            MoveSpec s = Rules.Move(m);
+            FireMove(f, o, m, stage, toO, dO, true);
+        }
+
+        /// <summary>face = false なら向きを変えない（「出るまで」のあと。向きは出しはじめた回に決めた）</summary>
+        private void FireMove(Fighter f, Fighter o, GroundMove m, int stage, float toO, float dO, bool face)
+        {
+            MoveSpec s = Rules.Move(f.Chara, m);
             f.Shot = false;
             f.Combo = 0;
             f.ComboT = 0f;
-            if (dO < Rules.AUTO_FACE_RANGE) f.Yaw = toO;
+            if (face && dO < Rules.AUTO_FACE_RANGE) f.Yaw = toO;
             f.Swing = Rules.SWING_TIME;
             f.Lag = s.Lag;
             f.AtkCd = M.Max(f.AtkCd, s.Lag);

@@ -205,7 +205,8 @@ namespace ChalkDuel.PlayTests
         {
             try
             {
-            yield return Setup();
+            // 練習の「立っているだけ」の相手で試す（CPU との試合だと、相手の弾が当たってひるみ、ためが消えて落ちることがあった）
+            yield return Setup(true);
             // 弱（タップ）
             yield return Ready();
             int toasts = PadToast.Count;
@@ -328,16 +329,24 @@ namespace ChalkDuel.PlayTests
             for (int i = 0; i < 60 && Sim.P1.OnGround; i++) yield return null;
             Assert.IsFalse(Sim.P1.OnGround, "ジャンプした");
             yield return Frames(3);
-            int bullets = Sim.Bullets.Count;
+            // 弾の数ではなく、自分の新しいチョーク弾（Air）が出たかを見る
+            // （前のチョーク砲の弾が相手に当たって消えるのと同じころに出ると、数は変わらないことがあった）
+            int lastId = -1;
+            foreach (Bullet bl in Sim.Bullets) lastId = Mathf.Max(lastId, bl.Id);
             Send(71, TouchPhase.Began, PadPos, Now());
             Send(71, TouchPhase.Ended, PadPos, Now());
-            int most = bullets;
-            for (int i = 0; i < 6; i++)
+            bool shot = false;
+            string seen = "";
+            for (int i = 0; i < 6 && !shot; i++)
             {
                 yield return null;
-                most = Mathf.Max(most, Sim.Bullets.Count);
+                foreach (Bullet bl in Sim.Bullets)
+                {
+                    seen += " " + bl.Id + ":" + bl.Owner + ":" + bl.Kind;
+                    if (bl.Id > lastId && bl.Owner == 0 && bl.Kind == HitKind.Air) shot = true;
+                }
             }
-            Assert.Greater(most, bullets, "チョーク弾が出た");
+            Assert.IsTrue(shot, "チョーク弾が出た" + State() + "（弾 id:持ち主:種類 " + seen + "、空中の間かく " + Sim.P1.AirCd + "）");
             }
             finally
             {

@@ -45,7 +45,7 @@ namespace ChalkDuel.Game
             string skin = Arg("-chalkduel-skin");
             if (skin != null) Skins.Current = skin;
             string chara = Arg("-chalkduel-chara");
-            if (chara != null) root.SetChara(chara == "yumi" ? CharaId.Yumi : CharaId.Ken);
+            if (chara != null) root.SetChara(CharaTable.FromKey(chara));
 
             yield return Wait(2f);
             yield return Shot("a1-title");
