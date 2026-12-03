@@ -37,33 +37,33 @@ namespace ChalkDuel.EditorTools
             Debug.Log("[ChalkDuel] 画面を保存: " + Path.GetFullPath(path));
         }
 
-        // ---- レアスキン（ふだんは試合のあとに低い確率で落ちる。見た目を確かめるための近道）----
+        // ---- レア武器（ふだんは試合のあとに低い確率で落ちる。見た目を確かめるための近道）----
 
-        [MenuItem("ChalkDuel/開発/レアスキン：次の試合でかならず落とす")]
+        [MenuItem("ChalkDuel/開発/レア武器：次の試合でかならず落とす")]
         private static void ForceDrop()
         {
-            ChalkDuel.Game.View.Skins.ForceNextDrop = true;
-            Debug.Log("[ChalkDuel] 次に終わった試合で、まだ持っていないレアスキンが 1 つ落ちる");
+            ChalkDuel.Game.View.RareWeapons.ForceNextDrop = true;
+            Debug.Log("[ChalkDuel] 次に終わった試合で、まだ持っていないレア武器が 1 つ落ちる");
         }
 
-        [MenuItem("ChalkDuel/開発/レアスキン：全部もらう")]
+        [MenuItem("ChalkDuel/開発/レア武器：全部もらう")]
         private static void GrantAllRare()
         {
-            foreach (string id in ChalkDuel.Game.View.Skins.Rare) ChalkDuel.Game.View.Skins.Grant(id);
-            Debug.Log("[ChalkDuel] レアスキンを全部もらった（タイトルの「レア」の行で選べる）");
+            foreach (string id in ChalkDuel.Game.View.RareWeapons.Ids) ChalkDuel.Game.View.RareWeapons.Grant(id);
+            Debug.Log("[ChalkDuel] レア武器を全部もらった（タイトルの「レア武器」の行で付けられる）");
         }
 
-        [MenuItem("ChalkDuel/開発/レアスキン：全部なくす")]
+        [MenuItem("ChalkDuel/開発/レア武器：全部なくす")]
         private static void RevokeAllRare()
         {
-            ChalkDuel.Game.View.Skins.RevokeAll();
-            Debug.Log("[ChalkDuel] レアスキンを全部なくした");
+            ChalkDuel.Game.View.RareWeapons.RevokeAll();
+            Debug.Log("[ChalkDuel] レア武器を全部なくした");
         }
 
-        [MenuItem("ChalkDuel/開発/レアスキン：次の試合でかならず落とす", true)]
-        [MenuItem("ChalkDuel/開発/レアスキン：全部もらう", true)]
-        [MenuItem("ChalkDuel/開発/レアスキン：全部なくす", true)]
-        private static bool InPlayForSkins()
+        [MenuItem("ChalkDuel/開発/レア武器：次の試合でかならず落とす", true)]
+        [MenuItem("ChalkDuel/開発/レア武器：全部もらう", true)]
+        [MenuItem("ChalkDuel/開発/レア武器：全部なくす", true)]
+        private static bool InPlayForRare()
         {
             return EditorApplication.isPlaying;
         }

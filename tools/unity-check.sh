@@ -4,7 +4,6 @@
 #   - エディタでこのプロジェクトを開いているときは動かない（Unity は1つのプロジェクトを1つしか開けない）
 #   - 同時に何人かが動かしたときは、順番を待つ（Logs/unity-check.lock）
 #   - 環境変数 UNITY で Unity の場所を変えられる
-#   - 音は出ない（-batchmode のときは GameRoot が音量を 0 にする）
 set -u
 P="$(cd "$(dirname "$0")/.." && pwd)"
 UNITY="${UNITY:-/Applications/Unity/Hub/Editor/6000.3.29f1/Unity.app/Contents/MacOS/Unity}"
