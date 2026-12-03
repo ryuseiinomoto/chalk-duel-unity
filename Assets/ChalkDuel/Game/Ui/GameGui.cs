@@ -1206,7 +1206,7 @@ namespace ChalkDuel.Game.Ui
             if (draw)
             {
                 bool two = root.TeamSize > 1;
-                if (RowOf2("モード", "1対1", "2対2（なかまの CPU つき）", !two, two, y, rh, rf, gap, out int mhit)) action = mhit == 0 ? UiAction.Mode1 : UiAction.Mode2;
+                if (RowOfN("モード", ModeLabels, two ? 1 : 0, y, rh, rf, gap, out int mhit)) action = mhit == 0 ? UiAction.Mode1 : UiAction.Mode2;
             }
             y += rh + gap;
 
@@ -1415,6 +1415,9 @@ namespace ChalkDuel.Game.Ui
         /// <summary>ラベルとボタン2つの行（#charaRow）。押したら true と、押したボタン（0 か 1）</summary>
         /// <summary>キャラ選びのボタンの字（CharaTable.All の順ではなく、ボタンの並び：剣士・墨・弓使い）</summary>
         private static readonly string[] CharaLabels = { "剣士（近距離）", "墨（重い一撃）", "弓使い（遠距離）" };
+
+        /// <summary>モードの行のボタンの字（手元の確認用：RowOf2 がなくなったので RowOfN で出す）</summary>
+        private static readonly string[] ModeLabels = { "1対1", "2対2（なかまの CPU つき）" };
 
         /// <summary>ラベルとボタン N 個の行（選んでいるものは sel）。押されたら hit に番号</summary>
         private bool RowOfN(string label, string[] labels, int sel, float y, float rh, float rf, float gap, out int hit)

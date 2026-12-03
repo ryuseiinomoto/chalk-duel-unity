@@ -3,6 +3,7 @@ using System.Linq;
 using ChalkDuel.Core;
 using ChalkDuel.Lab;
 using NUnit.Framework;
+using MatchResult = ChalkDuel.Lab.MatchResult; // 手元の確認用：Core にも同じ名前（ポイントの記録用）があるので、測る道具のほうを指す
 
 namespace ChalkDuel.LabTests
 {
