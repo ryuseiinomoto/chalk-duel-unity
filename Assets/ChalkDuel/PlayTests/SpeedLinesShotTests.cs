@@ -67,7 +67,10 @@ namespace ChalkDuel.PlayTests
             Assert.IsNotNull(root, "GameRoot がない（Bootstrap が動いていない）");
             root.SetChara(CharaId.Ken);
             root.StartMatch(1);
-            for (int i = 0; i < 20; i++) yield return null;
+            // ラウンドのはじめの無敵（点滅でキャラが消えるコマがある）が切れるまで待つ。線がキャラを隠していないかを絵で見るため
+            long limit = root.Match.StepCount + 60 * 5;
+            while ((root.Match.P1.Inv > 0f || root.Match.P2.Inv > 0f) && root.Match.StepCount < limit) yield return null;
+            for (int i = 0; i < 5; i++) yield return null;
             Assert.IsTrue(root.Lines.Ready, "集中線のシェーダーが読めない");
             Assert.AreEqual(0f, root.Lines.Level, 1e-4f, "試合のはじめから線が出ている");
 

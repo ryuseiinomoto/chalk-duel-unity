@@ -34,8 +34,10 @@ namespace ChalkDuel.Game.View
         public const float DENSITY_MAX = 0.62f, DENSITY_MIN = 0.3f;
         /// <summary>いちばん細い・太い線（すじの幅に対する半分の幅）</summary>
         public const float WIDTH_MIN = 0.05f, WIDTH_MAX = 0.32f;
-        /// <summary>内がわの丸の半径（画面の高さ = 1）。強さ 1 で小さいほう、0 に向かってふちの外まで広がる</summary>
-        public const float INNER_MIN = 0.26f, INNER_MAX = 1.05f;
+        /// <summary>いちばん強いときの内がわの丸の半径（画面の高さ = 1）。強さ 1 で INNER_STRONG、強さ 0 で INNER_WEAK</summary>
+        public const float INNER_STRONG = 0.26f, INNER_WEAK = 0.6f;
+        /// <summary>消えるとき、内がわの丸がここまで広がる（ふちの外。線がふちへ引いていく）</summary>
+        public const float INNER_GONE = 1.05f;
         /// <summary>線の始まりのばらつき（画面の高さ = 1）</summary>
         public const float START_JITTER = 0.16f;
         /// <summary>中心を画面のまん中に寄せる範囲（0〜1 の画面で、この外へは出さない）</summary>
@@ -66,7 +68,7 @@ namespace ChalkDuel.Game.View
         private bool disposed;
 
         // いま出している線
-        private float power, life, age = 999f, level;
+        private float power, life, age = 999f, level, env;
         private Vector3 focus;
         private bool followFocus;
         private float lastKi = -1f;
@@ -150,6 +152,7 @@ namespace ChalkDuel.Game.View
         {
             age = 999f;
             level = 0f;
+            env = 0f;
             power = 0f;
             lastKi = -1f;
         }
@@ -168,7 +171,8 @@ namespace ChalkDuel.Game.View
             else lastKi = -1f;
 
             age += dt;
-            level = power * Envelope(age, life);
+            env = Envelope(age, life);
+            level = power * env;
         }
 
         /// <summary>出はじめはすぐ、そのあとは始めがゆっくり・終わりが速く消える（0〜1）</summary>
@@ -198,7 +202,7 @@ namespace ChalkDuel.Game.View
             c.x = Mathf.Clamp(c.x, CENTER_MIN, CENTER_MAX);
             c.y = Mathf.Clamp(c.y, CENTER_MIN, CENTER_MAX);
             float seed = Mathf.Floor(Time.unscaledTime * REDRAW_HZ) % 97f;
-            pass.Set(c, level, seed);
+            pass.Set(c, power, env, seed);
             data.scriptableRenderer.EnqueuePass(pass);
         }
 
@@ -219,7 +223,7 @@ namespace ChalkDuel.Game.View
 
             private readonly Material mat;
             private Vector2 center;
-            private float strength, seed;
+            private float strength, env, seed;
 
             private sealed class PassData
             {
@@ -236,10 +240,12 @@ namespace ChalkDuel.Game.View
                 profilingSampler = new ProfilingSampler("ChalkDuel.SpeedLines");
             }
 
-            public void Set(Vector2 c, float s, float sd)
+            /// <summary>s = 出したときの強さ（線の多さ・太さ・どこまで内へ入るか）、e = 山の今の高さ（0〜1。消えるときの引き方と濃さ）</summary>
+            public void Set(Vector2 c, float s, float e, float sd)
             {
                 center = c;
                 strength = s;
+                env = e;
                 seed = sd;
             }
 
@@ -257,14 +263,14 @@ namespace ChalkDuel.Game.View
                 TextureHandle dst = rg.CreateTexture(desc);
 
                 float w = Mathf.Max(1f, desc.width), h = Mathf.Max(1f, desc.height);
-                float s = strength * strength * (3f - 2f * strength); // なめらかに
-                float inner = Mathf.Lerp(INNER_MAX, INNER_MIN, s);
+                float e = env * env * (3f - 2f * env); // なめらかに
+                float inner = Mathf.Lerp(INNER_GONE, Mathf.Lerp(INNER_WEAK, INNER_STRONG, strength), e);
                 float density = Mathf.Lerp(DENSITY_MIN, DENSITY_MAX, strength);
                 mat.SetVector(CenterId, new Vector4(center.x, center.y, w / h, seed));
                 mat.SetVector(ShapeId, new Vector4(strength, inner, LINES, density));
                 mat.SetVector(WidthId, new Vector4(WIDTH_MIN, WIDTH_MAX * Mathf.Lerp(0.6f, 1f, strength), START_JITTER, h));
                 Color ink = Prim.Hex(INK).linear;
-                mat.SetVector(InkId, new Vector4(ink.r, ink.g, ink.b, INK_ALPHA * Mathf.Clamp01(strength * 2.5f))); // 消えぎわはうすく。SetColor は色を勝手にリニアへ直すので、SetVector で渡す
+                mat.SetVector(InkId, new Vector4(ink.r, ink.g, ink.b, INK_ALPHA * Mathf.Clamp01(env * 2.5f))); // 消えぎわはうすく。SetColor は色を勝手にリニアへ直すので、SetVector で渡す
 
                 using (IRasterRenderGraphBuilder b = rg.AddRasterRenderPass<PassData>("ChalkDuel.SpeedLines", out PassData pd, profilingSampler))
                 {
