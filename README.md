@@ -34,6 +34,7 @@
 - [docs/unity-migration-plan.md](docs/unity-migration-plan.md)：Unity 移行の進め方。7章が、Unity 版だけのリポジトリにしたときの決めごと
 - [docs/unity-porting-map.md](docs/unity-porting-map.md)：Web 版のどこが Unity 版のどこになるかの対応表と、数値の一覧
 - [docs/ranged-character-spec.md](docs/ranged-character-spec.md)：弓使い（遠距離キャラ）の設計書
+- [docs/ios-device-build.md](docs/ios-device-build.md)：ほかの Mac から iPhone に入れる手順（Xcode のサインイン、取ってくる枝、`tools/ios-build.sh device --run`、よくある失敗）
 - [docs/logging-design.md](docs/logging-design.md)：Web 版のプレイログで何を取っているか（Unity 版の記録を作るときの参考）
 
 ## クレジット

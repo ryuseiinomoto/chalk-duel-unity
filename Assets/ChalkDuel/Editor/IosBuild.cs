@@ -12,7 +12,8 @@ namespace ChalkDuel.EditorTools
     /// 環境変数:
     ///   CHALKDUEL_IOS_OUT     書き出し先（なければ Builds/ios-xcode。Builds/ は git に入らない）
     ///   CHALKDUEL_IOS_SDK     device（実機用。はじめの値）／ simulator（シミュレータ用）
-    ///   CHALKDUEL_IOS_BUNDLE  bundle identifier を変えたいとき（なければ ProjectSettings の値。それも無ければ DefaultBundle）
+    ///   CHALKDUEL_IOS_BUNDLE  bundle identifier を変えたいとき（なければ ProjectSettings の値。それも無ければ DefaultBundle）。
+    ///                         この値は書き出しの間だけ使い、終わったら ProjectSettings を元に戻す（人ごとの値をリポジトリに入れないため）
     /// 署名のチームはここでは入れない（ProjectSettings に残るとリポジトリに入ってしまうので、xcodebuild に DEVELOPMENT_TEAM でわたす）。
     /// 横持ち固定（左右どちらの横向きにも回る。縦にはならない）。
     /// </summary>
@@ -32,7 +33,8 @@ namespace ChalkDuel.EditorTools
             // bundle identifier（Unity のはじめの値「com.DefaultCompany.…」は、ほかの人とかぶりやすいので使わない）
             string bundle = Env("CHALKDUEL_IOS_BUNDLE", "");
             string cur = PlayerSettings.GetApplicationIdentifier(nt);
-            if (bundle.Length == 0) bundle = string.IsNullOrEmpty(cur) || cur.StartsWith("com.DefaultCompany", StringComparison.Ordinal) || cur.StartsWith("com.Company", StringComparison.Ordinal) ? DefaultBundle : cur;
+            bool fromEnv = bundle.Length > 0;
+            if (!fromEnv) bundle = string.IsNullOrEmpty(cur) || cur.StartsWith("com.DefaultCompany", StringComparison.Ordinal) || cur.StartsWith("com.Company", StringComparison.Ordinal) ? DefaultBundle : cur;
             if (bundle != cur) PlayerSettings.SetApplicationIdentifier(nt, bundle);
 
             // 横持ち固定
@@ -65,6 +67,8 @@ namespace ChalkDuel.EditorTools
             finally
             {
                 PlayerSettings.iOS.sdkVersion = sdk0;
+                // CHALKDUEL_IOS_BUNDLE でわたした名前は人ごとの値なので、ProjectSettings には残さない（元に戻す）
+                if (fromEnv && bundle != cur) PlayerSettings.SetApplicationIdentifier(nt, cur);
                 AssetDatabase.SaveAssets();
             }
             Debug.Log("[ChalkDuel] iPhone 向けの Xcode プロジェクト: " + r.summary.result + " " + outDir
