@@ -95,6 +95,15 @@ namespace ChalkDuel.Core
         public int ChargeStage;
         /// <summary>入力から来たための段（Latch でためて Consume で使い切る）</summary>
         public int PendingStage;
+        /// <summary>
+        /// 「出るまで」の間の技（None なら無い）。弱は GroundMove.Jab。墨だけ（剣士・弓使いは「出るまで」0 秒なので、ずっと None）。
+        /// PendFrames が 0 になった回に当たりを決める。その間に攻撃を受けたら出ない（docs/chara-moves-design.md の 3 章）
+        /// </summary>
+        public GroundMove PendMove;
+        /// <summary>出るまでの、のこりの Core の回数</summary>
+        public int PendFrames;
+        /// <summary>出るまでの間の技のための段（スマッシュでないときは 0）</summary>
+        public int PendStage;
         /// <summary>最後に出した技と、そのときのための段（見た目のため）</summary>
         public GroundMove LastMove;
         public int LastMoveStage;
@@ -222,6 +231,9 @@ namespace ChalkDuel.Core
             PendingStage = 0;
             LastMove = GroundMove.None;
             LastMoveStage = 0;
+            PendMove = GroundMove.None;
+            PendFrames = 0;
+            PendStage = 0;
             // つかみ（JS にない）。いまのつかみの最中の状態だけ戻す（最後のつかみの記録は残す）
             GrabStance = false;
             Holding = false;

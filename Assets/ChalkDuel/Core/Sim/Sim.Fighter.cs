@@ -43,7 +43,7 @@ namespace ChalkDuel.Core
                 if (UpdateGrab(f, o, ref inp, busy, dt)) return;
             }
             // 技のすき・スマッシュのため中（JS にない。新しい入力を使わなければいつも false）
-            bool moveLock = f.Lag > 0f || f.SmashMove != GroundMove.None;
+            bool moveLock = f.Lag > 0f || f.SmashMove != GroundMove.None || f.PendMove != GroundMove.None;
             f.Charging = !busy && !moveLock && inp.Charge && f.OnGround && f.DashT <= 0f;
             if (f.Charging) f.Ki = M.Min(Rules.KI_MAX, f.Ki + Rules.CHARGE_RATE * dt);
             // 気ための段（技パッドの長押し。見た目と手ごたえだけ。JS にない。入力の段が 0 ならいつも 0）
@@ -59,10 +59,17 @@ namespace ChalkDuel.Core
             float toO = M.Atan2(o.Pos.x - f.Pos.x, o.Pos.z - f.Pos.z);
             float dO = Vec3.Distance(f.Pos, o.Pos);
 
+            // 「出るまで」の間の技（墨。JS にない。剣士・弓使いはずっと None）
+            if (f.PendMove != GroundMove.None)
+            {
+                UpdatePending(f, o, toO, dO);
+                moveLock = f.Lag > 0f || f.SmashMove != GroundMove.None || f.PendMove != GroundMove.None;
+            }
+
             if (f.SmashMove != GroundMove.None || f.BufMove != GroundMove.None)
             {
                 UpdateMoves(f, o, inp, busy, toO, dO, dt);
-                moveLock = f.Lag > 0f || f.SmashMove != GroundMove.None;
+                moveLock = f.Lag > 0f || f.SmashMove != GroundMove.None || f.PendMove != GroundMove.None;
             }
 
             if (!busy && !f.Charging && !moveLock)
@@ -108,6 +115,8 @@ namespace ChalkDuel.Core
                 if (f.DashT <= 0f)
                 {
                     float spd = f.Swing > 0f ? Rules.SWING_MOVE : Rules.MOVE;
+                    float wm = CharaTable.WalkMul(f.Chara); // 墨は遅い（ほかは 1 で変わらない）
+                    if (wm != 1f) spd *= wm;
                     if (f.GrabStance) spd *= Rules.GRAB_STANCE_SPEED_MUL; // つかみの構えは遅い（JS にない）
                     float ctrl = f.OnGround ? Rules.CTRL_GROUND : Rules.CTRL_AIR;
                     float k = M.Min(1f, dt * ctrl);

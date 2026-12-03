@@ -372,8 +372,60 @@ namespace ChalkDuel.Core
             new MoveSpec("ダッシュ攻撃",    11f, 2.8f, 1.3f,  1.6f, 11f, 5f,  12f, 0.40f, 0.32f, HitKind.DashAttack),
         };
 
-        /// <summary>技の数値</summary>
+        /// <summary>
+        /// 墨（笠の浪人）の技の数値（GroundMove の順。None と Jab は使わない。弱は SUMI_JAB_*）。docs/chara-moves-design.md の 3 章。数字は全部仮。
+        /// 書いていない項目（角度・高さの差・上向き・前へ・ひるみ）は剣士と同じ。スマッシュの「出るまで」は振りかぶり（CharaTable.WindupFrames）
+        /// </summary>
+        public static readonly MoveSpec[] SUMI_MOVES =
+        {
+            default(MoveSpec), // None
+            default(MoveSpec), // Jab（SUMI_JAB_* を使う）
+            //            名前              ダメージ 届く  角度   高さ  押す  上   前へ  すき   ひるみ                    出るまで
+            new MoveSpec("横強",            14f, 3.4f, 1.4f,  1.6f, 11f, 2f,  4f,  0.40f, 0.30f, HitKind.Tilt,       0.13f),
+            new MoveSpec("上強",            12f, 2.8f, 1.3f,  3.0f, 2f,  12f, 1f,  0.40f, 0.30f, HitKind.Tilt,       0.12f),
+            new MoveSpec("下強",            10f, 3.1f, 1.5f,  1.2f, 6f,  0f,  2f,  0.32f, 0.40f, HitKind.Tilt,       0.10f),
+            new MoveSpec("横スマッシュ",    24f, 3.6f, 1.2f,  1.6f, 19f, 6f,  7f,  0.70f, 0.40f, HitKind.Smash,      0f),
+            new MoveSpec("上スマッシュ",    21f, 3.0f, 1.4f,  3.6f, 3f,  17f, 0f,  0.70f, 0.40f, HitKind.Smash,      0f),
+            new MoveSpec("下スマッシュ",    19f, 3.3f, 4f,    1.2f, 14f, 4f,  0f,  0.75f, 0.40f, HitKind.Smash,      0f),
+            new MoveSpec("ダッシュ攻撃",    14f, 3.2f, 1.3f,  1.6f, 13f, 5f,  10f, 0.50f, 0.32f, HitKind.DashAttack, 0.10f),
+        };
+
+        // ---- 墨の弱（2 連。斬り下ろし → 斬り上げ）。角度・高さの差・前へ出る速さは剣士の斬りと同じ（仮）----
+        /// <summary>墨の弱の段の数（剣士は 3 連）</summary>
+        public const int SUMI_JAB_HITS = 2;
+        /// <summary>墨の弱のダメージ（1・2 段目）。技パッドの決まりでも同じ（剣士の PAD_SLASH_DMG は使わない）</summary>
+        public static readonly float[] SUMI_JAB_DMG = { 8f, 14f };
+        /// <summary>墨の弱の届く距離（剣士は SLASH_REACH 2.6）</summary>
+        public const float SUMI_JAB_REACH = 3.1f;
+        /// <summary>墨の弱の出るまで（秒）</summary>
+        public const float SUMI_JAB_STARTUP = 0.07f;
+        /// <summary>墨の弱の、次の弱までの間かく（1・2 段目。出しはじめた回から数える。剣士は ATK_CD 0.24・ATK_CD_FINISH 0.45）</summary>
+        public static readonly float[] SUMI_JAB_CD = { 0.34f, 0.55f };
+        /// <summary>墨の弱の押す強さ（1・2 段目）</summary>
+        public static readonly float[] SUMI_JAB_KB = { 5f, 15f };
+        /// <summary>墨の弱の上向き（1・2 段目。2 段目で浮かせる）</summary>
+        public static readonly float[] SUMI_JAB_UP = { 0f, 7f };
+
+        // ---- 墨の体（docs/chara-moves-design.md の 3 章「体」）。数字は全部仮 ----
+        /// <summary>墨の体力（剣士 180）</summary>
+        public const float SUMI_HP = 210f;
+        /// <summary>墨の歩く速さの倍率</summary>
+        public const float SUMI_WALK_MUL = 0.85f;
+        /// <summary>墨がふっとばされる強さの倍率（受ける側）</summary>
+        public const float SUMI_KB_TAKEN_MUL = 0.8f;
+        /// <summary>墨のスマッシュのアーマー（剣士は SMASH_ARMOR_HITS 2）</summary>
+        public const int SUMI_SMASH_ARMOR_HITS = 3;
+        /// <summary>墨のスマッシュの振りかぶり（Core の回数。18 回 = 0.3 秒。剣士は SMASH_WINDUP_FRAMES 12）</summary>
+        public const int SUMI_SMASH_WINDUP_FRAMES = 18;
+
+        /// <summary>技の数値（剣士の表。弓使いも同じ）</summary>
         public static MoveSpec Move(GroundMove m) { return MOVES[(int)m]; }
+
+        /// <summary>キャラの技の数値（墨は SUMI_MOVES、ほかは MOVES）</summary>
+        public static MoveSpec Move(CharaId c, GroundMove m) { return c == CharaId.Sumi ? SUMI_MOVES[(int)m] : MOVES[(int)m]; }
+
+        /// <summary>「出るまで」の秒を Core の回数にする（切り上げ。0 秒なら 0 回）</summary>
+        public static int StartupFrames(float sec) { return sec <= 0f ? 0 : (int)System.Math.Ceiling(sec / STEP_DT - 1e-3f); }
 
         /// <summary>スマッシュか</summary>
         public static bool IsSmash(GroundMove m) { return m == GroundMove.SmashSide || m == GroundMove.SmashUp || m == GroundMove.SmashDown; }
@@ -391,9 +443,17 @@ namespace ChalkDuel.Core
         public readonly string Name;
         public readonly float Dmg, Reach, Angle, Dy, Kb, Up, Lunge, Lag, Stun;
         public readonly HitKind Kind;
+        /// <summary>出るまで（秒）。出しはじめてからこれが過ぎた回に当たりを決める。剣士・弓使いは 0（JS と同じく、出した瞬間）</summary>
+        public readonly float Startup;
 
         public MoveSpec(string name, float dmg, float reach, float angle, float dy, float kb, float up, float lunge, float lag, float stun, HitKind kind)
+            : this(name, dmg, reach, angle, dy, kb, up, lunge, lag, stun, kind, 0f)
         {
+        }
+
+        public MoveSpec(string name, float dmg, float reach, float angle, float dy, float kb, float up, float lunge, float lag, float stun, HitKind kind, float startup)
+        {
+            Startup = startup;
             Name = name;
             Dmg = dmg;
             Reach = reach;
@@ -423,20 +483,48 @@ namespace ChalkDuel.Core
         }
     }
 
-    /// <summary>キャラ（性能）の表（JS: fighter.js の CHARAS）。スキン（見た目）とは別。</summary>
+    /// <summary>
+    /// キャラ（性能）の表（JS: fighter.js の CHARAS）。スキン（見た目）とは別。
+    /// キャラごとの数字はここに集める（墨は JS にない。docs/chara-moves-design.md）
+    /// </summary>
     public static class CharaTable
     {
-        public static float Hp(CharaId c) { return c == CharaId.Yumi ? Rules.YUMI_HP : Rules.MAX_HP; }
+        /// <summary>選べるキャラの並び（タイトルのキャラ選びの順）</summary>
+        public static readonly CharaId[] All = { CharaId.Ken, CharaId.Sumi, CharaId.Yumi };
+
+        public static float Hp(CharaId c) { return c == CharaId.Yumi ? Rules.YUMI_HP : c == CharaId.Sumi ? Rules.SUMI_HP : Rules.MAX_HP; }
 
         /// <summary>JS: CHARAS.*.name</summary>
-        public static string Name(CharaId c) { return c == CharaId.Yumi ? "弓使い" : "剣士"; }
+        public static string Name(CharaId c) { return c == CharaId.Yumi ? "弓使い" : c == CharaId.Sumi ? "墨" : "剣士"; }
 
         /// <summary>JS: CHARAS.*.note</summary>
         public static string Note(CharaId c)
         {
+            if (c == CharaId.Sumi) return "重い一撃。遅いが、刀が長く、ふっとばされにくい";
             return c == CharaId.Yumi
                 ? "離れて矢を撃つ。近づかれると弱い（はたいて押し返すだけ）。体力は少なめ"
                 : "近づいて斬る。連打で3連コンボ。体力が多い";
         }
+
+        /// <summary>ログ・端末の保存に使う名前（ken・yumi・sumi）</summary>
+        public static string Key(CharaId c) { return c == CharaId.Yumi ? "yumi" : c == CharaId.Sumi ? "sumi" : "ken"; }
+
+        /// <summary>Key の逆（知らない名前は剣士）</summary>
+        public static CharaId FromKey(string k) { return k == "yumi" ? CharaId.Yumi : k == "sumi" ? CharaId.Sumi : CharaId.Ken; }
+
+        /// <summary>歩く速さの倍率</summary>
+        public static float WalkMul(CharaId c) { return c == CharaId.Sumi ? Rules.SUMI_WALK_MUL : 1f; }
+
+        /// <summary>ふっとばされる強さの倍率（受ける側）</summary>
+        public static float KbTakenMul(CharaId c) { return c == CharaId.Sumi ? Rules.SUMI_KB_TAKEN_MUL : 1f; }
+
+        /// <summary>スマッシュのアーマーの回数</summary>
+        public static int ArmorHits(CharaId c) { return c == CharaId.Sumi ? Rules.SUMI_SMASH_ARMOR_HITS : Rules.SMASH_ARMOR_HITS; }
+
+        /// <summary>スマッシュの振りかぶり（Core の回数）</summary>
+        public static int WindupFrames(CharaId c) { return c == CharaId.Sumi ? Rules.SUMI_SMASH_WINDUP_FRAMES : Rules.SMASH_WINDUP_FRAMES; }
+
+        /// <summary>弱の段の数（剣士 3・墨 2。弓使いは連打の段がない）</summary>
+        public static int JabHits(CharaId c) { return c == CharaId.Sumi ? Rules.SUMI_JAB_HITS : 3; }
     }
 }

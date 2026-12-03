@@ -107,7 +107,7 @@ namespace ChalkDuel.Game
             PopupList = new Popups();
             sfx = new SfxPlayer(gameObject);
             gui = new GameGui(this);
-            MyChara = PlayerPrefs.GetString(CharaPrefKey, "ken") == "yumi" ? CharaId.Yumi : CharaId.Ken;
+            MyChara = CharaTable.FromKey(PlayerPrefs.GetString(CharaPrefKey, "ken"));
             Difficulty = 1;
             ShowCmd = true;
             State = AppState.Title;
@@ -220,7 +220,7 @@ namespace ChalkDuel.Game
         public void SetChara(CharaId c)
         {
             MyChara = c;
-            PlayerPrefs.SetString(CharaPrefKey, c == CharaId.Yumi ? "yumi" : "ken");
+            PlayerPrefs.SetString(CharaPrefKey, CharaTable.Key(c));
             PlayerPrefs.Save();
         }
 
@@ -623,12 +623,18 @@ namespace ChalkDuel.Game
                     {
                         // Who = 受けた側、Other = 当てた側。剣士の3つ目（Combo == 2）は「しめ」で強くする
                         Fighter atk = e.Other >= 0 ? Match.Fighters[e.Other] : null;
-                        bool finisher = e.Kind == HitKind.Slash && atk != null && atk.Combo == 2;
-                        CamRig.Shake = Mathf.Max(CamRig.Shake, Mathf.Min(ViewConfig.SHAKE_HIT_MAX, ViewConfig.SHAKE_HIT_BASE + e.Value * ViewConfig.SHAKE_HIT_PER_DMG));
+                        bool finisher = e.Kind == HitKind.Slash && atk != null && atk.Combo == CharaTable.JabHits(atk.Chara) - 1;
+                        // 墨の当たりは、剣士より一段重くする（ゆれ 1.35 倍・音を一段上の重さで低く。docs/chara-moves-design.md の 3 章）
+                        bool heavy = atk != null && atk.Chara == CharaId.Sumi;
+                        float shake = Mathf.Min(ViewConfig.SHAKE_HIT_MAX, ViewConfig.SHAKE_HIT_BASE + e.Value * ViewConfig.SHAKE_HIT_PER_DMG);
+                        if (heavy) shake = Mathf.Min(ViewConfig.SHAKE_HIT_MAX * 1.35f, shake * 1.35f);
+                        CamRig.Shake = Mathf.Max(CamRig.Shake, shake);
                         string hs = "hit";
-                        if (e.Kind == HitKind.Slash && atk != null) hs = atk.Combo == 2 ? "hit3" : atk.Combo == 1 ? "hit2" : "hit";
+                        if (e.Kind == HitKind.Slash && atk != null) hs = finisher ? "hit3" : atk.Combo == 1 ? "hit2" : "hit";
                         else if (e.Value >= 20f) hs = "hit3";
-                        sfx.Play(hs, Pitch(), 1f);
+                        if (heavy) hs = hs == "hit" ? "hit2" : "hit3";
+                        sfx.Play(hs, Pitch() * (heavy ? 0.85f : 1f), 1f);
+                        if (heavy && !finisher && e.Value >= 12f) finisher = true; // 振動も「しめ」と同じ重さ
                         fx.Dust(V(e.Pos, 1.2f), ColorOf(e.Who), 12, 8f); // JS: dust(t.pos.setY(1.2), t.color, 12, 8)（受けた側のチョークのかけら）
                         feel.Hit(Match, e, finisher);
                         float dsize = ViewConfig.DMG_POPUP_SIZE * (1f + Mathf.Max(0f, e.Value - 9f) / 40f); // 大きいダメージほど大きい数字（JS にない）
@@ -720,9 +726,21 @@ namespace ChalkDuel.Game
                         break;
                     // ---- 技パッドの技（JS にない）----
                     case SimEventType.GroundMove:
-                        sfx.Play("swing", Pitch() * (1f - 0.05f * e.Value), 1f);
-                        moveFx.Fire(e, Match.Fighters[e.Who]);
-                        if (e.Who == 0) PadToast.Show(PadToast.Label(e.Move, Mathf.RoundToInt(e.Value)));
+                    {
+                        Fighter mf = Match.Fighters[e.Who];
+                        bool wound = !Rules.IsSmash(e.Move) && Rules.Move(mf.Chara, e.Move).Startup > 0f; // 「出るまで」のある技は、出しはじめ（MoveWindup）で知らせ済み
+                        sfx.Play("swing", Pitch() * (1f - 0.05f * e.Value) * (mf.Chara == CharaId.Sumi ? 0.8f : 1f), 1f);
+                        moveFx.Fire(e, mf);
+                        if (e.Who == 0 && !wound) PadToast.Show(PadToast.Label(e.Move, Mathf.RoundToInt(e.Value)));
+                        break;
+                    }
+                    case SimEventType.MoveWindup:
+                        // 「出るまで」のある技（墨）を出しはじめた：低い音で知らせる。振りの線と当たりは出るまでが過ぎた回（GroundMove・Swing）
+                        sfx.Play("dash", Pitch() * 0.6f, 0.7f);
+                        if (e.Who == 0 && e.Move != GroundMove.Jab) PadToast.Show(PadToast.Label(e.Move, 0));
+                        break;
+                    case SimEventType.MoveInterrupted:
+                        if (e.Who == 0) PadToast.Show((e.Move == GroundMove.Jab ? "弱" : PadToast.Label(e.Move, 0)) + "（つぶされた）");
                         break;
                     case SimEventType.SmashCharge: // スマッシュのための段が上がった（Value = 段。0 はためはじめ）
                     case SimEventType.ChargeStage: // 長押しの気ための段が上がった

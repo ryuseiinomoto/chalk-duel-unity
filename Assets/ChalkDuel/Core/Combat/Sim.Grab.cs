@@ -94,7 +94,7 @@ namespace ChalkDuel.Core
         /// <summary>いまつかみを出せるか</summary>
         private bool CanGrab(Fighter f, bool busy)
         {
-            return !busy && !RoundOver && f.Lag <= 0f && f.AtkCd <= 0f && f.OnGround && f.DashT <= 0f && f.SmashMove == GroundMove.None;
+            return !busy && !RoundOver && f.Lag <= 0f && f.AtkCd <= 0f && f.OnGround && f.DashT <= 0f && f.SmashMove == GroundMove.None && f.PendMove == GroundMove.None;
         }
 
         /// <summary>つかみの当たりを決める。つかめたら true</summary>
@@ -162,6 +162,7 @@ namespace ChalkDuel.Core
             f.BufT = 0f;
             // 持たれている側：シールドは消え、ため・スマッシュのため・先に入れた技は取り消し
             if (o.SmashMove != GroundMove.None) CancelSmash(o);
+            InterruptPending(o); // 「出るまで」の間の技は出ない（墨）
             o.Charging = false;
             o.ChargeStage = 0;
             o.Shield = 0f;
