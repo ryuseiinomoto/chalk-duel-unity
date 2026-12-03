@@ -438,11 +438,6 @@ namespace ChalkDuel.Game
             if (Log != null) Log.Close();
         }
 
-        private void OnDestroy()
-        {
-            if (Log != null) Log.Close();
-        }
-
         /// <summary>Esc・P・M でメニュー、H で技の表（JS: menu.js・hud.js のキー）</summary>
         private void HandleGlobalKeys()
         {
@@ -704,6 +699,7 @@ namespace ChalkDuel.Game
 
         private void OnDestroy()
         {
+            if (Log != null) Log.Close();
             if (manga != null) manga.Dispose();
         }
 
