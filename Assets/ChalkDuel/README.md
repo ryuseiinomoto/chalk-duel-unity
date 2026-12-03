@@ -50,6 +50,9 @@ P・M・Esc メニュー、H 技の表。
   `Editor/AvatarImport.cs` が、まっさらな Library で girl.vrm の読みこみがシェーダーより先になって失敗したときに、自動で読み直す（アプリを作る前にも確かめる）
 - 塗料と手ごたえ：`Game/View/Paint/`（床の塗料）・`Game/View/Fx/`（粒・カメラのパンチ・当たった瞬間の画面の効果）
 - 絵（色・でこぼこ）はファイルを使わず、起動したときにその場で作る
+- 見た目「マンガ」（2026-12-03、はじめは ON）：画面の効果のあとに、画面全体を白黒のマンガの絵（網点・奥行きのふちの墨の線）にする。色はチームの黄色とピンク（塗料・マフラー・武器）だけ残す。
+  `Game/View/Fx/MangaLook.cs`・`Resources/Shaders/MangaLook.shader`、数値は `FxConfig` の `MANGA_*`。タイトルとメニューの「見た目：マンガ／ふつう」で切りかえる（PlayerPrefs `chalkduel-look`）
+- カメラは肩ごし（右へ 0.85 m、距離 6 m。`CamConfig.SHOULDER`・`DIST0`）、照準はまん中をあけた十字
 
 確かめ方：エディタを閉じて `tools/unity-check.sh`（コンパイル・EditMode・PlayMode の場面の絵を `Logs/unity-check/shots/` に出す）。
 Mac 用のアプリは ChalkDuel > 開発 > Mac 用のアプリを作る（`Builds/ChalkDuel.app`）。
