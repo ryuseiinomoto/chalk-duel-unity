@@ -95,6 +95,7 @@ namespace ChalkDuel.Core
             Rng = new Rng(seed);
             Fighters = new Fighter[TeamSize * 2];
             for (int i = 0; i < Fighters.Length; i++) Fighters[i] = new Fighter(i);
+            autoInput = new bool[Fighters.Length];
             TimeScale = 1f;
             RoundMsg = "";
             StartMatch(p1Chara, cpuP2 ? CharaId.Ken : p2Chara);
@@ -234,6 +235,7 @@ namespace ChalkDuel.Core
             // つかまれたとき一定の速さでふりほどく側（外から入力をもらっていない側。JS にない）
             autoInput[0] = cpu1;
             autoInput[1] = !hasP2;
+            for (int i = 2; i < autoInput.Length; i++) autoInput[i] = true; // チーム戦の3人目からはいつも CPU
             // 描き終えた線（JS では keyup などのイベントで finishStroke が呼ばれる。update より前に起きたものとして扱う）
             if (p1.HasStroke) TryStroke(0, p1.StrokeType, p1.StrokeFromKey);
             if (hasP2 && p2.HasStroke) TryStroke(1, p2.StrokeType, p2.StrokeFromKey);
@@ -282,7 +284,7 @@ namespace ChalkDuel.Core
             for (int i = 2; i < Fighters.Length; i++)
             {
                 Fighter f = Fighters[i];
-                FighterInput fin = (RoundOver || RoundTimer > 0f || f.Ko) ? FighterInput.Zero : CpuInput(f, FoeOf(f), dt);
+                FighterInput fin = (RoundOver || RoundTimer > 0f || f.Ko || f.Held) ? FighterInput.Zero : CpuInput(f, FoeOf(f), dt); // つかまれている間は考えない（0・1 と同じ）
                 UpdateFighter(f, fin, dt);
             }
 
