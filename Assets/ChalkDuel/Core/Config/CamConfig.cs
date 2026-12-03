@@ -145,5 +145,23 @@ namespace ChalkDuel.Core
         public static readonly AimDevice AIM_PAD = new AimDevice(0.5f, 2.5f, 0.6f, 0.6f);
         /// <summary>タッチ（JS: AIM.dev.touch）。Unity 版ではまだ使わない</summary>
         public static readonly AimDevice AIM_TOUCH = new AimDevice(0.65f, 3f, 0.15f, 0.4f);
+
+        // ---- ロックオン（タッチのとき。JS にない。docs/thumb-pad-design.md）----
+        /// <summary>相手の向きへのずれを、1秒にこれだけの割合で縮める（はじめの値。「調整」で変えられる）</summary>
+        public const float LOCK_RATE = 6f;
+        /// <summary>回る速さの上限（ラジアン/秒）</summary>
+        public const float LOCK_MAX_SPD = 4f;
+        /// <summary>横の距離がこれより近いと回らない（真上・すれちがい）</summary>
+        public const float LOCK_NEAR_MIN = 0.8f;
+        /// <summary>横の距離がこれより遠いと、ふつうに回る（LOCK_NEAR_MIN との間はなめらかに強くなる）</summary>
+        public const float LOCK_NEAR = 2.5f;
+        /// <summary>ずれがこれより大きい（ほぼ真後ろ）ときは、前の回と同じ向きに回り続ける（左右に行ったり来たりしない）</summary>
+        public const float LOCK_BACK = 170f * M.PI / 180f;
+        /// <summary>相手が高いところにいるとき、見る点を相手の高さへ寄せる割合</summary>
+        public const float LOCK_LOOK_Y = 0.5f;
+        /// <summary>見る点の高さが動く速さ（1秒にこれだけの割合）</summary>
+        public const float LOCK_LOOK_RATE = 6f;
+        /// <summary>ロックオンの ON／OFF を覚える場所（PlayerPrefs）</summary>
+        public const string LOCK_PREF = "chalkduel-lockon";
     }
 }

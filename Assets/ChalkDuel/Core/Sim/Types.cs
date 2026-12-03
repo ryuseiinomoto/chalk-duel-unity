@@ -26,6 +26,37 @@ namespace ChalkDuel.Core
         Line,
         /// <summary>いなずま（JS: 'zigzag'）</summary>
         Zigzag,
+        /// <summary>強攻撃（横・上・下）。JS にない（技パッド）</summary>
+        Tilt,
+        /// <summary>スマッシュ（横・上・下）。JS にない（技パッド）</summary>
+        Smash,
+        /// <summary>ダッシュ攻撃。JS にない（技パッド）</summary>
+        DashAttack,
+    }
+
+    /// <summary>
+    /// 技パッド（スマホの右親指）で出す地上の技。JS にない（docs/thumb-pad-design.md）。
+    /// 空中で出すと、どれも今の攻撃（チョーク弾）になる。
+    /// </summary>
+    public enum GroundMove
+    {
+        None,
+        /// <summary>弱攻撃（タップ）。今の攻撃と同じ（剣士は3連コンボ、弓使いは矢・はたき）。ダッシュ中・直後ならダッシュ攻撃</summary>
+        Jab,
+        /// <summary>横強（なぎ払い）</summary>
+        TiltSide,
+        /// <summary>上強（打ち上げ）</summary>
+        TiltUp,
+        /// <summary>下強（足払い）</summary>
+        TiltDown,
+        /// <summary>横スマッシュ（大きくふっとばす）</summary>
+        SmashSide,
+        /// <summary>上スマッシュ（高く打ち上げる）</summary>
+        SmashUp,
+        /// <summary>下スマッシュ（まわり全部）</summary>
+        SmashDown,
+        /// <summary>ダッシュ攻撃（Core が Jab から決める。入力からは来ない）</summary>
+        DashAttack,
     }
 
     /// <summary>線の見分けの答え（JS: recognize の type）</summary>

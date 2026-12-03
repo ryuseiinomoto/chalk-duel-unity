@@ -631,6 +631,15 @@ namespace ChalkDuel.Game.Log
                             End();
                             break;
                         }
+                        case SimEventType.GroundMove:
+                            WriteMove(s, e, "fire");
+                            break;
+                        case SimEventType.SmashCancel:
+                            WriteMove(s, e, "cancel");
+                            break;
+                        case SimEventType.MoveDropped:
+                            WriteMove(s, e, "dropped");
+                            break;
                         case SimEventType.MatchEnd:
                             if (matchOpen) WriteMatchEnd(e.Who == 0 ? "win" : "lose");
                             break;
@@ -698,6 +707,9 @@ namespace ChalkDuel.Game.Log
                 case HitKind.Land: return "land";
                 case HitKind.Line: return "line";
                 case HitKind.Zigzag: return "zigzag";
+                case HitKind.Tilt: return "tilt";
+                case HitKind.Smash: return "smash";
+                case HitKind.DashAttack: return "dash-attack";
             }
             return "?";
         }
@@ -743,6 +755,7 @@ namespace ChalkDuel.Game.Log
                 case TouchRole.DrawBusy: return "draw-busy";
                 case TouchRole.Stick: return "stick";
                 case TouchRole.Cam: return "cam";
+                case TouchRole.Pad: return "pad";
             }
             return "idle";
         }
@@ -752,10 +765,7 @@ namespace ChalkDuel.Game.Log
         {
             switch (i)
             {
-                case TouchLayout.Attack: return "attack";
                 case TouchLayout.Jump: return "jump";
-                case TouchLayout.Dash: return "dash";
-                case TouchLayout.Charge: return "charge";
             }
             return "?";
         }
@@ -764,10 +774,7 @@ namespace ChalkDuel.Game.Log
         {
             switch (r)
             {
-                case TouchRole.Attack: return TouchLayout.Attack;
                 case TouchRole.Jump: return TouchLayout.Jump;
-                case TouchRole.Dash: return TouchLayout.Dash;
-                case TouchRole.Charge: return TouchLayout.Charge;
             }
             return -1;
         }
@@ -1072,25 +1079,79 @@ namespace ChalkDuel.Game.Log
             }
         }
 
-        public void CamTouchEnded(int touchId, bool tapAttack, bool moved)
+        /// <summary>技パッドの指1本ぶんの結果（"pad" の行。docs/thumb-pad-design.md）</summary>
+        public void PadFinished(PadLogInfo info)
         {
             if (!open) return;
             try
             {
-                FingerRec f = Find(touchId);
-                if (f == null) return;
-                f.Res = tapAttack ? "tap-attack" : moved ? "rotate" : "hold";
-                if (tapAttack)
+                FingerRec f = Find(info.TouchId);
+                if (f != null) f.Res = info.Result;
+                Begin("pad");
+                if (f != null && f.Fid > 0) j.Prop("fid", f.Fid);
+                else j.PropNull("fid");
+                j.Prop("result", info.Result ?? "none");
+                if (info.Dir != null) j.Prop("dir", info.Dir);
+                else j.PropNull("dir");
+                if (info.Move != GroundMove.None) j.Prop("move", MoveName(info.Move));
+                else j.PropNull("move");
+                j.Prop("peak", info.PeakSpeed, 0);
+                j.Prop("decide", info.DecideSpeed, 0);
+                j.Prop("dist", info.MaxDist, 1);
+                j.Prop("path", info.PathLen, 1);
+                j.Prop("ms", info.Ms, 1);
+                if (info.PhaseMs >= 0) j.Prop("phaseMs", info.PhaseMs, 1);
+                else j.PropNull("phaseMs");
+                j.Prop("stillMs", info.StillMs, 1);
+                if (info.Stage >= 0) j.Prop("stage", info.Stage);
+                else j.PropNull("stage");
+                if (info.StageMs != null)
                 {
-                    double end = f.Ended ? f.Last : Now();
-                    float k = Mathf.Max(1e-3f, TouchLayout.CssPx);
-                    WriteTapAttack("cam", f.Fid, f.MaxMovePx / k, (end - f.Start) * 1000.0, sim != null, sim != null ? Snap(0) : default(St));
+                    j.Key("stageMs").BeginArray();
+                    for (int i = 0; i < info.StageMs.Length; i++) j.Num(info.StageMs[i], 1);
+                    j.EndArray();
                 }
+                else j.PropNull("stageMs");
+                j.Prop("mash", info.Mash);
+                j.Prop("canceled", info.Canceled);
+                WriteSt(sim != null, sim != null ? Snap(0) : default(St));
+                End();
             }
             catch (Exception e)
             {
                 Fail(e);
             }
+        }
+
+        /// <summary>技の名前（記録用の英字）</summary>
+        public static string MoveName(GroundMove m)
+        {
+            switch (m)
+            {
+                case GroundMove.Jab: return "jab";
+                case GroundMove.TiltSide: return "tilt-side";
+                case GroundMove.TiltUp: return "tilt-up";
+                case GroundMove.TiltDown: return "tilt-down";
+                case GroundMove.SmashSide: return "smash-side";
+                case GroundMove.SmashUp: return "smash-up";
+                case GroundMove.SmashDown: return "smash-down";
+                case GroundMove.DashAttack: return "dash-attack";
+            }
+            return "none";
+        }
+
+        /// <summary>Core が技を出した・取り消した・出せなかった（"move" の行）</summary>
+        private void WriteMove(Sim s, SimEvent e, string phase)
+        {
+            if (e.Who != 0 && e.Who != 1) return;
+            Begin("move");
+            j.Prop("who", e.Who == 0 ? "player" : "cpu");
+            j.Prop("phase", phase);
+            j.Prop("move", MoveName(e.Move));
+            if (phase == "fire" && Rules.IsSmash(e.Move)) j.Prop("stage", (long)e.Value);
+            else j.PropNull("stage");
+            WriteSt(true, Snap(e.Who));
+            End();
         }
 
         private void WriteTapAttack(string src, int fid, float dist, double ms, bool hasSt, St st)

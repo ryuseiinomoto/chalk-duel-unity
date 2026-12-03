@@ -46,6 +46,16 @@ namespace ChalkDuel.Core
         /// NOTE: JS にない。JS は finishStroke の中で直接ログを書いていた
         /// </summary>
         Stroke,
+        /// <summary>技パッドの技を出した（Who、Move、Value = ためた量 0〜1）。JS にない</summary>
+        GroundMove,
+        /// <summary>スマッシュをためはじめた・ためが1段上がった（Who、Move、Value = ためた量 0〜1）。JS にない</summary>
+        SmashCharge,
+        /// <summary>スマッシュのためを取り消した・攻撃を受けて消えた（Who、Move）。JS にない</summary>
+        SmashCancel,
+        /// <summary>先に入れた技が、出せないまま時間切れになった（Who、Move）。JS にない</summary>
+        MoveDropped,
+        /// <summary>技パッドの長押しの気ための段が上がった（Who、Value = 段 1〜3）。JS にない</summary>
+        ChargeStage,
     }
 
     /// <summary>
@@ -72,6 +82,8 @@ namespace ChalkDuel.Core
         public float Size;
         /// <summary>線をわたした結果（Stroke のときだけ）</summary>
         public StrokeOutcome Outcome;
+        /// <summary>技パッドの技（GroundMove・SmashCharge・SmashCancel・MoveDropped のときだけ）</summary>
+        public GroundMove Move;
 
         public static SimEvent Make(SimEventType type, int who, Vec3 pos)
         {

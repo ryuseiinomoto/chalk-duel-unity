@@ -117,6 +117,7 @@ namespace ChalkDuel.Core
             t.Stun = Rules.HIT_STUN;
             t.Flash = Rules.HIT_FLASH;
             t.Charging = false;
+            if (t.SmashMove != GroundMove.None) CancelSmash(t); // スマッシュのためは消える（JS にない）
             if (hasKb)
             {
                 t.Vel.x += kb.x;

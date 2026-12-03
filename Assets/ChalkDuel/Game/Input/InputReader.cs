@@ -96,6 +96,7 @@ namespace ChalkDuel.Game.Inputs
         {
             StrokeActive = false;
             strokeTouchId = NoTouch;
+            strokeFromPad = false;
             Stroke.Clear();
             strokeTimes.Clear();
         }
@@ -110,6 +111,7 @@ namespace ChalkDuel.Game.Inputs
             StrokeActive = true;
             strokeFromKey = fromKey;
             strokeTouchId = NoTouch;
+            strokeFromPad = false;
         }
 
         /// <summary>前の点から 3 ピクセルより動いたときだけ足す（JS: addStrokePt）</summary>
@@ -133,6 +135,8 @@ namespace ChalkDuel.Game.Inputs
         private void FinishStroke()
         {
             GestureResult g = ChalkDuel.Core.Gesture.Recognize(Stroke, Screen.width, Screen.height);
+            // 技パッドの長押しから描いた線が「タップ」なら、攻撃にせず「しっぱい」にする（ためたいだけの指で攻撃が出ないように）
+            if (strokeFromPad && g.Type == GestureType.Tap) g.Type = GestureType.None;
             if (hasFinished && LogSink != null) LogSink.StrokeDropped(); // 前の線がまだ Core にわたっていない
             hasFinished = true;
             finishedType = g.Type;
@@ -286,7 +290,10 @@ namespace ChalkDuel.Game.Inputs
                 ix = jx;
                 iy = jy;
             }
-            if (chargeTouchId != NoTouch) charge = true; // JS: chargeHold !== null
+            // 技パッドのための段（スマッシュははじいたときから、長押しは指を置いたときから。docs/thumb-pad-design.md）
+            int stage = PadStageNow();
+            // 技パッドの長押し：1段目に入るまでは気をためない（JS: chargeHold !== null）
+            if (padCharge && stage >= 1) charge = true;
             float fx = Mathf.Sin(camYaw), fz = Mathf.Cos(camYaw);
             float rx = fz, rz = -fx;
             float mx = fx * iy + rx * ix, mz = fz * iy + rz * ix;
@@ -307,6 +314,14 @@ namespace ChalkDuel.Game.Inputs
             f.Jump = pendJump;
             f.Charge = charge;
             f.Drawing = StrokeActive && Stroke.Count > GestureConfig.DRAWING_MIN_POINTS;
+            // 技パッド（JS にない）
+            f.Move = pendMove;
+            f.SmashHold = smashHeld;
+            f.SmashCancel = pendCancel;
+            f.Stage = stage;
+            pendMove = GroundMove.None;
+            pendCancel = false;
+            pendStage = 0;
             if (hasFinished)
             {
                 f.HasStroke = true;

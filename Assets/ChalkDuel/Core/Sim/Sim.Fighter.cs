@@ -20,6 +20,9 @@ namespace ChalkDuel.Core
             f.Shield = M.Max(0f, f.Shield - dt);
             f.Flash = M.Max(0f, f.Flash - dt);
             f.AirCd = M.Max(0f, f.AirCd - dt);
+            // 技パッド（JS にない）。新しい入力を使わなければずっと 0 のまま
+            f.Lag = M.Max(0f, f.Lag - dt);
+            f.DashAtkT = M.Max(0f, f.DashAtkT - dt);
 
             // KO されたキャラ：重力なし。速さは高さの向きもふくめて 1 回ごとに 0.9 倍
             if (f.Ko)
@@ -34,13 +37,30 @@ namespace ChalkDuel.Core
             if (!RoundOver) f.Ki = M.Min(Rules.KI_MAX, f.Ki + Rules.KI_REGEN * dt);
             // 動けない：ひるみ中、または「ラウンド N」の表示中
             bool busy = f.Stun > 0f || (RoundTimer > 0f && !RoundOver);
-            f.Charging = !busy && inp.Charge && f.OnGround && f.DashT <= 0f;
+            // 技のすき・スマッシュのため中（JS にない。新しい入力を使わなければいつも false）
+            bool moveLock = f.Lag > 0f || f.SmashMove != GroundMove.None;
+            f.Charging = !busy && !moveLock && inp.Charge && f.OnGround && f.DashT <= 0f;
             if (f.Charging) f.Ki = M.Min(Rules.KI_MAX, f.Ki + Rules.CHARGE_RATE * dt);
+            // 気ための段（技パッドの長押し。見た目と手ごたえだけ。JS にない。入力の段が 0 ならいつも 0）
+            int ks = f.Charging ? inp.Stage : 0;
+            if (ks > f.ChargeStage)
+            {
+                SimEvent se = SimEvent.Make(SimEventType.ChargeStage, f.Id, f.Pos);
+                se.Value = ks;
+                Emit(se);
+            }
+            f.ChargeStage = ks;
 
             float toO = M.Atan2(o.Pos.x - f.Pos.x, o.Pos.z - f.Pos.z);
             float dO = Vec3.Distance(f.Pos, o.Pos);
 
-            if (!busy && !f.Charging)
+            if (f.SmashMove != GroundMove.None || f.BufMove != GroundMove.None)
+            {
+                UpdateMoves(f, o, inp, busy, toO, dO, dt);
+                moveLock = f.Lag > 0f || f.SmashMove != GroundMove.None;
+            }
+
+            if (!busy && !f.Charging && !moveLock)
             {
                 if (inp.Jump)
                 {
@@ -75,6 +95,7 @@ namespace ChalkDuel.Core
                     f.DashT = Rules.DASH_TIME;
                     f.DashCd = Rules.DASH_CD;
                     f.DashesThisRound++;
+                    f.DashAtkT = Rules.DASH_TIME + Rules.DASH_ATK_AFTER; // JS にない（技パッドのダッシュ攻撃）
                     Emit(SimEvent.Make(SimEventType.Dash, f.Id, f.Pos));
                     if (f.Id == 0 && !CpuP1 && f.DashesThisRound <= Rules.DASH_POPUP_COUNT) Popup(f, "ダッシュ！（一瞬むてき）", ColorOf(f), 20f);
                 }
@@ -95,8 +116,9 @@ namespace ChalkDuel.Core
                     }
                 }
             }
-            else if (f.Charging)
+            else if (f.Charging || (!busy && f.SmashMove != GroundMove.None))
             {
+                // ため中（スマッシュのため中も同じ。JS にない）
                 f.Vel.x *= Rules.CHARGE_DAMP;
                 f.Vel.z *= Rules.CHARGE_DAMP;
             }

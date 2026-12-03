@@ -115,39 +115,50 @@ namespace ChalkDuel.PlayTests
 
                 Vector2 c;
                 float r;
-                // 1) 攻撃ボタン：まん中から右へ半径の 0.3 倍
-                TouchLayout.Button(TouchLayout.Attack, sw, sh, out c, out r);
-                Vector2 pa = c + new Vector2(0.3f * r, 0f);
+                // 1) ジャンプのボタン：まん中から左へ半径の 0.3 倍
+                TouchLayout.Button(TouchLayout.Jump, sw, sh, out c, out r);
+                Vector2 pa = c + new Vector2(-0.3f * r, 0f);
                 Send(11, TouchPhase.Began, pa);
                 yield return null;
                 Send(11, TouchPhase.Ended, pa);
                 yield return Frames(2);
 
-                // 2) ジャンプのボタンのすぐ下（半径の 1.3 倍）＝押しそこね。カメラの指のタップ攻撃になるはず
-                TouchLayout.Button(TouchLayout.Jump, sw, sh, out c, out r);
-                Vector2 pj = c + new Vector2(0f, 1.3f * r);
+                // 2) ジャンプのボタンのすぐ左（半径の 1.3 倍）＝押しそこね。技パッドのタップ（弱）になるはず
+                Vector2 pj = c + new Vector2(-1.3f * r, 0f);
                 Send(12, TouchPhase.Began, pj);
                 yield return null;
                 Send(12, TouchPhase.Ended, pj + new Vector2(1f, 0f));
-                yield return Frames(2);
+                yield return Frames(30); // 着地と攻撃の間を待つ
 
-                // 3) 描くエリアで横にまっすぐ（1コマに3回ずつ動かす）
+                // 3) 技パッドで長押ししてから横にまっすぐ描く（1コマに3回ずつ動かす）
                 root.Match.P1.Ki = Rules.KI_MAX;
-                yield return Drag(13, new Vector2(sw * 0.25f, sh * 0.25f), new Vector2(sw * 0.7f, sh * 0.25f), 8, 3);
+                Vector2 h0 = new Vector2(sw * 0.55f, sh * 0.4f);
+                Send(13, TouchPhase.Began, h0);
+                yield return new WaitForSecondsRealtime(PadConfig.HOLD_TIME + 0.45f); // 長押しになってから 0.45 秒止めておく
+                Vector2 h1 = new Vector2(sw * 0.95f, sh * 0.4f);
+                for (int f = 0; f < 8; f++)
+                {
+                    for (int k = 1; k <= 3; k++) Send(13, TouchPhase.Moved, Vector2.Lerp(h0, h1, (f * 3 + k) / 24f));
+                    yield return null;
+                }
+                Send(13, TouchPhase.Ended, h1);
                 yield return Frames(3);
 
-                // 4) 描くエリアでちょんと触る（置いて離すのが同じコマ）→ タップ攻撃
-                Send(14, TouchPhase.Began, new Vector2(sw * 0.5f, sh * 0.2f));
-                Send(14, TouchPhase.Ended, new Vector2(sw * 0.5f, sh * 0.2f));
+                // 4) 技パッドでちょんと触る（置いて離すのが同じコマ）→ 弱
+                Send(14, TouchPhase.Began, new Vector2(sw * 0.7f, sh * 0.5f));
+                Send(14, TouchPhase.Ended, new Vector2(sw * 0.7f, sh * 0.5f));
                 yield return Frames(3);
+                // 連打の間（前のタップから 0.35 秒・弱のコンボ）を過ぎてから置く。連打中の指は長押しにならない
+                yield return new WaitForSecondsRealtime(PadSettings.Cfg.MashWindow + 0.05f);
+                for (int i = 0; i < 120 && root.Match.P1.ComboT > 0f; i++) yield return null;
 
-                // 5) ためボタンを Core の 40 回ぶん（約 0.67 秒）押す
-                TouchLayout.Button(TouchLayout.Charge, sw, sh, out c, out r);
-                Send(15, TouchPhase.Began, c);
-                long stepUntil = root.Match.StepCount + 40;
+                // 5) 技パッドで長押し（動かさない）を Core の 60 回ぶん → 気のため
+                Vector2 pc = new Vector2(sw * 0.7f, sh * 0.6f);
+                Send(15, TouchPhase.Began, pc);
+                long stepUntil = root.Match.StepCount + 60;
                 float tUntil = Time.realtimeSinceStartup + 10f;
                 while (root.Match.StepCount < stepUntil && Time.realtimeSinceStartup < tUntil) yield return null;
-                Send(15, TouchPhase.Ended, c);
+                Send(15, TouchPhase.Ended, pc);
                 yield return Frames(3);
 
                 // 6) スティック：左下から右へ
@@ -174,18 +185,22 @@ namespace ChalkDuel.PlayTests
             Dictionary<string, object> F(double tid) { return fingers.Find(d => (double)d["tid"] == tid); }
 
             Dictionary<string, object> fa = F(11);
-            Assert.IsNotNull(fa, "攻撃ボタンの指");
-            Assert.AreEqual("attack", fa["role"]);
+            Assert.IsNotNull(fa, "ジャンプのボタンの指");
+            Assert.AreEqual("jump", fa["role"]);
             Assert.AreEqual(0.3, (double)((Dictionary<string, object>)fa["btn"])["d"], 0.02);
 
+            List<Dictionary<string, object>> pads = ls.FindAll(d => (string)d["type"] == "pad");
+            Dictionary<string, object> P(Dictionary<string, object> f) { return pads.Find(d => d["fid"] != null && (double)d["fid"] == (double)f["fid"]); }
+
             Dictionary<string, object> fj = F(12);
-            Assert.AreEqual("cam", fj["role"]);
-            Assert.AreEqual("tap-attack", fj["res"]);
+            Assert.AreEqual("pad", fj["role"]);
+            Assert.AreEqual("jab", fj["res"]);
             Assert.AreEqual("jump", ((Dictionary<string, object>)fj["near"])["btn"]);
-            Assert.IsTrue(ls.Exists(d => (string)d["type"] == "tap_attack" && (string)d["src"] == "cam" && (double)d["fid"] == (double)fj["fid"]));
+            Assert.AreEqual("jab", P(fj)["result"]);
 
             Dictionary<string, object> fd = F(13);
-            Assert.AreEqual("draw", fd["role"]);
+            Assert.AreEqual("pad", fd["role"]);
+            Assert.AreEqual("draw", fd["res"]);
             Assert.GreaterOrEqual((double)fd["n"], 24.0, "置く1 + 動く24 + 離す1");
             Assert.Greater((double)fd["n"], (double)fd["nf"], "コマの間の点も残る");
             Assert.AreEqual(12.0, (double)((List<object>)((List<object>)fd["path"])[1])[3], 0.01, "radius");
@@ -195,15 +210,17 @@ namespace ChalkDuel.PlayTests
             Assert.AreEqual("touch", sline["src"]);
             Assert.AreEqual("line", sline["result"]);
             Assert.AreEqual("cast", sline["outcome"]);
+            Assert.AreEqual("draw", P(fd)["result"]);
+            Assert.Greater((double)P(fd)["stillMs"], 250.0, "長押しの間は止まっている");
 
             Dictionary<string, object> ft = F(14);
-            Assert.AreEqual("draw", ft["role"]);
-            Assert.IsTrue(ls.Exists(d => (string)d["type"] == "stroke" && (string)d["outcome"] == "tap" && d["fid"] != null && (double)d["fid"] == (double)ft["fid"]));
-            Assert.IsTrue(ls.Exists(d => (string)d["type"] == "tap_attack" && (string)d["src"] == "draw"));
+            Assert.AreEqual("pad", ft["role"]);
+            Assert.AreEqual("jab", P(ft)["result"]);
 
             Dictionary<string, object> fc = F(15);
-            Assert.AreEqual("charge", fc["role"]);
-            Assert.Greater((double)fc["ms"], 300.0);
+            Assert.AreEqual("pad", fc["role"]);
+            Assert.AreEqual("hold", P(fc)["result"]);
+            Assert.Greater((double)fc["ms"], 500.0);
             Assert.IsTrue(ls.Exists(d => (string)d["type"] == "charge" && (string)d["who"] == "player" && (string)d["phase"] == "start"), "ためが始まった行");
 
             Assert.AreEqual("stick", F(16)["role"]);

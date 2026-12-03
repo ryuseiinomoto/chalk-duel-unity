@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using ChalkDuel.Core;
+using ChalkDuel.Game.Feel;
 using ChalkDuel.Game.Cameras;
 using ChalkDuel.Game.Inputs;
 using ChalkDuel.Game.Log;
@@ -55,6 +56,9 @@ namespace ChalkDuel.Game
         private CameraJuice camJuice;
         private PostKick post;
         private HitFeel feel;
+        private MoveFx moveFx;
+        /// <summary>技の見た目（テストで輪・線の大きさを見る）</summary>
+        public MoveFx Fx { get { return moveFx; } }
         /// <summary>続けて当てた数（JS にない。「〇ヒット！」の文字用）と、最後に当てた時刻（本当の時間）</summary>
         private readonly int[] comboN = new int[2];
         private readonly float[] lastHitAt = { -99f, -99f };
@@ -88,6 +92,8 @@ namespace ChalkDuel.Game
             camJuice = new CameraJuice();
             post = new PostKick(transform);
             feel = new HitFeel(paint, impact, camJuice, post, fviews);
+            moveFx = new MoveFx(transform);
+            PadSettings.Load(); // 技パッドとロックオンの「調整」の値
             CamRig = new OrbitCamera(cam);
             Reader = new InputReader();
             Log = new PlayLog();
@@ -113,6 +119,7 @@ namespace ChalkDuel.Game
             Match = new Sim(difficulty, MyChara, seed);
             Log.MatchStarted(Match, difficulty, MyChara);
             fx.Clear();
+            moveFx.Clear();
             paint.Clear();
             impact.Clear();
             camJuice.Reset();
@@ -146,6 +153,29 @@ namespace ChalkDuel.Game
             CamRig.SetAimAssist(!CamRig.AimAssist);
         }
 
+        /// <summary>ロックオン（タッチのときだけ効く）の ON／OFF</summary>
+        /// <summary>ための段が上がった合図：段ごとに高さのちがう短い音、自分なら振動（iPhone）。見た目は MoveFx がキャラの状態から描く</summary>
+        private void StageFeedback(SimEvent e)
+        {
+            int st = Mathf.RoundToInt(e.Value);
+            if (st <= 0) return;
+            float pitch = st == 1 ? 1f : st == 2 ? 1.26f : 1.6f; // ド・ミ・高いソのくらい
+            sfx.Play("stage", pitch, e.Who == 0 ? 0.9f : 0.5f);
+            if (st >= Rules.CHARGE_STAGES) sfx.Play("cast", 1.3f, e.Who == 0 ? 0.5f : 0.3f); // 満タン
+            if (e.Who == 0) Haptics.Stage(st);
+            moveFx.StageUp(e.Who, st);
+        }
+
+        public void ToggleHaptics()
+        {
+            Haptics.SetEnabled(!Haptics.Enabled);
+        }
+
+        public void ToggleLockOn()
+        {
+            CamRig.SetLockOn(!CamRig.LockOn);
+        }
+
         /// <summary>JS: openMenu</summary>
         public void OpenMenu()
         {
@@ -158,6 +188,7 @@ namespace ChalkDuel.Game
         /// <summary>JS: closeMenu（止めている間に押したキーで動き出さない）</summary>
         public void CloseMenu()
         {
+            PadSettings.Save();
             Paused = false;
             Reader.Reset();
             if (Match != null) Match.ClearPending(0);
@@ -210,6 +241,7 @@ namespace ChalkDuel.Game
             bool running = State == AppState.Play && Match != null && !Paused;
             if (running)
             {
+                Reader.ComboActive = Match.P1.ComboT > 0f; // 弱のコンボが続いている間は、技パッドの長押しにしない
                 Reader.Poll(CamRig);
                 acc += raw;
                 float maxAcc = MaxStepsPerFrame * Rules.STEP_DT;
@@ -252,9 +284,9 @@ namespace ChalkDuel.Game
                 }
                 fx.SyncShots(Match, nowMs, stepping);
                 bool assist = State == AppState.Play && !Paused && !Reader.StrokeActive;
-                // タッチ：エイム補助の数値をタッチ用に。カメラの指を置いている間は手で回している扱い（JS: markManualCam('touch')）
+                // タッチ：ロックオン（メニューで OFF にしたときはエイム補助をタッチ用の数値で）
                 CamRig.TouchDevice = InputReader.TouchUI;
-                if (stepping && Reader.CamTouchHeld) CamRig.HoldManual();
+                moveFx.Update(Match, stepping ? dt * Match.TimeScale : 0f);
                 CamRig.UpdatePlay(Match, dt, assist, Reader.LastMoveX, Reader.LastMoveZ, viewRnd);
                 camJuice.Apply(CamRig.Cam, Match, dt);
             }
@@ -475,6 +507,22 @@ namespace ChalkDuel.Game
                         break;
                     case SimEventType.Fizzle:
                         sfx.Play("fizzle");
+                        break;
+                    // ---- 技パッドの技（JS にない）----
+                    case SimEventType.GroundMove:
+                        sfx.Play("swing", Pitch() * (1f - 0.05f * e.Value), 1f);
+                        moveFx.Fire(e, Match.Fighters[e.Who]);
+                        if (e.Who == 0) PadToast.Show(PadToast.Label(e.Move, Mathf.RoundToInt(e.Value)));
+                        break;
+                    case SimEventType.SmashCharge: // スマッシュのための段が上がった（Value = 段。0 はためはじめ）
+                    case SimEventType.ChargeStage: // 長押しの気ための段が上がった
+                        StageFeedback(e);
+                        break;
+                    case SimEventType.SmashCancel:
+                        if (e.Who == 0) PadToast.Show("取り消し");
+                        break;
+                    case SimEventType.MoveDropped:
+                        if (e.Who == 0) PadToast.Show(PadToast.Label(e.Move, 0) + "（出せなかった）");
                         break;
                 }
             }

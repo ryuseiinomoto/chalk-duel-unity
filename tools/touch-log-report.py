@@ -33,9 +33,14 @@ ZIG_STRAIGHT = 0.6
 ZIG_LEN = 250.0
 
 # しきい値（Assets/ChalkDuel/Game/Input/TouchLayout.cs）
-CAM_MOVED = 10.0   # CSS ピクセル
+CAM_MOVED = 10.0   # CSS ピクセル（前の版のカメラの指。技パッドの前のログを読むとき用）
 TAP_SEC = 0.3
 HIT_SCALE = 1.15
+
+# 技パッドのはじめの値（Assets/ChalkDuel/Core/Config/PadConfig.cs。端末の「調整」で変えていることがある）
+FLICK_SPEED = 650.0  # px/秒
+TAP_DIST = 14.0      # px
+HOLD_TIME = 0.30     # 秒
 
 
 def recognize(pts, sw, sh):
@@ -265,7 +270,7 @@ def report(lines):
     h("ボタンのまん中からのずれ（半径で割った値。1.15 未満なら押せた扱い）")
     btn = [f for f in fingers if f.get("btn")]
     if btn:
-        for name in ("attack", "jump", "dash", "charge"):
+        for name in ("attack", "jump", "dash", "charge"):  # 技パッドの版はジャンプだけ
             fs = [f for f in btn if f.get("role") == name]
             if not fs:
                 continue
@@ -275,6 +280,9 @@ def report(lines):
                 name, spread([f["btn"].get("d", 0) for f in fs]), sum(dx) / len(dx), sum(dy) / len(dy)))
     else:
         print("  （ボタンを押した指が無い）")
+
+    # ---- 技パッド ----
+    pad_report(by)
 
     # ---- 3. ため ----
     h("3. ため（charge、who=player）")
@@ -304,6 +312,77 @@ def report(lines):
                 name, len(nz), len(xs), len(nz) / len(xs), len(set(xs)), spread(nz) if nz else ""))
     else:
         print("  （点が無い）")
+
+
+def pad_report(by):
+    """技パッドの指（pad の行）と、Core が出した技（move の行）。docs/thumb-pad-design.md"""
+    pads = by["pad"]
+    moves = by["move"]
+    h("技パッド（pad：右親指の指1本ずつ）")
+    if not pads:
+        print("  （pad の行が無い。技パッドの前の版のログかもしれない）")
+    else:
+        res = Counter(p.get("result") for p in pads)
+        print("  見分けた結果: " + "  ".join("{} {}".format(k, v) for k, v in res.most_common()))
+        dirs = Counter((p.get("result"), p.get("dir")) for p in pads if p.get("dir"))
+        if dirs:
+            print("  向き: " + "  ".join("{}/{} {}".format(r, d, v) for (r, d), v in sorted(dirs.items())))
+        cancels = [p for p in pads if p.get("canceled")]
+        print("  スマッシュの取り消し: {} 回（スマッシュ {} 回のうち）".format(len(cancels), res.get("smash", 0) + len(cancels)))
+        none = res.get("none", 0)
+        if none:
+            print("  なし（タップより長く、長押しより短く、動かさずに離した）: {} 回".format(none))
+        for r in ("jab", "tilt", "smash", "cancel", "hold", "draw", "none"):
+            ps = [p for p in pads if p.get("result") == r]
+            if not ps:
+                continue
+            print("  [{}] {} 本".format(r, len(ps)))
+            print("    いちばん速い速さ peak（px/秒）: " + spread([p.get("peak", 0) for p in ps], nd=0))
+            if r in ("smash", "cancel"):
+                print("    はじいたと決めた速さ decide（px/秒）: " + spread([p.get("decide", 0) for p in ps], nd=0))
+                print("    離したときの段: " + stage_counts(ps))
+                print("    止めていた時間 stillMs: " + spread([p.get("stillMs", 0) for p in ps], nd=0))
+            if r in ("hold", "draw"):
+                print("    離したときの段: " + stage_counts(ps))
+            print("    遠さ dist（px）: " + spread([p.get("dist", 0) for p in ps], nd=1))
+            print("    置いていた時間 ms: " + spread([p.get("ms", 0) for p in ps], nd=0))
+        # 分け目のそば（見分けまちがいかもしれないもの）
+        near_flick = [p for p in pads if p.get("result") == "tilt" and p.get("peak", 0) >= FLICK_SPEED * 0.8]
+        near_tilt = [p for p in pads if p.get("result") == "smash" and p.get("decide", 0) < FLICK_SPEED * 1.2]
+        near_tap = [p for p in pads if p.get("result") in ("jab", "tilt") and TAP_DIST * 0.7 <= p.get("dist", 0) <= TAP_DIST * 1.4]
+        # ための段に届いた時刻（置いてからのミリ秒）
+        for n, name in ((0, "1段"), (1, "2段"), (2, "満タン")):
+            ts = [p["stageMs"][n] for p in pads if isinstance(p.get("stageMs"), list) and len(p["stageMs"]) > n]
+            if ts:
+                print("  {}に届いた時刻（置いてから ms）: {}".format(name, spread(ts, nd=0)))
+        # 連打中に置いた指（長押しにならない）
+        mash = [p for p in pads if p.get("mash")]
+        if mash:
+            mres = Counter(p.get("result") for p in mash)
+            long_jab = [p for p in mash if p.get("result") == "jab" and p.get("ms", 0) >= HOLD_TIME * 1000]
+            print("  連打中に置いた指: {} 本（{}）。うち長押しの時間より長く押したのにタップ {} 本（気ためのつもりだったかもしれない）".format(
+                len(mash), "  ".join("{} {}".format(k, v) for k, v in mres.most_common()), len(long_jab)))
+        print("  分け目のそば: なでる なのに速さがはじきの 80% 以上 {} / スマッシュ なのに 120% 未満 {} / タップの長さの 0.7〜1.4 倍 {}".format(
+            len(near_flick), len(near_tilt), len(near_tap)))
+    h("技（move：Core が出した・取り消した・出せなかった。who=player）")
+    pm = [m for m in moves if m.get("who") == "player"]
+    if not pm:
+        print("  （move の行が無い）")
+        return
+    cnt = Counter((m.get("move"), m.get("phase")) for m in pm)
+    names = sorted(set(m.get("move") for m in pm))
+    table(names, ["fire", "cancel", "dropped"], lambda r, c: cnt.get((r, c), 0))
+    sm = [m for m in pm if m.get("phase") == "fire" and m.get("stage") is not None]
+    if sm:
+        print("  出たスマッシュの段: " + stage_counts(sm))
+
+
+def stage_counts(rows):
+    """stage（0〜3）の数。0 = ためなし、3 = 満タン"""
+    c = Counter(r.get("stage") for r in rows if r.get("stage") is not None)
+    if not c:
+        return "（なし）"
+    return "  ".join("{} {}".format({0: "なし", 1: "1段", 2: "2段", 3: "満タン"}.get(k, k), c[k]) for k in sorted(c))
 
 
 def main(argv):

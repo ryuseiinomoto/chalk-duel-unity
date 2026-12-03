@@ -69,6 +69,32 @@ namespace ChalkDuel.Core
         /// <summary>このラウンドのダッシュの回数（JS: RS の dashes。ポップアップに使う）</summary>
         public int DashesThisRound;
 
+        // ---- 技パッドの技（JS にない。docs/thumb-pad-design.md）。新しい入力（FrameInput.Move）を使わなければ、ずっと初めの値のまま ----
+        /// <summary>技を出したあとのすき（のこりの秒）。この間は歩く・跳ぶ・ダッシュ・攻撃・ためができない</summary>
+        public float Lag;
+        /// <summary>ダッシュ攻撃が出せるのこりの秒（ダッシュしたときに立つ）</summary>
+        public float DashAtkT;
+        /// <summary>先に入れた技（出せるようになるまで覚えておく）と、のこりの秒</summary>
+        public GroundMove BufMove;
+        public float BufT;
+        /// <summary>スマッシュの取り消し（押した1回分）</summary>
+        public bool PendingCancel;
+        /// <summary>ためているスマッシュ（None ならためていない）</summary>
+        public GroundMove SmashMove;
+        /// <summary>スマッシュをためた Core の回数</summary>
+        public int SmashFrames;
+        /// <summary>いまのスマッシュのための段（0〜Rules.CHARGE_STAGES。入力の FrameInput.Stage から。下がらない）</summary>
+        public int SmashStage;
+        /// <summary>満タンになってからの Core の回数</summary>
+        public int SmashFullFrames;
+        /// <summary>気ための段（0〜3。見た目と手ごたえのためだけ。気のたまり方は変えない。技パッドで長押ししたときだけ 0 より上）</summary>
+        public int ChargeStage;
+        /// <summary>入力から来たための段（Latch でためて Consume で使い切る）</summary>
+        public int PendingStage;
+        /// <summary>最後に出した技と、そのときのための段（見た目のため）</summary>
+        public GroundMove LastMove;
+        public int LastMoveStage;
+
         public Fighter(int id)
         {
             Id = id;
@@ -83,6 +109,9 @@ namespace ChalkDuel.Core
             OnGround = true;
             Inv = Rules.ROUND_START_INV;
         }
+
+        /// <summary>ためのかまえを見せるか（気のため、またはスマッシュのため。見た目のため）</summary>
+        public bool ChargePose { get { return Charging || SmashMove != GroundMove.None; } }
 
         /// <summary>前の向き（横・奥）</summary>
         public Vec3 Forward { get { return new Vec3(M.Sin(Yaw), 0f, M.Cos(Yaw)); } }
@@ -120,6 +149,19 @@ namespace ChalkDuel.Core
             AirCd = 0f;
             Charging = false;
             Ko = false;
+            Lag = 0f;
+            DashAtkT = 0f;
+            BufMove = GroundMove.None;
+            BufT = 0f;
+            PendingCancel = false;
+            SmashMove = GroundMove.None;
+            SmashFrames = 0;
+            SmashStage = 0;
+            SmashFullFrames = 0;
+            ChargeStage = 0;
+            PendingStage = 0;
+            LastMove = GroundMove.None;
+            LastMoveStage = 0;
         }
     }
 }

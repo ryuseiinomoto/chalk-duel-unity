@@ -29,6 +29,20 @@ namespace ChalkDuel.Core
         public GestureType StrokeType;
         /// <summary>Q キーで描いた線か（タップのときのふるまいが変わる）</summary>
         public bool StrokeFromKey;
+        /// <summary>
+        /// 技パッドで出した技（押した1回分）。None なら今と同じ動き。JS にない（docs/thumb-pad-design.md）。
+        /// Core が Rules.MOVE_BUFFER 秒だけ覚えておき、出せるようになった回に出す
+        /// </summary>
+        public GroundMove Move;
+        /// <summary>スマッシュの指をまだ離していない（押している間ずっと true）。true の間スマッシュをためる</summary>
+        public bool SmashHold;
+        /// <summary>スマッシュを取り消した（1回分）</summary>
+        public bool SmashCancel;
+        /// <summary>
+        /// いまのための段（0〜3。スマッシュのため・技パッドの長押しの気ため）。入力の側が、指を置いていた時間と「調整」の段の時間から決める。
+        /// スマッシュは段で威力が決まる。気ためは見た目と手ごたえだけ。0 なら今と同じ動き
+        /// </summary>
+        public int Stage;
 
         public static FrameInput Idle { get { return new FrameInput(); } }
     }
@@ -42,6 +56,11 @@ namespace ChalkDuel.Core
         public bool Dash;
         public bool Jump;
         public bool Charge;
+        /// <summary>スマッシュの指を押している（FrameInput.SmashHold）。JS にない</summary>
+        public bool SmashHold;
+        /// <summary>スマッシュの取り消し（FrameInput.SmashCancel）。JS にない</summary>
+        public bool SmashCancel;
+        public int Stage;
 
         /// <summary>JS の { mx: 0, mz: 0 }（何もしない）</summary>
         public static FighterInput Zero { get { return new FighterInput(); } }

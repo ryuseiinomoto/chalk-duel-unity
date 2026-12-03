@@ -16,7 +16,7 @@ namespace ChalkDuel.Game.Ui
     /// </summary>
     public sealed class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset }
 
         private enum BtnKind { Main, Row, Opt }
 
@@ -65,16 +65,19 @@ namespace ChalkDuel.Game.Ui
             Y + "Qを押しながらマウスで描く" + E + "（右ドラッグでもOK）：まっすぐ＝チョーク砲　まる＝シールド　ジグザグ＝いなずま（気を半分使う）",
             Y + "途中でやめる" + E + "：Escキー（か Pキー、画面上の「≡ メニュー」）",
         };
-        private const string HowTouch = "スマホ：左下でスティック、右下でカメラ、タップで攻撃、" + Y + "画面の上のほうに指で線を描く" + E + "と技が出る";
+        // 技パッド（docs/thumb-pad-design.md）。カメラは自動で相手を向く
+        private const string HowTouch = "スマホ：左でスティック（はじくとダッシュ）。右は技パッド：" + Y + "タップ＝弱　なでる＝強　はじく＝スマッシュ" + E + "（はじいて止めるとため、離すと出る）、" + Y + "長押し＝ため　長押しして描く＝技" + E + "。カメラは相手を自動で向く";
 
         private const string MenuBtnText = "≡ メニュー（Esc）";
         private const string AimOn = "エイム補助：ON", AimOff = "エイム補助：OFF";
-        private const string VerNote = "Unity 版（ルールは Web 版 v0.12.6）";
+        private const string VerNote = "Unity 版（ルールは Web 版 v0.12.6 ＋ 技パッドの技）";
+        private const string LockOnOn = "ロックオン（スマホ）：ON", LockOnOff = "ロックオン（スマホ）：OFF";
+        private const string HapticsOn = "振動（iPhone）：ON", HapticsOff = "振動（iPhone）：OFF";
 
         // ---- 技の表（JS: paintCommands）----
         private static readonly string[] SkillGlyph = { "line", "circle", "zigzag" };
         private static readonly string[] SkillCmd = { "Q押しながら まっすぐ", "Q押しながら まる", "Q押しながら ジグザグ" };
-        private static readonly string[] SkillCmdTouch = { "上に まっすぐ描く", "上に まる描く", "上に ジグザグ描く" };
+        private static readonly string[] SkillCmdTouch = { "長押しして まっすぐ", "長押しして まる", "長押しして ジグザグ" };
         private static readonly string[] SkillName = { "チョーク砲", "シールド", "いなずま" };
         // NOTE: JS は「二本指スワイプ／視界を回す」。Unity 版はトラックパッドの二本指がまだないので、マウスにした
         private static readonly string[][] BasicsKen =
@@ -89,12 +92,16 @@ namespace ChalkDuel.Game.Ui
         };
         private static readonly string[][] BasicsKenTouch =
         {
-            new[] { "空中で攻撃", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" }, new[] { "ため 長押し", "気をためる" },
+            new[] { "タップ連打", "3連コンボ" }, new[] { "なでる 横・上・下", "強攻撃" }, new[] { "はじく 横・上・下", "スマッシュ（止めてため）" },
+            new[] { "ダッシュ中タップ", "ダッシュ攻撃" }, new[] { "空中でタップ", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" },
+            new[] { "スティックをはじく", "ダッシュ（むてき）" }, new[] { "長押し", "気をためる" },
         };
         private static readonly string[][] BasicsYumiTouch =
         {
-            new[] { "攻撃", "矢を撃つ" }, new[] { "近くで攻撃", "はたいて押し返す" },
-            new[] { "空中で攻撃", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" }, new[] { "ため 長押し", "気をためる" },
+            new[] { "タップ", "矢を撃つ" }, new[] { "近くでタップ", "はたいて押し返す" },
+            new[] { "なでる 横・上・下", "強攻撃" }, new[] { "はじく 横・上・下", "スマッシュ（止めてため）" },
+            new[] { "ダッシュ中タップ", "ダッシュ攻撃" }, new[] { "空中でタップ", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" },
+            new[] { "スティックをはじく", "ダッシュ（むてき）" }, new[] { "長押し", "気をためる" },
         };
 
         // ---- 「≡ メニュー」ボタンの場所（InputReader が、ボタンの上を押したときにカーソルを固定しないために読む）----
@@ -117,6 +124,10 @@ namespace ChalkDuel.Game.Ui
         private UiAction action;
         private string pendingSkin;
         private float titleScroll;
+        /// <summary>メニューの「調整」を開いているか</summary>
+        private bool tuneOpen;
+        /// <summary>いまドラッグしているスライダー（PadSettings.Items の番号。-1 = なし）</summary>
+        private int tuneDrag = -1;
 
         private readonly Color cChalk, cP1, cP2, cDim, cShield, cBolt;
 
@@ -206,6 +217,11 @@ namespace ChalkDuel.Game.Ui
                 OnFrame(sim);
             }
 
+            if (root.State != AppState.Play || !root.Paused)
+            {
+                tuneOpen = false;
+                tuneDrag = -1;
+            }
             if (root.State != AppState.Title && sim != null) DrawHud(sim);
             if (root.State == AppState.Title) DrawTitle();
             else if (root.State == AppState.Play && root.Paused) DrawMenu();
@@ -234,6 +250,15 @@ namespace ChalkDuel.Game.Ui
                 case UiAction.Again: root.Again(); break;
                 case UiAction.Title: root.BackToTitle(); break;
                 case UiAction.Menu: root.OpenMenu(); break;
+                case UiAction.ToggleLockOn: root.ToggleLockOn(); break;
+                case UiAction.ToggleHaptics: root.ToggleHaptics(); break;
+                case UiAction.TuneOpen: tuneOpen = true; break;
+                case UiAction.TuneClose:
+                    tuneOpen = false;
+                    tuneDrag = -1;
+                    PadSettings.Save();
+                    break;
+                case UiAction.TuneReset: PadSettings.ResetAll(); break;
             }
         }
 
@@ -520,8 +545,24 @@ namespace ChalkDuel.Game.Ui
                     Txt("クリックでマウス操作（Escでメニュー）　Q押しながら描く", SW / 2f, SH - P(22f), S(14f), cDim, TextAnchor.MiddleCenter);
 
                 DrawRoundBanner(sim);
+                DrawPadToast();
             }
             DrawMenuButton();
+        }
+
+        /// <summary>技パッドで何と見分けたか（PadToast）を下のまん中に短く出す。ふわっと消える</summary>
+        private void DrawPadToast()
+        {
+            if (root.State != AppState.Play || root.Paused) return;
+            string t = PadToast.Text;
+            if (string.IsNullOrEmpty(t)) return;
+            float a = now - PadToast.ShownAt;
+            if (a < 0f || a > PadToast.Life) return;
+            float alpha = a < PadToast.Life * 0.6f ? 1f : 1f - (a - PadToast.Life * 0.6f) / (PadToast.Life * 0.4f);
+            float fs = S(20f), y = SH * 0.86f;
+            float w = st.Width(t, fs, true) + P(24f), h = fs * 1.6f;
+            Fill(new Rect(SW / 2f - w / 2f, y - h / 2f, w, h), new Color(PanelBg.r, PanelBg.g, PanelBg.b, PanelBg.a * alpha));
+            Txt(t, SW / 2f, y, fs, new Color(cP1.r, cP1.g, cP1.b, alpha), TextAnchor.MiddleCenter);
         }
 
         /// <summary>星（JS: txt('★' / '☆')）。とったばかりの星は大きいところから縮む（見た目だけ）</summary>
@@ -679,7 +720,7 @@ namespace ChalkDuel.Game.Ui
             }
             if ((inBolt || shot) && Mathf.Sin(now * 1000f / ViewConfig.HINT_BLINK_MS) > ViewConfig.HINT_BLINK_TH)
             {
-                if (touch) Txt("「ダッシュ」でよけろ！", SW / 2f, SH * 0.4f, S(24f), cBolt, TextAnchor.MiddleCenter);
+                if (touch) Txt("左スティックをはじいてよけろ！", SW / 2f, SH * 0.4f, S(24f), cBolt, TextAnchor.MiddleCenter);
                 else Txt("Shift（ダッシュ）でよけろ！", SW / 2f, SH * 0.72f, S(24f), cBolt, TextAnchor.MiddleCenter);
             }
         }
@@ -938,6 +979,7 @@ namespace ChalkDuel.Game.Ui
 
             // エイム補助（.optBtn）
             y += AimButton(y, draw);
+            if (InputReader.TouchUI) y += gap + LockOnButton(y, draw);
             return y - y0;
         }
 
@@ -970,6 +1012,34 @@ namespace ChalkDuel.Game.Ui
             return oh;
         }
 
+        /// <summary>ロックオンのボタン（エイム補助と同じ形）。スマホで遊ぶときだけ効く。高さを返す</summary>
+        private float LockOnButton(float y, bool draw)
+        {
+            float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
+            if (draw)
+            {
+                bool on = root.CamRig.LockOn;
+                string t = on ? LockOnOn : LockOnOff;
+                float w = st.Width(t, of, true) + P(14f * 2f + 2f * 2f);
+                if (Btn(new Rect(SW / 2f - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = UiAction.ToggleLockOn;
+            }
+            return oh;
+        }
+
+        /// <summary>振動の ON/OFF（ための段が上がったときの振動。iPhone だけ効く）。高さを返す</summary>
+        private float HapticsButton(float y, bool draw)
+        {
+            float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
+            if (draw)
+            {
+                bool on = ChalkDuel.Game.Feel.Haptics.Enabled;
+                string t = on ? HapticsOn : HapticsOff;
+                float w = st.Width(t, of, true) + P(14f * 2f + 2f * 2f);
+                if (Btn(new Rect(SW / 2f - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = UiAction.ToggleHaptics;
+            }
+            return oh;
+        }
+
         /// <summary>ボタン2つの行（.btns）</summary>
         private int Buttons2(string a, string b, float y, bool draw, out float h)
         {
@@ -987,8 +1057,72 @@ namespace ChalkDuel.Game.Ui
         private void DrawMenu()
         {
             Overlay();
+            if (tuneOpen)
+            {
+                float th = TuneColumn(0f, false);
+                TuneColumn(ColumnTop(th, false), true);
+                return;
+            }
             float h = MenuColumn(0f, false);
             MenuColumn(ColumnTop(h, false), true);
+        }
+
+        /// <summary>
+        /// 「調整」（技パッドの分け目とロックオンの速さ。docs/thumb-pad-design.md）。
+        /// 1行に 名前・値・スライダー・－・＋。値は PadSettings が端末に覚えさせる
+        /// </summary>
+        private float TuneColumn(float y0, bool draw)
+        {
+            float gap = P(OverlayGap) * 0.7f, y = y0;
+            float sf = Vw(18f, 3f, 36f);
+            if (draw) Txt("調整", SW / 2f, y + sf * LineNormal / 2f, sf, cP1, TextAnchor.MiddleCenter);
+            y += sf * LineNormal + gap;
+            float lf = Vw(12f, 1.7f, 18f), rowH = Mathf.Max(lf * 2.2f, P(34f));
+            float colW = Mathf.Min(SW - P(32f), P(560f)), x0 = SW / 2f - colW / 2f;
+            float labelW = colW * 0.42f, btnW = rowH, trackW = colW - labelW - btnW * 2f - P(16f);
+            Event ev = Event.current;
+            if (ev.type == EventType.MouseUp || ev.rawType == EventType.MouseUp) tuneDrag = -1;
+            for (int i = 0; i < PadSettings.Items.Length; i++)
+            {
+                PadSettings.Item it = PadSettings.Items[i];
+                float v = it.Get();
+                if (draw)
+                {
+                    string vt = it.Step < 0.1f ? v.ToString("0.00") : it.Step < 1f ? v.ToString("0.0") : v.ToString("0");
+                    Txt(it.Label, x0, y + rowH * 0.32f, lf, cChalk, TextAnchor.MiddleLeft);
+                    Txt(vt + " " + it.Unit, x0, y + rowH * 0.75f, lf * 0.85f, cP1, TextAnchor.MiddleLeft, false);
+                    Rect tr = new Rect(x0 + labelW, y, trackW, rowH);
+                    // スライダー（押した所・ドラッグした所の値にする）
+                    bool down = ev.type == EventType.MouseDown && tr.Contains(ev.mousePosition);
+                    if (down) tuneDrag = i;
+                    if (down || (tuneDrag == i && ev.type == EventType.MouseDrag))
+                    {
+                        float k = Mathf.Clamp01((ev.mousePosition.x - tr.x) / tr.width);
+                        PadSettings.SetValue(it, Mathf.Lerp(it.Min, it.Max, k));
+                        ev.Use();
+                    }
+                    if (paint)
+                    {
+                        float ty = tr.center.y, th = P(4f);
+                        Fill(new Rect(tr.x, ty - th / 2f, tr.width, th), new Color(cChalk.r, cChalk.g, cChalk.b, 0.35f));
+                        float kx = tr.x + tr.width * Mathf.InverseLerp(it.Min, it.Max, it.Get());
+                        Fill(new Rect(tr.x, ty - th / 2f, kx - tr.x, th), cP1);
+                        float dx = tr.x + tr.width * Mathf.InverseLerp(it.Min, it.Max, it.Default);
+                        Fill(new Rect(dx - P(1f), ty - P(8f), P(2f), P(16f)), new Color(cChalk.r, cChalk.g, cChalk.b, 0.5f)); // はじめの値のしるし
+                        st.Disc(new Vector2(kx, ty), P(9f), tuneDrag == i ? cP1 : cChalk);
+                    }
+                    float bx = x0 + labelW + trackW + P(8f);
+                    if (Btn(new Rect(bx, y + P(2f), btnW - P(2f), rowH - P(4f)), "－", lf, BtnKind.Main, false)) PadSettings.SetValue(it, it.Get() - it.Step);
+                    if (Btn(new Rect(bx + btnW + P(4f), y + P(2f), btnW - P(2f), rowH - P(4f)), "＋", lf, BtnKind.Main, false)) PadSettings.SetValue(it, it.Get() + it.Step);
+                }
+                y += rowH + gap * 0.6f;
+            }
+            y += gap;
+            int hit = Buttons2("もどる", "はじめにもどす", y, draw, out float bh);
+            if (hit == 0) action = UiAction.TuneClose;
+            else if (hit == 1) action = UiAction.TuneReset;
+            y += bh;
+            return y - y0;
         }
 
         /// <summary>メニュー（HTML: #menuScreen）。「ログをコピー」は Unity 版にログがないので出さない</summary>
@@ -1004,6 +1138,16 @@ namespace ChalkDuel.Game.Ui
             else if (hit == 1) action = UiAction.Quit;
             y += bh + gap;
             y += AimButton(y, draw);
+            y += gap + LockOnButton(y, draw);
+            y += gap + HapticsButton(y, draw);
+            float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
+            if (draw)
+            {
+                const string t = "調整（技パッド・ロックオン）";
+                float w = st.Width(t, of, true) + P(14f * 2f + 2f * 2f);
+                if (Btn(new Rect(SW / 2f - w / 2f, y + gap, w, oh), t, of, BtnKind.Opt, false)) action = UiAction.TuneOpen;
+            }
+            y += gap + oh;
             return y - y0;
         }
 

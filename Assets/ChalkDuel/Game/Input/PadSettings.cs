@@ -1,0 +1,95 @@
+using ChalkDuel.Core;
+using UnityEngine;
+
+namespace ChalkDuel.Game.Inputs
+{
+    /// <summary>
+    /// 技パッドとロックオンの「調整」の値（docs/thumb-pad-design.md）。端末（PlayerPrefs）に覚えさせる。
+    /// メニューの「調整」のスライダーがこの Items を読んで書く。
+    /// </summary>
+    public static class PadSettings
+    {
+        /// <summary>技パッド・スティックの分け目の数字（InputReader が使う）</summary>
+        public static readonly PadConfig Cfg = new PadConfig();
+        /// <summary>ロックオンの回る速さ（ずれを1秒にこれだけの割合で縮める）（OrbitCamera が使う）</summary>
+        public static float LockRate = CamConfig.LOCK_RATE;
+
+        private const string Prefix = "chalkduel-pad-";
+        private static bool loaded;
+
+        /// <summary>スライダー1つぶん</summary>
+        public sealed class Item
+        {
+            public readonly string Key, Label, Unit;
+            public readonly float Min, Max, Step, Default;
+            public readonly System.Func<float> Get;
+            public readonly System.Action<float> Set;
+
+            public Item(string key, string label, string unit, float min, float max, float step, float def, System.Func<float> get, System.Action<float> set)
+            {
+                Key = key;
+                Label = label;
+                Unit = unit;
+                Min = min;
+                Max = max;
+                Step = step;
+                Default = def;
+                Get = get;
+                Set = set;
+            }
+        }
+
+        public static readonly Item[] Items =
+        {
+            new Item("flick", "はじきの速さ", "px/秒", 200f, 2000f, 10f, PadConfig.FLICK_SPEED, () => Cfg.FlickSpeed, v => Cfg.FlickSpeed = v),
+            new Item("tapdist", "タップの長さ", "px", 4f, 40f, 1f, PadConfig.TAP_DIST, () => Cfg.TapDist, v => Cfg.TapDist = v),
+            new Item("taptime", "タップの時間", "秒", 0.08f, 0.6f, 0.01f, PadConfig.TAP_TIME, () => Cfg.TapTime, v => Cfg.TapTime = v),
+            new Item("hold", "長押しの時間", "秒", 0.15f, 1.0f, 0.01f, PadConfig.HOLD_TIME, () => Cfg.HoldTime, v => Cfg.HoldTime = v),
+            new Item("mash", "連打とみなす間", "秒", 0.1f, 1.0f, 0.01f, PadConfig.MASH_WINDOW, () => Cfg.MashWindow, v => Cfg.MashWindow = v),
+            new Item("stage1", "ため1段の時間", "秒", 0.05f, 0.6f, 0.01f, PadConfig.STAGE1_TIME, () => Cfg.Stage1Time, v => Cfg.Stage1Time = v),
+            new Item("stage2", "ため2段の時間", "秒", 0.1f, 1.0f, 0.01f, PadConfig.STAGE2_TIME, () => Cfg.Stage2Time, v => Cfg.Stage2Time = v),
+            new Item("stagefull", "ため満タンの時間", "秒", 0.3f, 2.0f, 0.05f, PadConfig.STAGE_FULL_TIME, () => Cfg.StageFullTime, v => Cfg.StageFullTime = v),
+            new Item("cancel", "取り消しの距離", "px", 8f, 80f, 1f, PadConfig.CANCEL_DIST, () => Cfg.CancelDist, v => Cfg.CancelDist = v),
+            new Item("lock", "ロックオンの回る速さ", "/秒", 1f, 20f, 0.5f, CamConfig.LOCK_RATE, () => LockRate, v => LockRate = v),
+        };
+
+        /// <summary>端末から読む（はじめの1回だけ）</summary>
+        public static void Load()
+        {
+            if (loaded) return;
+            loaded = true;
+            for (int i = 0; i < Items.Length; i++)
+            {
+                Item it = Items[i];
+                it.Set(Mathf.Clamp(PlayerPrefs.GetFloat(Prefix + it.Key, it.Default), it.Min, it.Max));
+            }
+        }
+
+        /// <summary>1つ変えて端末に書く</summary>
+        public static void SetValue(Item it, float v)
+        {
+            v = Mathf.Clamp(Mathf.Round(v / it.Step) * it.Step, it.Min, it.Max);
+            it.Set(v);
+            PlayerPrefs.SetFloat(Prefix + it.Key, v);
+        }
+
+        /// <summary>メニューを閉じたときなど、まとめて書き出す</summary>
+        public static void Save()
+        {
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>「はじめにもどす」</summary>
+        public static void ResetAll()
+        {
+            for (int i = 0; i < Items.Length; i++)
+            {
+                Items[i].Set(Items[i].Default);
+                PlayerPrefs.DeleteKey(Prefix + Items[i].Key);
+            }
+            Cfg.Reset();
+            LockRate = CamConfig.LOCK_RATE;
+            PlayerPrefs.Save();
+        }
+    }
+}

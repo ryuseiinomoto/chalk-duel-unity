@@ -327,33 +327,48 @@ namespace ChalkDuel.LogTests
         }
 
         [Test]
-        public void Buttons_OffsetNearMissAndCamTap()
+        public void Buttons_OffsetNearMissAndPadLine()
         {
             float sw = Screen.width, sh = Screen.height;
-            Vector2 ca, cj;
-            float ra, rj;
-            TouchLayout.Button(TouchLayout.Attack, sw, sh, out ca, out ra);
+            Vector2 cj;
+            float rj;
             TouchLayout.Button(TouchLayout.Jump, sw, sh, out cj, out rj);
-            if (ra <= 1f) Assert.Inconclusive("画面の大きさが取れない（" + sw + "x" + sh + "）");
+            if (rj <= 1f) Assert.Inconclusive("画面の大きさが取れない（" + sw + "x" + sh + "）");
 
             PlayLog log = OpenLog();
             double t = Time.realtimeSinceStartupAsDouble;
-            // 攻撃ボタンのまん中から右へ半径の 0.5 倍
-            Vector2 pa = ca + new Vector2(0.5f * ra, 0f);
+            // ジャンプのボタンのまん中から左へ半径の 0.5 倍
+            Vector2 pa = cj + new Vector2(-0.5f * rj, 0f);
             log.FingerDown(1, pa, t, Vector2.zero, 0f);
-            log.TouchRoleDecided(1, TouchRole.Attack, pa);
+            log.TouchRoleDecided(1, TouchRole.Jump, pa);
             log.FingerUp(1, pa, t + 0.05, Vector2.zero, 0f, false);
-            // ジャンプのボタンの下、半径の 1.3 倍（押せていない＝おしい）
-            Vector2 pj = cj + new Vector2(0f, 1.3f * rj);
+            // ジャンプのボタンの左、半径の 1.3 倍（押せていない＝おしい）
+            Vector2 pj = cj + new Vector2(-1.3f * rj, 0f);
             log.FingerDown(2, pj, t, Vector2.zero, 0f);
             log.TouchRoleDecided(2, TouchRole.None, pj);
             log.FingerUp(2, pj, t + 0.05, Vector2.zero, 0f, false);
-            // カメラの指：3 ピクセル動かして 0.1 秒で離した → タップ攻撃
+            // 技パッドの指：横スマッシュ（ため 50%）
             Vector2 pc = new Vector2(sw * 0.7f, sh * 0.6f);
             log.FingerDown(3, pc, t, Vector2.zero, 0f);
-            log.FingerUp(3, pc + new Vector2(3f, 0f), t + 0.1, Vector2.zero, 0f, false);
-            log.TouchRoleDecided(3, TouchRole.Cam, pc);
-            log.CamTouchEnded(3, true, false);
+            log.FingerUp(3, pc + new Vector2(60f, 0f), t + 0.6, Vector2.zero, 0f, false);
+            log.TouchRoleDecided(3, TouchRole.Pad, pc);
+            PadLogInfo pi = new PadLogInfo();
+            pi.TouchId = 3;
+            pi.Result = "smash";
+            pi.Dir = "side";
+            pi.Move = GroundMove.SmashSide;
+            pi.PeakSpeed = 900f;
+            pi.DecideSpeed = 700f;
+            pi.MaxDist = 40f;
+            pi.PathLen = 45f;
+            pi.Ms = 600.0;
+            pi.PhaseMs = 520.0;
+            pi.StillMs = 480.0;
+            pi.Stage = 2;
+            pi.StageMs = new float[] { 250f, 550f };
+            pi.Mash = false;
+            pi.Canceled = false;
+            log.PadFinished(pi);
             log.Frame();
             log.Close();
 
@@ -361,10 +376,10 @@ namespace ChalkDuel.LogTests
             List<Dictionary<string, object>> fs = All(ls, "finger");
             Assert.AreEqual(3, fs.Count);
             Dictionary<string, object> fa = fs.Find(d => (double)d["tid"] == 1);
-            Assert.AreEqual("attack", fa["role"]);
+            Assert.AreEqual("jump", fa["role"]);
             Dictionary<string, object> btn = JsonRead.Obj(fa["btn"]);
             Assert.AreEqual(0.5, JsonRead.Num(btn["d"]), 0.01);
-            Assert.AreEqual(0.5, JsonRead.Num(btn["dx"]), 0.01);
+            Assert.AreEqual(-0.5, JsonRead.Num(btn["dx"]), 0.01);
             Assert.AreEqual(0.0, JsonRead.Num(btn["dy"]), 0.01);
             Dictionary<string, object> fj = fs.Find(d => (double)d["tid"] == 2);
             Assert.AreEqual("none", fj["role"]);
@@ -372,13 +387,48 @@ namespace ChalkDuel.LogTests
             Assert.AreEqual("jump", near["btn"]);
             Assert.AreEqual(1.3, JsonRead.Num(near["d"]), 0.01);
             Dictionary<string, object> fc = fs.Find(d => (double)d["tid"] == 3);
-            Assert.AreEqual("cam", fc["role"]);
-            Assert.AreEqual("tap-attack", fc["res"]);
-            Dictionary<string, object> ta = One(ls, "tap_attack");
-            Assert.AreEqual("cam", ta["src"]);
-            Assert.AreEqual(fc["fid"], ta["fid"]);
-            Assert.AreEqual(100.0, JsonRead.Num(ta["ms"]), 0.1);
-            Assert.AreEqual(3.0 / TouchLayout.CssPx, JsonRead.Num(ta["dist"]), 0.06);
+            Assert.AreEqual("pad", fc["role"]);
+            Assert.AreEqual("smash", fc["res"]);
+            Dictionary<string, object> pad = One(ls, "pad");
+            Assert.AreEqual(fc["fid"], pad["fid"]);
+            Assert.AreEqual("smash", pad["result"]);
+            Assert.AreEqual("side", pad["dir"]);
+            Assert.AreEqual("smash-side", pad["move"]);
+            Assert.AreEqual(2.0, JsonRead.Num(pad["stage"]), 0.001);
+            List<object> sms = JsonRead.Arr(pad["stageMs"]);
+            Assert.AreEqual(2, sms.Count, "届いた段の数だけ");
+            Assert.AreEqual(250.0, JsonRead.Num(sms[0]), 0.1);
+            Assert.AreEqual(550.0, JsonRead.Num(sms[1]), 0.1);
+            Assert.AreEqual(false, pad["mash"]);
+            Assert.AreEqual(900.0, JsonRead.Num(pad["peak"]), 0.5);
+            Assert.AreEqual(480.0, JsonRead.Num(pad["stillMs"]), 0.1);
+            Assert.AreEqual(false, pad["canceled"]);
+        }
+
+        [Test]
+        public void Move_LineFromCoreEvents()
+        {
+            PlayLog log = OpenLog();
+            Sim sim = new Sim(1, CharaId.Ken, 1u);
+            log.MatchStarted(sim, 0, CharaId.Ken);
+            sim.Events.Clear();
+            SimEvent e = SimEvent.Make(SimEventType.GroundMove, 0, sim.P1.Pos);
+            e.Move = GroundMove.SmashUp;
+            e.Value = 3f;
+            sim.Events.Add(e);
+            SimEvent c = SimEvent.Make(SimEventType.SmashCancel, 1, sim.P2.Pos);
+            c.Move = GroundMove.SmashDown;
+            sim.Events.Add(c);
+            log.OnStep(sim);
+            log.Close();
+            List<Dictionary<string, object>> ms = All(ReadLines(log.FilePath), "move");
+            Assert.AreEqual(2, ms.Count);
+            Assert.AreEqual("player", ms[0]["who"]);
+            Assert.AreEqual("fire", ms[0]["phase"]);
+            Assert.AreEqual("smash-up", ms[0]["move"]);
+            Assert.AreEqual(3.0, JsonRead.Num(ms[0]["stage"]), 0.001);
+            Assert.AreEqual("cpu", ms[1]["who"]);
+            Assert.AreEqual("cancel", ms[1]["phase"]);
         }
 
         // ================= Info.plist =================

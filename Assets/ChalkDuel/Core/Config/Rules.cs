@@ -8,7 +8,7 @@ namespace ChalkDuel.Core
     public static class Rules
     {
         /// <summary>ルールの版（プレイログに書く）。ルールの数値やふるまいを変えたら上げる</summary>
-        public const string VERSION = "0.12.6";
+        public const string VERSION = "0.12.6+pad1";
 
         // ---- Unity 版の決まり ----
         /// <summary>Core を進める1回の時間（1 秒に 60 回）。JS にはない（JS は画面の1コマごと）</summary>
@@ -248,6 +248,73 @@ namespace ChalkDuel.Core
         public const float PUSH_MAX_DY = 1.5f;
         /// <summary>歩きのゆれの進み方（JS: f.walk += ... * dt * 1.4）</summary>
         public const float WALK_RATE = 1.4f;
+
+        // ---- 技パッドの技（JS にない。数字は仮。docs/thumb-pad-design.md の表）----
+        /// <summary>先に入れた技を覚えておく秒</summary>
+        public const float MOVE_BUFFER = 0.15f;
+        /// <summary>ダッシュが終わってから、タップがダッシュ攻撃になる秒</summary>
+        public const float DASH_ATK_AFTER = 0.25f;
+        /// <summary>
+        /// ための段の数（0 = ため無し、1・2、3 = 満タン）。段は入力の側が指を置いていた時間から決めて FrameInput.Stage でわたす
+        /// （段の時間は端末の「調整」で変えられるので Core は時間を持たない。Core は段の数だけを見るので、2台で答えがずれない）
+        /// </summary>
+        public const int CHARGE_STAGES = 3;
+        /// <summary>段ごとのスマッシュのダメージ・押す強さの倍率（ため無し・1段目・2段目・満タン）</summary>
+        public static readonly float[] SMASH_STAGE_MUL = { 1.0f, 1.1f, 1.25f, 1.4f };
+        /// <summary>満タンになってから、まだ持っていられる Core の回数（30 回 = 0.5 秒）。過ぎると自動で出す</summary>
+        public const int SMASH_FULL_HOLD_FRAMES = 30;
+        /// <summary>スマッシュをためていられる Core の回数の上限（段が満タンにならなくても、これで出す。4 秒）</summary>
+        public const int SMASH_MAX_FRAMES = 240;
+
+        /// <summary>技の数値（GroundMove の順。None と Jab は使わない）</summary>
+        public static readonly MoveSpec[] MOVES =
+        {
+            default(MoveSpec), // None
+            default(MoveSpec), // Jab（今の攻撃を使う）
+            //            名前              ダメージ 届く  角度   高さ  押す  上   前へ  すき   ひるみ
+            new MoveSpec("横強",            10f, 2.9f, 1.4f,  1.6f, 8f,  2f,  4f,  0.30f, 0.30f, HitKind.Tilt),
+            new MoveSpec("上強",            9f,  2.4f, 1.3f,  2.6f, 2f,  10f, 1f,  0.30f, 0.30f, HitKind.Tilt),
+            new MoveSpec("下強",            7f,  2.7f, 1.5f,  1.2f, 6f,  0f,  2f,  0.22f, 0.40f, HitKind.Tilt),
+            new MoveSpec("横スマッシュ",    17f, 3.0f, 1.2f,  1.6f, 15f, 5f,  7f,  0.55f, 0.40f, HitKind.Smash),
+            new MoveSpec("上スマッシュ",    15f, 2.6f, 1.4f,  3.2f, 3f,  14f, 0f,  0.55f, 0.40f, HitKind.Smash),
+            new MoveSpec("下スマッシュ",    14f, 2.8f, 4f,    1.2f, 11f, 4f,  0f,  0.60f, 0.40f, HitKind.Smash),
+            new MoveSpec("ダッシュ攻撃",    11f, 2.8f, 1.3f,  1.6f, 11f, 5f,  12f, 0.40f, 0.32f, HitKind.DashAttack),
+        };
+
+        /// <summary>技の数値</summary>
+        public static MoveSpec Move(GroundMove m) { return MOVES[(int)m]; }
+
+        /// <summary>スマッシュか</summary>
+        public static bool IsSmash(GroundMove m) { return m == GroundMove.SmashSide || m == GroundMove.SmashUp || m == GroundMove.SmashDown; }
+
+        /// <summary>段を 0〜CHARGE_STAGES におさめる</summary>
+        public static int ClampStage(int stage) { return stage < 0 ? 0 : stage > CHARGE_STAGES ? CHARGE_STAGES : stage; }
+
+        /// <summary>ための段 → ダメージ・押す強さの倍率</summary>
+        public static float SmashMul(int stage) { return SMASH_STAGE_MUL[ClampStage(stage)]; }
+    }
+
+    /// <summary>技パッドの技1つの数値（JS にない）。角度は「向いている向き」からのずれ（±）。π より大きければ全周</summary>
+    public struct MoveSpec
+    {
+        public readonly string Name;
+        public readonly float Dmg, Reach, Angle, Dy, Kb, Up, Lunge, Lag, Stun;
+        public readonly HitKind Kind;
+
+        public MoveSpec(string name, float dmg, float reach, float angle, float dy, float kb, float up, float lunge, float lag, float stun, HitKind kind)
+        {
+            Name = name;
+            Dmg = dmg;
+            Reach = reach;
+            Angle = angle;
+            Dy = dy;
+            Kb = kb;
+            Up = up;
+            Lunge = lunge;
+            Lag = lag;
+            Stun = stun;
+            Kind = kind;
+        }
     }
 
     /// <summary>キャラ（性能）の表（JS: fighter.js の CHARAS）。スキン（見た目）とは別。</summary>

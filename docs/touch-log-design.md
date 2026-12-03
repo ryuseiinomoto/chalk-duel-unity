@@ -86,6 +86,8 @@ PlayLog → LogWriter（文字をためて約3秒おきに、メインスレッ�
 | `stroke` | 線を描き終えて、結果が決まった | 同じ名前・同じ意味。Unity で項目を足した |
 | `tap_attack` | 指（またはマウスの右ボタン）のタップが攻撃になった | Unity で足した |
 | `charge` | ためが始まった・終わった（`who` つき） | 同じ名前・同じ意味。気は小数2桁にした |
+| `pad` | 技パッド（右親指）の指1本の見分けの結果（4.9） | Unity で足した（技パッドの版から） |
+| `move` | Core が技パッドの技を出した・取り消した・出せなかった（4.9） | Unity で足した（技パッドの版から） |
 | `log_cap` | 1セッションの大きさの上限に達した（以後は書かない） | Unity で足した |
 | `session_end` | アプリを閉じる | 同じ名前 |
 
@@ -107,12 +109,12 @@ PlayLog → LogWriter（文字をためて約3秒おきに、メインスレッ�
 | --- | --- |
 | `fid` | このログの中の指の通し番号（`stroke.fid` と結びつける） |
 | `tid` | Input System の `touchId` |
-| `role` | 決まった役目：`attack` `jump` `dash` `charge`（ボタン）、`draw`（描く）、`draw-busy`（描くエリアだが、ほかの指で描いている途中なので何もしない）、`stick`、`cam`、`ui`（≡ メニューのボタン）、`none`（どれにもならない：スティックもカメラもほかの指が使っている）、`idle`（試合の外・止めている間に置いた指） |
+| `role` | 決まった役目：`pad`（技パッド。技パッドの版から）、`jump`（ボタン）、`stick`、`ui`、`none`、`idle`。技パッドの前の版では `attack` `jump` `dash` `charge`（ボタン）、`draw`（描く）、`draw-busy`（描くエリアだが、ほかの指で描いている途中なので何もしない）、`stick`、`cam`、`ui`（≡ メニューのボタン）、`none`（どれにもならない：スティックもカメラもほかの指が使っている）、`idle`（試合の外・止めている間に置いた指） |
 | `x`, `y` | 置いた場所（ピクセル） |
 | `t0` | 置いた時刻（セッション開始からのミリ秒） |
 | `ms` | 置いていた時間（ミリ秒。入力のできごとの時刻から計算） |
 | `end` | `ended`（離した）／`canceled`（OS に取り消された）／`lost`（離したできごとを受け取れなかった。ログを閉じたときなど） |
-| `res` | カメラの指だけ：`tap-attack`（攻撃になった）／`rotate`（回した）／`hold`（動かさずに長く置いた） |
+| `res` | 技パッドの指：`pad.result` と同じ（4.9）。技パッドの前の版のカメラの指：`tap-attack`（攻撃になった）／`rotate`（回した）／`hold`（動かさずに長く置いた） |
 | `move` | 置いた場所からいちばん離れた距離（CSS ピクセル） |
 | `n` | 点の数（`path` の長さ。上限を超えたら `trunc: true` で `n` は数え続ける） |
 | `nf` | 点があったコマの数。`n / nf` が 1 より大きければ、コマの間の細かい動きが取れている |
@@ -185,7 +187,35 @@ Core の `Fighter.Charging` が切りかわった Step のあとに書く（押�
 {"type":"match_end","result":"win","score":[3,1],"sec":96.2}
 ```
 
-`koBy` は KO の直前に入ったダメージの種類（Web の `slash` `bash` `air` `arrow` `land` `line` `zigzag`）。`sec` は本当の時間。`match_end.result` は `win`／`lose`／`quit`。
+`koBy` は KO の直前に入ったダメージの種類（Web の `slash` `bash` `air` `arrow` `land` `line` `zigzag`。技パッドの版で `tilt` `smash` `dash-attack` を足した）。`sec` は本当の時間。`match_end.result` は `win`／`lose`／`quit`。
+
+### 4.9 技パッド：`pad` と `move`
+
+技パッドの見分け方は docs/thumb-pad-design.md。
+
+```json
+{"type":"pad","fid":12,"result":"smash","dir":"side","move":"smash-side","peak":1830,"decide":1210,"dist":52.3,"path":61.0,"ms":742.0,"phaseMs":690.5,"stillMs":655.2,"stage":2,"stageMs":[250.1,550.1],"mash":false,"canceled":false,"st":{…}}
+{"type":"move","who":"player","phase":"fire","move":"smash-side","stage":2,"st":{…}}
+```
+
+| キー | 意味 |
+| --- | --- |
+| `result` | `jab`（タップ）／`tilt`（なでる）／`smash`（はじいて離した）／`cancel`（はじいたあと戻して離した）／`hold`（長押しで離した）／`draw`（長押しのあと描いた）／`none`（タップより長く長押しより短く、動かさずに離した） |
+| `dir` | `side`／`up`／`down`（`tilt`・`smash`・`cancel` のときだけ） |
+| `move` | 入力として Core にわたした技（`jab` `tilt-side` … `smash-down`）。`cancel` `hold` `draw` `none` は `null` |
+| `peak` | いちばん速かった速さ（CSS ピクセル／秒） |
+| `decide` | はじいたと決めたときの速さ（はじいていなければ 0） |
+| `dist` | 置いた点からいちばん遠くへ行った距離（CSS ピクセル） |
+| `path` | 通った道のり（CSS ピクセル） |
+| `ms` | 置いてから離すまで |
+| `phaseMs` | はじいた・長押しになったときから離すまで（なければ `null`） |
+| `stillMs` | はじいた・長押しになったあと、止めていた時間（60 px/秒より遅い間。止まった指は点が来ないので、点と点の間が 0.05 秒より長いときも、その間は止まっていたとみなす） |
+| `stage` | 離したときの、ための段（0〜3）。スマッシュ（`smash`・`cancel`）ははじいてから、長押し（`hold`・`draw`）は置いてからの時間で数える。ほかは `null`。本当に出た段は `move.stage` |
+| `stageMs` | 段に届いた時刻（置いてからのミリ秒）。届いた段の数だけ並ぶ（`[1段, 2段, 満タン]`）。ほかは `null` |
+| `mash` | 連打中に置いた指か（連打中の指は長押しにならない。docs/thumb-pad-design.md の 2.1） |
+| `canceled` | 取り消したか |
+
+`move.phase` は `fire`（出た）／`cancel`（スマッシュのためを取り消した。攻撃を受けて消えたときも）／`dropped`（先に入れたが 0.15 秒の間に出せなかった）。`move.stage` は出たスマッシュのための段（0〜3。スマッシュ以外と、`cancel`・`dropped` は `null`）。弱（タップ）は今の攻撃なので `move` の行は書かない（`pad.result: "jab"` を見る）。`who` は `player`／`cpu`（CPU は今は技パッドの技を使わない）。
 
 ## 5. コマの間の細かい動き（調べたこと）
 
