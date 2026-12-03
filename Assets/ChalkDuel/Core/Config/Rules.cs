@@ -266,6 +266,20 @@ namespace ChalkDuel.Core
         /// <summary>スマッシュをためていられる Core の回数の上限（段が満タンにならなくても、これで出す。4 秒）</summary>
         public const int SMASH_MAX_FRAMES = 240;
 
+        // ---- 練習モード（JS にない。Sim.Practice.cs）。数字は仮 ----
+        /// <summary>攻撃がこの秒当たらなければ、体力を満タンに戻す</summary>
+        public const float PRACTICE_HEAL_WAIT = 1.5f;
+        /// <summary>自分の気が減ってからこの秒で満タンに戻す（「気を減らさない」のとき）</summary>
+        public const float PRACTICE_KI_WAIT = 1.0f;
+        /// <summary>練習のとき体力はここより下がらない</summary>
+        public const float PRACTICE_MIN_HP = 1f;
+        /// <summary>相手が元の場所からこれより離れて落ち着いたら、元へ戻す</summary>
+        public const float PRACTICE_RETURN_DIST = 1.5f;
+        /// <summary>落ち着いてからこの秒で元の場所に立ち直る</summary>
+        public const float PRACTICE_RETURN_WAIT = 1.0f;
+        /// <summary>「シールドを張りつづける」相手のシールドの残り（毎回これより少なければ足す）</summary>
+        public const float PRACTICE_SHIELD_KEEP = 0.5f;
+
         /// <summary>技の数値（GroundMove の順。None と Jab は使わない）</summary>
         public static readonly MoveSpec[] MOVES =
         {

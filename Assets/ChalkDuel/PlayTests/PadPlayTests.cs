@@ -58,7 +58,7 @@ namespace ChalkDuel.PlayTests
         /// <summary>CSS ピクセルのずれ → 画面のピクセル（上は -y）</summary>
         private Vector2 Css(float dx, float dy) { return new Vector2(dx * k, dy * k); }
 
-        private IEnumerator Setup()
+        private IEnumerator Setup(bool practice = false)
         {
             InputSettings set = InputSystem.settings;
             oldBg = set.backgroundBehavior;
@@ -82,7 +82,8 @@ namespace ChalkDuel.PlayTests
             if (!oldLock) root.CamRig.SetLockOn(true);
 
             root.SetChara(CharaId.Ken);
-            root.StartMatch(0);
+            if (practice) root.StartPractice();
+            else root.StartMatch(0);
             float until = Time.realtimeSinceStartup + 10f;
             while (Sim.RoundTimer > 0f && Time.realtimeSinceStartup < until) yield return null;
             Assert.LessOrEqual(Sim.RoundTimer, 0f, "「ラウンド 1」が終わらない");
@@ -437,6 +438,52 @@ namespace ChalkDuel.PlayTests
             finally
             {
                 Teardown();
+            }
+        }
+
+        /// <summary>練習モード：相手は立っているだけ。タップの弱を何回当てても体力は 0 にならず、少しして満タンに戻る</summary>
+        [UnityTest]
+        public IEnumerator Practice_DummyStands_HpComesBack()
+        {
+            try
+            {
+                yield return Setup(true);
+                Assert.IsNotNull(Sim.Practice, "練習モード");
+                Fighter c = Sim.P2;
+                // 相手の前に立つ
+                Sim.P1.Pos = new Vec3(c.Pos.x - 1.6f, 0f, c.Pos.z);
+                Sim.P1.Yaw = Mathf.PI / 2f;
+                float lowest = c.MaxHp;
+                for (int n = 0; n < 12; n++)
+                {
+                    yield return Ready2();
+                    Sim.P1.Pos = new Vec3(c.Pos.x - 1.6f, 0f, c.Pos.z);
+                    yield return Tap(200 + n, PadPos);
+                    yield return Frames(6);
+                    lowest = Mathf.Min(lowest, c.Hp);
+                    Assert.IsFalse(c.Ko, "KO しない");
+                }
+                Assert.Less(lowest, c.MaxHp, "弱が当たって体力が減った");
+                Assert.GreaterOrEqual(lowest, Rules.PRACTICE_MIN_HP, "0 にならない");
+                Assert.IsFalse(Sim.RoundOver);
+                yield return new WaitForSecondsRealtime(Rules.PRACTICE_HEAL_WAIT + 0.4f);
+                Assert.AreEqual(c.MaxHp, c.Hp, "少し当てなければ満タン");
+                Assert.AreEqual(0, Sim.Score[0] + Sim.Score[1], "点数はない");
+            }
+            finally
+            {
+                Teardown();
+            }
+        }
+
+        /// <summary>練習用：動ける状態になるまで待つ（Ready と同じだが、相手の場所は変えない）</summary>
+        private IEnumerator Ready2()
+        {
+            for (int i = 0; i < 120; i++)
+            {
+                Fighter p = Sim.P1;
+                if (p.Lag <= 0f && p.AtkCd <= 0f && p.OnGround && Sim.HitStop <= 0f) break;
+                yield return null;
             }
         }
     }

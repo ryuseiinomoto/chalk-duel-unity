@@ -135,7 +135,13 @@ namespace ChalkDuel.Core
             h.Value = dmg;
             h.Kind = kind;
             Emit(h);
-            if (t.Hp <= 0f)
+            if (Practice != null)
+            {
+                // 練習モード（JS にない）：体力は 0 にならず、KO しない
+                PracticeHit(t);
+                if (t.Hp < Rules.PRACTICE_MIN_HP) t.Hp = Rules.PRACTICE_MIN_HP;
+            }
+            else if (t.Hp <= 0f)
             {
                 t.Hp = 0f;
                 KnockOut(t);

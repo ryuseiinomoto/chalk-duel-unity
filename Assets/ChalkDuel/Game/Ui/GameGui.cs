@@ -16,7 +16,7 @@ namespace ChalkDuel.Game.Ui
     /// </summary>
     public sealed class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset, Practice, PracticeKi, PracticeDummy }
 
         private enum BtnKind { Main, Row, Opt }
 
@@ -252,6 +252,9 @@ namespace ChalkDuel.Game.Ui
                 case UiAction.Menu: root.OpenMenu(); break;
                 case UiAction.ToggleLockOn: root.ToggleLockOn(); break;
                 case UiAction.ToggleHaptics: root.ToggleHaptics(); break;
+                case UiAction.Practice: root.StartPractice(); break;
+                case UiAction.PracticeKi: root.TogglePracticeKi(); break;
+                case UiAction.PracticeDummy: root.CyclePracticeDummy(); break;
                 case UiAction.TuneOpen: tuneOpen = true; break;
                 case UiAction.TuneClose:
                     tuneOpen = false;
@@ -503,7 +506,7 @@ namespace ChalkDuel.Game.Ui
                 float kw = bw * ViewConfig.HUD_KI_W;
                 Vector2 o1 = Shake(0), o2 = Shake(1);
                 Txt(p1Names[p.Chara == CharaId.Yumi ? 1 : 0], pad + o1.x, S(22f) + o1.y, S(20f), cP1, TextAnchor.MiddleLeft);
-                Txt(cpuNames[Mathf.Clamp(sim.Difficulty, 0, 2)], SW - pad + o2.x, S(22f) + o2.y, S(20f), cP2, TextAnchor.MiddleRight);
+                Txt(sim.Practice != null ? "れんしゅう" : cpuNames[Mathf.Clamp(sim.Difficulty, 0, 2)], SW - pad + o2.x, S(22f) + o2.y, S(20f), cP2, TextAnchor.MiddleRight);
                 HpBar(pad + o1.x, S(38f) + o1.y, bw, S(16f), p, 0, cP1, false);
                 HpBar(SW - pad - bw + o2.x, S(38f) + o2.y, bw, S(16f), c, 1, cP2, true);
                 Bar(pad, S(60f), kw, S(8f), p.Ki / Rules.KI_MAX, p.Ki >= Rules.SKILL_COST ? cShield : cDim, false);
@@ -511,7 +514,7 @@ namespace ChalkDuel.Game.Ui
                 // 気 50 のしるし（JS と同じく自分のバーだけ）
                 Fill(new Rect(pad + kw * (Rules.SKILL_COST / Rules.KI_MAX), S(57f), P(2f), S(14f)), cChalk);
                 Txt("気", pad + kw + P(8f), S(64f), S(14f), cChalk, TextAnchor.MiddleLeft);
-                for (int i = 0; i < Rules.WIN_POINTS; i++)
+                for (int i = 0; i < Rules.WIN_POINTS && sim.Practice == null; i++)
                 {
                     DrawStar(0, i, i < sim.Score[0], SW / 2f - S(40f) - i * S(26f), cP1);
                     DrawStar(1, i, i < sim.Score[1], SW / 2f + S(40f) + i * S(26f), cP2);
@@ -934,6 +937,9 @@ namespace ChalkDuel.Game.Ui
             }
             y += bh + gap;
 
+            // 練習モード（JS にない）。相手は動かない
+            y += OptButton(y, PracticeLabel, false, UiAction.Practice, draw) + gap;
+
             // キャラ（#charaRow：ラベル 16px、ボタンの字 0.8em = 12.8px、選んだものは opacity 1 と黄色の outline）
             float rf = P(12.8f), rh = rf * LineNormal + P(10f * 2f + 3f * 2f);
             if (draw)
@@ -1024,6 +1030,25 @@ namespace ChalkDuel.Game.Ui
                 if (Btn(new Rect(SW / 2f - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = UiAction.ToggleLockOn;
             }
             return oh;
+        }
+
+        private const string PracticeLabel = "れんしゅう（相手は動かない）";
+
+        /// <summary>エイム補助と同じ形のボタン1つ。高さを返す</summary>
+        private float OptButton(float y, string t, bool on, UiAction a, bool draw)
+        {
+            float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
+            if (draw)
+            {
+                float w = st.Width(t, of, true) + P(14f * 2f + 2f * 2f);
+                if (Btn(new Rect(SW / 2f - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = a;
+            }
+            return oh;
+        }
+
+        private static string DummyLabel(DummyMode m)
+        {
+            return m == DummyMode.Shield ? "相手：まるのシールドを張りつづける" : m == DummyMode.Charge ? "相手：ためつづける" : "相手：立っているだけ";
         }
 
         /// <summary>振動の ON/OFF（ための段が上がったときの振動。iPhone だけ効く）。高さを返す</summary>
@@ -1140,6 +1165,12 @@ namespace ChalkDuel.Game.Ui
             y += AimButton(y, draw);
             y += gap + LockOnButton(y, draw);
             y += gap + HapticsButton(y, draw);
+            if (root.Match != null && root.Match.Practice != null)
+            {
+                // 練習モードだけ
+                y += gap + OptButton(y, root.PracticeCfg.KeepKi ? "気：減らさない" : "気：ふつう", root.PracticeCfg.KeepKi, UiAction.PracticeKi, draw);
+                y += gap + OptButton(y, DummyLabel(root.PracticeCfg.Dummy), root.PracticeCfg.Dummy != DummyMode.Stand, UiAction.PracticeDummy, draw);
+            }
             float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
             if (draw)
             {

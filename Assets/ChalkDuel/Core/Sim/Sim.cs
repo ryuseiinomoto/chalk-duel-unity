@@ -189,12 +189,14 @@ namespace ChalkDuel.Core
             UpdateFighter(p, pin, dt);
             FighterInput cin;
             if (hasP2) cin = Consume(c, p2);
+            else if (Practice != null) cin = PracticeInput(c); // 練習モード（JS にない）：CPU は動かさない
             else if (CpuP2) cin = (RoundOver || RoundTimer > 0f) ? FighterInput.Zero : CpuInput(c, p, dt);
             else cin = FighterInput.Zero;
             UpdateFighter(c, cin, dt);
 
             UpdateBullets(dt);
             UpdateBolts(dt, rawDt);
+            if (Practice != null) UpdatePractice(rawDt);
         }
 
         private static void Latch(Fighter f, in FrameInput inp)

@@ -407,6 +407,7 @@ namespace ChalkDuel.Game.Log
             if (round > 0) j.Prop("r", round);
             else j.PropNull("r");
             j.Prop("type", type);
+            if (matchOpen && sim != null && sim.Practice != null) j.Prop("practice", true); // 練習モードの試合の行
         }
 
         /// <summary>行を閉じて、書く分にためる。上限を超えたら log_cap を1回だけ書いて、以後はためない</summary>
@@ -542,6 +543,7 @@ namespace ChalkDuel.Game.Log
                 }
                 Begin("match_start");
                 j.Prop("difficulty", difficulty);
+                j.Prop("mode", s.Practice != null ? "practice" : "match");
                 j.Prop("matchId", mid);
                 j.Prop("chara", chara == CharaId.Yumi ? "yumi" : "ken");
                 j.Prop("input", InputReader.TouchUI ? "touch" : "mouse");
