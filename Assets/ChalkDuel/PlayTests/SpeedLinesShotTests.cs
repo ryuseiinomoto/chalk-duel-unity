@@ -72,29 +72,45 @@ namespace ChalkDuel.PlayTests
             while ((root.Match.P1.Inv > 0f || root.Match.P2.Inv > 0f) && root.Match.StepCount < limit) yield return null;
             for (int i = 0; i < 5; i++) yield return null;
             Assert.IsTrue(root.Lines.Ready, "集中線のシェーダーが読めない");
-            Assert.AreEqual(0f, root.Lines.Level, 1e-4f, "試合のはじめから線が出ている");
+            // 試合はそのまま動く（CPU が当ててくる）ので、試合からの線は止めて、テストで出した線だけを見る
+            root.Lines.Listen = false;
+            try
+            {
+                Assert.AreEqual(0f, root.Lines.Level, 1e-4f, "試合のはじめから線が出ている");
 
-            // 一本（相手の場所へ向かう、いちばん強い線）
-            Vector3 p2 = new Vector3(root.Match.P2.Pos.x, root.Match.P2.Pos.y + 1f, root.Match.P2.Pos.z);
-            root.Lines.Burst(p2, SpeedLines.KO_POWER, SpeedLines.KO_LIFE);
+                // 一本（相手の場所へ向かう、いちばん強い線）
+                Vector3 p2 = new Vector3(root.Match.P2.Pos.x, root.Match.P2.Pos.y + 1f, root.Match.P2.Pos.z);
+                root.Lines.Burst(p2, SpeedLines.KO_POWER, SpeedLines.KO_LIFE);
+                float t0 = Time.unscaledTime;
+                while (Time.unscaledTime - t0 < 0.12f) yield return null;
+                Assert.Greater(root.Lines.Level, 0.5f, "一本の線が出ていない");
+                Save("30-speedlines-ippon");
+
+                // 長さのぶんたったら消える。見た目の 1 コマは 0.033 秒で頭打ちなので（絵を書く重いコマでも線は 0.033 秒しか進まない）、
+                // 本当の時間ではなく「消えるまで」待つ。上限は本当の時間で長さ + 5 秒（出しっぱなしなら落ちる）
+                yield return WaitGone(root, SpeedLines.KO_LIFE);
+                Assert.AreEqual(0f, root.Lines.Level, 1e-4f, "一本の線が消えない");
+                Save("31-speedlines-gone");
+
+                // ダッシュ（画面のまん中へ、弱い線）
+                root.Lines.Burst(null, SpeedLines.DASH_POWER, SpeedLines.DASH_LIFE);
+                t0 = Time.unscaledTime;
+                while (Time.unscaledTime - t0 < 0.07f) yield return null;
+                Assert.Greater(root.Lines.Level, 0.1f, "ダッシュの線が出ていない");
+                Save("32-speedlines-dash");
+                yield return WaitGone(root, SpeedLines.DASH_LIFE);
+                Assert.AreEqual(0f, root.Lines.Level, 1e-4f, "ダッシュの線が消えない");
+            }
+            finally
+            {
+                root.Lines.Listen = true;
+            }
+        }
+
+        private static IEnumerator WaitGone(GameRoot root, float life)
+        {
             float t0 = Time.unscaledTime;
-            while (Time.unscaledTime - t0 < 0.12f) yield return null;
-            Assert.Greater(root.Lines.Level, 0.5f, "一本の線が出ていない");
-            Save("30-speedlines-ippon");
-
-            // 長さのぶんたったら消える
-            while (Time.unscaledTime - t0 < SpeedLines.KO_LIFE + 0.1f) yield return null;
-            Assert.AreEqual(0f, root.Lines.Level, 1e-4f, "一本の線が消えない");
-            Save("31-speedlines-gone");
-
-            // ダッシュ（画面のまん中へ、弱い線）
-            root.Lines.Burst(null, SpeedLines.DASH_POWER, SpeedLines.DASH_LIFE);
-            t0 = Time.unscaledTime;
-            while (Time.unscaledTime - t0 < 0.07f) yield return null;
-            Assert.Greater(root.Lines.Level, 0.1f, "ダッシュの線が出ていない");
-            Save("32-speedlines-dash");
-            while (Time.unscaledTime - t0 < SpeedLines.DASH_LIFE + 0.1f) yield return null;
-            Assert.AreEqual(0f, root.Lines.Level, 1e-4f, "ダッシュの線が消えない");
+            while (root.Lines.Level > 0f && Time.unscaledTime - t0 < life + 5f) yield return null;
         }
     }
 }
