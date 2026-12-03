@@ -1,8 +1,10 @@
-// 見た目「マンガ」：画面全体を白黒のマンガの絵にする（MangaLook.cs が、画面の効果のあとに1回だけかける）。
-// - 色の少ないところ：明るさで 白・網点・黒 に分ける（網点は 45 度にならべた丸）
-// - チームの色（塗料・マフラー・武器）：色を残して 2 段の平たい色にする（墨で塗ったように）。ほかの色は白黒にする
-// - 奥行きが急に変わるところ（体のふち・壁のかど）：黒い線
+// 見た目「マンガ」：色を残したまま、くっきりしたカラーマンガの絵にする（MangaLook.cs が、画面の効果のあとに1回だけかける）。
+// - 色：明るさを 3 段の帯にそろえ（境めは少しなめらか）、鮮やかさを上げる。色合いは元のまま
+// - 影（暗いところ）だけに墨の網点（45 度にならべた丸）。明るい床や壁には網点を置かない
+// - 光るもの（技・属性・レア武器のように明るくて鮮やかなところ）は、元の色をそのまま残す
+// - 奥行きが急に変わるところ（体のふち・壁のかど）に墨の線。近いもの（キャラ）ほど太い
 // 計算は見た目の明るさ（sRGB）で行い、最後にリニアに戻す。数値は FxConfig の MANGA_*。
+// 2026-12-03：はじめは白黒＋チームの色だけにしたが、「色がぼやけて見にくい・エフェクトが見づらい」でカラーに変えた
 Shader "ChalkDuel/MangaLook"
 {
     SubShader
@@ -22,32 +24,12 @@ Shader "ChalkDuel/MangaLook"
 
             float4 _MangaPx;    // 1/幅, 1/高さ, 幅, 高さ（ピクセル）
             float4 _MangaDot;   // 網点の間かく(px), 線の太さ(px), 線になる奥行きの差, 網点の丸の大きさの倍率
-            float4 _MangaTone;  // これより明るいと白, これより暗いと黒, （未使用）, 色を残す明るさ
-            float4 _MangaPaper; // 紙の色（リニア）
+            float4 _MangaTone;  // 網点が出はじめる明るさ, これより暗いと網点がいちばん濃い, 網点の濃さ(0〜1), 帯の数
+            float4 _MangaColor; // 鮮やかさの倍率, 明るさの帯のなめらかさ, 光るものとみなす明るさ, 光るものとみなす鮮やかさ
+            float4 _MangaLine;  // 近いときの線の太さの倍率, その倍率が 1 に戻る距離(m), （未使用）, （未使用）
             float4 _MangaInk;   // 墨の色（リニア）
-            float4 _MangaColor; // 色の明るい段, 暗い段, 段の境め, 残す色合いのはば（0〜1 の色相で、片側）
-            float4 _MangaHue;   // 残す色合い（0〜1 の色相）: 自分の色, 相手の色, 自分の色を残す鮮やかさ, 相手の色を残す鮮やかさ
-            float4 _MangaTeam1; // 残すときに塗る色（sRGB）: 自分の色
-            float4 _MangaTeam2; // 相手の色
 
-            // 色相（0〜1）
-            half Hue(half3 c, half mx, half mn)
-            {
-                half d = max(mx - mn, 1e-4);
-                half h = mx == c.r ? (c.g - c.b) / d : (mx == c.g ? 2 + (c.b - c.r) / d : 4 + (c.r - c.g) / d);
-                return frac(h / 6 + 1);
-            }
-
-            // 色相の近さ（1 = 同じ、0 = はばより遠い）。0 と 1 はつながっている
-            half HueNear(half h, half target, half width)
-            {
-                half d = abs(h - target);
-                d = min(d, 1 - d);
-                return 1 - smoothstep(width * 0.6, width, d);
-            }
-
-            // 奥行きの逆数（平らな面の上では画面の中でまっすぐ変わるので、2 回の差が 0 になる）
-            float InvDepth(float2 uv)
+            float InvDepthAt(float2 uv)
             {
                 return 1.0 / max(LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams), 1e-3);
             }
@@ -55,47 +37,48 @@ Shader "ChalkDuel/MangaLook"
             half4 Frag(Varyings i) : SV_Target
             {
                 float2 uv = i.texcoord;
-                half3 lin = saturate(SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv).rgb);
-                half3 c = LinearToSRGB(lin);
+                half3 lin = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv).rgb;
+                half3 c = LinearToSRGB(saturate(lin));
 
-                // ---- 色の強さ ----
                 half mx = max(c.r, max(c.g, c.b));
                 half mn = min(c.r, min(c.g, c.b));
                 half sat = mx > 1e-3 ? (mx - mn) / mx : 0;
                 half L = dot(c, half3(0.299, 0.587, 0.114));
 
-                // ---- 網点（白から黒への間）----
-                half shade = 1 - smoothstep(_MangaTone.y, _MangaTone.x, L); // 0 = 白、1 = 黒
+                // ---- 明るさを帯にそろえる（色合いはそのまま）----
+                half n = _MangaTone.w;
+                half f = L * n;
+                half band = floor(f);
+                half t = smoothstep(0.5 - _MangaColor.y, 0.5 + _MangaColor.y, frac(f));
+                half Lq = saturate((band + t) / n + 0.5 / n * (1 - 1 / n)); // まん中の帯が元の明るさに近くなるよう少し持ち上げる
+                half3 o = c * (Lq / max(L, 1e-3));
+                half g = dot(o, half3(0.299, 0.587, 0.114));
+                o = saturate(lerp(g.xxx, o, _MangaColor.x)); // 鮮やかに
+
+                // ---- 影にだけ墨の網点 ----
+                half shade = 1 - smoothstep(_MangaTone.y, _MangaTone.x, L);
                 float2 p = uv * _MangaPx.zw / _MangaDot.x;
                 float2 q = float2(p.x + p.y, p.x - p.y) * 0.70710678;
                 float dist = length(frac(q) - 0.5) * 2.0;
                 float r = sqrt(shade) * _MangaDot.w;
                 float aa = max(fwidth(dist), 1e-3);
-                half ink = 1 - smoothstep(r - aa, r + aa, dist);
-                ink = shade < 0.02 ? 0 : (shade > 0.98 ? 1 : ink);
-                half3 paper = LinearToSRGB(_MangaPaper.rgb);
+                half dotInk = (1 - smoothstep(r - aa, r + aa, dist)) * step(0.02, shade);
                 half3 inkC = LinearToSRGB(_MangaInk.rgb);
-                half3 o = lerp(paper, inkC, ink);
+                o = lerp(o, inkC, dotInk * _MangaTone.z);
 
-                // ---- 色を残す（2 段の平たい色）----
-                // チームの色（と、それに近い色合い）だけ残す。木やレンガのオレンジ・茶色は残さない
-                // 鮮やかさの下限はチームごと（黄色は黒板の緑が日に照らされたカーキ色と近いので高め、ピンクはうすい塗料も拾う）。
-                // 残すところは、うすくても元のチームの色（鮮やかなまま）で塗る
-                half h = Hue(c, mx, mn);
-                half k1 = HueNear(h, _MangaHue.x, _MangaColor.w) * smoothstep(_MangaHue.z, _MangaHue.z + 0.1, sat);
-                half k2 = HueNear(h, _MangaHue.y, _MangaColor.w) * smoothstep(_MangaHue.w, _MangaHue.w + 0.1, sat);
-                half keep = max(k1, k2) * smoothstep(_MangaTone.w, _MangaTone.w + 0.1, mx);
-                half3 team = k1 >= k2 ? _MangaTeam1.rgb : _MangaTeam2.rgb;
-                half3 flat = team * (mx > _MangaColor.z ? _MangaColor.x : _MangaColor.y);
-                o = lerp(o, flat, keep);
+                // ---- 光るもの（技・属性・レア武器）は元の色のまま ----
+                half glow = smoothstep(_MangaColor.z, _MangaColor.z + 0.1, mx) * smoothstep(_MangaColor.w, _MangaColor.w + 0.15, sat);
+                glow = max(glow, smoothstep(1.0, 1.6, max(lin.r, max(lin.g, lin.b)))); // 画面の効果のあとでも 1 をこえる光
+                o = lerp(o, c, glow);
 
-                // ---- 線（奥行きの 2 回の差）----
-                float2 px = _MangaPx.xy * _MangaDot.y;
-                float w0 = InvDepth(uv);
-                float lap = InvDepth(uv + float2(px.x, 0)) + InvDepth(uv - float2(px.x, 0))
-                          + InvDepth(uv + float2(0, px.y)) + InvDepth(uv - float2(0, px.y)) - 4.0 * w0;
+                // ---- 線（奥行きの逆数の 2 回の差）。近いほど太く ----
+                float w0 = InvDepthAt(uv);
+                float near = saturate((1.0 / w0) / _MangaLine.y);
+                float2 px = _MangaPx.xy * _MangaDot.y * lerp(_MangaLine.x, 1.0, near);
+                float lap = InvDepthAt(uv + float2(px.x, 0)) + InvDepthAt(uv - float2(px.x, 0))
+                          + InvDepthAt(uv + float2(0, px.y)) + InvDepthAt(uv - float2(0, px.y)) - 4.0 * w0;
                 float edge = smoothstep(_MangaDot.z, _MangaDot.z * 2.0, abs(lap) / max(w0, 1e-5));
-                o = lerp(o, inkC, edge);
+                o = lerp(o, inkC, edge * (1 - glow * 0.7));
 
                 return half4(SRGBToLinear(o), 1);
             }
