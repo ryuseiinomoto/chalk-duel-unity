@@ -118,8 +118,8 @@ namespace ChalkDuel.Game.View
             switch (e)
             {
                 case Element.Fire: return new Color(1f, 0.42f, 0.08f);
-                case Element.Ice: return new Color(0.45f, 0.85f, 1f);
-                case Element.Thunder: return new Color(1f, 0.92f, 0.35f);
+                case Element.Ice: return new Color(0.3f, 0.72f, 1f);
+                case Element.Thunder: return new Color(1f, 0.8f, 0.12f);
                 default: return Color.white;
             }
         }
@@ -131,7 +131,7 @@ namespace ChalkDuel.Game.View
             {
                 case Element.Fire: return new Color(1f, 0.85f, 0.4f);
                 case Element.Ice: return new Color(0.88f, 0.98f, 1f);
-                case Element.Thunder: return new Color(1f, 1f, 0.85f);
+                case Element.Thunder: return new Color(1f, 0.95f, 0.6f);
                 default: return Color.white;
             }
         }
@@ -142,7 +142,7 @@ namespace ChalkDuel.Game.View
             switch (e)
             {
                 case Element.Fire: return new Color(0.16f, 0.12f, 0.1f);
-                case Element.Ice: return new Color(0.8f, 0.94f, 1f);
+                case Element.Ice: return new Color(0.55f, 0.82f, 1f);
                 case Element.Thunder: return new Color(0.75f, 0.7f, 1f);
                 default: return Color.white;
             }

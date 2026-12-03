@@ -105,6 +105,15 @@ namespace ChalkDuel.Game.View
                 I.Add(b + 3);
             }
 
+            /// <summary>ax の先（+ax 側）だけ太さを tip 倍にした四角（先のとがった線）</summary>
+            public void Taper(Vector3 p, Vector3 ax, Vector3 ay, float tip, Vector4 uv, Color c)
+            {
+                Quad(p, ax, ay, uv, c);
+                int b = V.Count - 4;
+                V[b + 1] = p + ax - ay * tip;
+                V[b + 2] = p + ax + ay * tip;
+            }
+
             public void End()
             {
                 Renderer.enabled = V.Count > 0;
@@ -281,15 +290,18 @@ namespace ChalkDuel.Game.View
             Add(p);
         }
 
-        /// <summary>a から b への光る線（いなずまの1本・氷のとげ）。width0 → width1 は太さ（m）。動かずに消える</summary>
-        public void Beam(Vector3 a, Vector3 b, Color color, float width0, float width1, float life, float fadePow = 1f)
+        /// <summary>
+        /// a から b への線（いなずまの1本・氷のとげ）。width0 → width1 は太さ（m）。動かずに消える。
+        /// add = 足し算で光る（false なら色のついた半透明。明るい背景の前でも色が見える）。tip = b 側の太さの割合（0 に近いほど先がとがる）
+        /// </summary>
+        public void Beam(Vector3 a, Vector3 b, Color color, float width0, float width1, float life, float fadePow = 1f, bool add = true, float tip = 1f)
         {
             Vector3 half = (b - a) * 0.5f;
             if (half.sqrMagnitude < 1e-8f) return;
             P p = new P
             {
                 Pos = a + half, Vel = half * 1.06f, Life = life, Size0 = width0, Size1 = width1, Col = WorkHdr(color),
-                Sprite = PaintBrushes.SP_BEAM, Mode = Mode.Beam, Add = true, FadePow = fadePow,
+                Sprite = PaintBrushes.SP_BEAM, Mode = Mode.Beam, Add = add, FadePow = fadePow, Stretch = tip,
             }; // 絵は両はしがうすいので、少し長くしてつなぎ目を重ねる。絵の線は四角の高さの 1/4 ほどなので、太さは見た目の 4 倍で渡す
             Add(p);
         }
@@ -374,7 +386,8 @@ namespace ChalkDuel.Game.View
                             float sl = side.magnitude;
                             ax = p.Vel;
                             ay = (sl > 1e-5f ? side / sl : right) * s;
-                            break;
+                            (p.Add ? add : alpha).Taper(p.Pos, ax, ay, p.Stretch, spriteUv[p.Sprite], c);
+                            continue;
                         }
                         case Mode.Flat:
                         {

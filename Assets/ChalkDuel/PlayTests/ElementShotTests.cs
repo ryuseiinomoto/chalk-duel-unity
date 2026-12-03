@@ -130,7 +130,7 @@ namespace ChalkDuel.PlayTests
                 root.Elem.Burst(el, p2 + Vector3.up * 1.1f - dir * 0.35f, dir, p2, 1, true, 1f);
                 int burst = root.Impact.Count - before;
                 Assert.Greater(burst, 20, "はじけの粒が少なすぎる: " + el);
-                Assert.Less(burst, 200, "はじけの粒が多すぎる（重くなる）: " + el);
+                Assert.Less(burst, 250, "はじけの粒が多すぎる（重くなる）: " + el);
                 Assert.AreEqual(1, root.Elem.LingerCount, "体に残っていない: " + el);
                 // 同じ相手にもう一度：体に残るものは増えない
                 root.Elem.Burst(el, p2 + Vector3.up * 1.1f - dir * 0.35f, dir, p2, 1, false, 1f);
@@ -142,9 +142,14 @@ namespace ChalkDuel.PlayTests
                 Camera near = ViewCam(p2 + Vector3.up * 1.6f - dir * 4.5f + Vector3.Cross(Vector3.up, dir) * 2.2f, p2 + Vector3.up * 1.3f, 50f);
                 Save(near, "2" + k + "-element-burst-near-" + Elements.Id(el));
                 Object.Destroy(near.gameObject);
-                // 自分の剣（持っているだけで属性が分かるか）。粒がたまるまで少し待つ
+                // 自分の剣（持っているだけで属性が分かるか）。ラウンドのはじめの無敵（点滅で消える）が終わって、粒がたまるまで待つ
+                long swordLimit = root.Match.StepCount + 60 * 5;
+                while (root.Match.P1.Inv > 0f && root.Match.StepCount < swordLimit) yield return null;
                 yield return WaitSteps(root, 30);
-                Camera sword = ViewCam(p1 + Vector3.up * 1.5f + dir * 3.2f + Vector3.Cross(Vector3.up, dir) * 1.6f, p1 + Vector3.up * 1.2f, 45f);
+                p1 = new Vector3(root.Match.P1.Pos.x, root.Match.P1.Pos.y, root.Match.P1.Pos.z);
+                float yaw = root.Match.P1.Yaw;
+                Vector3 front = new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw));
+                Camera sword = ViewCam(p1 + Vector3.up * 1.5f + front * 3.2f + Vector3.Cross(Vector3.up, front) * 1.6f, p1 + Vector3.up * 1.2f, 45f);
                 Save(sword, "2" + k + "-element-sword-" + Elements.Id(el));
                 Object.Destroy(sword.gameObject);
                 Debug.Log("[ChalkDuel] element test: " + Elements.Id(el) + " burst=" + burst + " fx=" + root.Impact.Count);

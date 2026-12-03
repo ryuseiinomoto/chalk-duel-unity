@@ -18,7 +18,7 @@ namespace ChalkDuel.Game.View
         /// <summary>振っている間に1秒で出す粒のまとまりの数（炎・氷・雷）</summary>
         private const float TRAIL_RATE_FIRE = 130f, TRAIL_RATE_ICE = 100f, TRAIL_RATE_THUNDER = 70f;
         /// <summary>持っているだけの間（振っていない）に、刃から1秒で出す数。剣を見れば属性が分かるように</summary>
-        private const float IDLE_RATE_FIRE = 26f, IDLE_RATE_ICE = 16f, IDLE_RATE_THUNDER = 12f;
+        private const float IDLE_RATE_FIRE = 45f, IDLE_RATE_ICE = 32f, IDLE_RATE_THUNDER = 24f;
         /// <summary>体に残っている間に1秒で出す数</summary>
         private const float LINGER_RATE_FIRE = 42f, LINGER_RATE_ICE = 30f, LINGER_RATE_THUNDER = 24f;
         /// <summary>体に残る秒（しめの一撃は FINISH_K 倍）</summary>
@@ -100,7 +100,9 @@ namespace ChalkDuel.Game.View
             {
                 Vector3 p = Vector3.Lerp(a, b, i / (float)segs);
                 if (i < segs) p += RandDir() * jitter;
-                fx.Beam(prev, p, color, width0, width1, life);
+                // 色のついた半透明の線（明るい背景でも黄色く見える）の上に、光る細い線
+                fx.Beam(prev, p, new Color(1f, 0.78f, 0.05f, 0.9f), width0 * 1.3f, width1 * 1.3f, life, 1f, false);
+                fx.Beam(prev, p, color, width0 * 0.7f, width1 * 0.7f, life);
                 prev = p;
             }
         }
@@ -112,6 +114,19 @@ namespace ChalkDuel.Game.View
         {
             Color c = Chance(0.5f) ? new Color(1f, 0.32f, 0.04f, 0.85f) : new Color(1f, 0.55f, 0.08f, 0.8f);
             fx.Emit(PaintBrushes.SP_PUFF, false, p, v, c, size, size * 0.25f, life, -3f, 2.5f, 0f, Rand(0f, 6.28f), Rand(-3f, 3f), 0.8f);
+        }
+
+        /// <summary>氷のとげ1本（a が根元、b が先）。色のついた半透明の体（先がとがる）と、細い光の芯。しばらく形を保ってから消える</summary>
+        private void Shard(Vector3 a, Vector3 b, float width, float life)
+        {
+            fx.Beam(a, b, new Color(0.25f, 0.62f, 1f, 0.9f), width, width * 0.8f, life, 3f, false, 0.05f);
+            fx.Beam(a, b, new Color(0.7f, 0.92f, 1f, 0.8f), width * 0.45f, width * 0.3f, life, 3f, true, 0.05f);
+        }
+
+        /// <summary>色のついた半透明の氷のつぶ（明るい背景の前でも水色に見える）</summary>
+        private void Frost(Vector3 p, Vector3 v, float size, float life)
+        {
+            fx.Emit(PaintBrushes.SP_STAR, false, p, v, new Color(0.3f, 0.7f, 1f, 0.95f), size, size * 0.2f, life, 2.5f, 2f, 0f, Rand(0f, 6.28f), Rand(-4f, 4f));
         }
 
         // ================= 毎コマ =================
@@ -189,9 +204,10 @@ namespace ChalkDuel.Game.View
                 case Element.Fire:
                     // 立ちのぼる火（色のついた半透明の火＋光。足し算の光だけだと、明るい教室では白くうすく見える）
                     Flame(p, v * 0.15f + Vector3.up * Rand(0.6f, 1.8f) + RandDir() * 0.4f, Rand(0.3f, 0.48f), Rand(0.25f, 0.42f));
-                    fx.Emit(PaintBrushes.SP_GLOW, true, p, v * 0.15f + Vector3.up * Rand(0.6f, 1.8f) + RandDir() * 0.4f, Lit(core, 2.2f),
-                        Rand(0.3f, 0.46f), 0.04f, Rand(0.22f, 0.4f), -2.5f, 2.5f, 0f, 0f, 0f, 1.3f);
-                    if (Chance(0.3f)) fx.Emit(PaintBrushes.SP_GLOW, true, p, v * 0.15f, Lit(hot, 1.8f), 0.16f, 0.02f, 0.15f);
+                    if (Chance(0.4f))
+                        fx.Emit(PaintBrushes.SP_GLOW, true, p, v * 0.15f + Vector3.up * Rand(0.6f, 1.8f) + RandDir() * 0.4f, Lit(core, 1.1f),
+                            Rand(0.25f, 0.4f), 0.04f, Rand(0.22f, 0.4f), -2.5f, 2.5f, 0f, 0f, 0f, 1.3f);
+                    
                     // 火の粉
                     if (Chance(0.35f))
                         fx.Emit(PaintBrushes.SP_SPARK, true, p, v * 0.3f + RandDir() * 1.8f + Vector3.up * 1.5f, Lit(hot, 1.6f),
@@ -203,9 +219,10 @@ namespace ChalkDuel.Game.View
                     break;
                 case Element.Ice:
                     // 氷の結晶（きらめいて、ゆっくり落ちる）
-                    fx.Emit(PaintBrushes.SP_STAR, true, p, v * 0.1f + RandDir() * 0.6f, Lit(hot, 2f),
-                        Rand(0.24f, 0.42f), 0.03f, Rand(0.3f, 0.55f), 2.5f, 2f, 0f, Rand(0f, 6.28f), Rand(-4f, 4f));
-                    if (Chance(0.5f)) fx.Emit(PaintBrushes.SP_GLOW, true, p, v * 0.1f, Lit(core, 1.8f), 0.4f, 0.08f, 0.25f);
+                    Frost(p, v * 0.1f + RandDir() * 0.6f, Rand(0.3f, 0.5f), Rand(0.35f, 0.6f));
+                    fx.Emit(PaintBrushes.SP_STAR, true, p, v * 0.1f + RandDir() * 0.6f, Lit(hot, 1.2f),
+                        Rand(0.2f, 0.34f), 0.03f, Rand(0.3f, 0.55f), 2.5f, 2f, 0f, Rand(0f, 6.28f), Rand(-4f, 4f));
+                    if (Chance(0.3f)) fx.Emit(PaintBrushes.SP_GLOW, true, p, v * 0.1f, Lit(core, 1f), 0.35f, 0.08f, 0.25f);
                     // 冷たいきり（下へしずむ）
                     if (Chance(0.3f))
                         fx.Emit(PaintBrushes.SP_PUFF, false, p, RandDir() * 0.3f + Vector3.down * 0.3f, Lit(haze, 1f, 0.5f),
@@ -217,13 +234,13 @@ namespace ChalkDuel.Game.View
                     break;
                 case Element.Thunder:
                     // 刃からのびる小さな放電
-                    Arc(p, p + RandDir() * Rand(0.35f, 0.8f), 3, 0.12f, Lit(hot, 2.8f), 0.7f, 0.16f, Rand(0.05f, 0.1f));
+                    Arc(p, p + RandDir() * Rand(0.4f, 0.9f), 3, 0.12f, Lit(hot, 1.6f), 0.7f, 0.16f, Rand(0.06f, 0.12f));
                     if (Chance(0.5f))
                         fx.Emit(PaintBrushes.SP_SPARK, true, p, RandDir() * Rand(3f, 7f), Lit(core, 1.8f),
                             0.05f, 0.02f, Rand(0.08f, 0.2f), 4f, 3f, 0.05f);
                     if (Chance(0.2f)) fx.Emit(PaintBrushes.SP_GLOW, true, p, Vector3.zero, Lit(core, 1.3f), 0.35f, 0.1f, 0.08f);
                     // 刃そのものを走る光
-                    if (Chance(0.15f)) Arc(b, t, 3, 0.08f, Lit(hot, 2f), 0.4f, 0.12f, 0.06f);
+                    if (Chance(0.3f)) Arc(b, t, 3, 0.08f, Lit(hot, 1.5f), 0.5f, 0.14f, 0.08f);
                     break;
             }
         }
@@ -237,8 +254,9 @@ namespace ChalkDuel.Game.View
             {
                 case Element.Fire:
                     Flame(p, Vector3.up * Rand(1f, 2.4f) + RandDir() * 0.3f, Rand(0.4f, 0.65f), Rand(0.3f, 0.5f));
-                    fx.Emit(PaintBrushes.SP_GLOW, true, p, Vector3.up * Rand(1f, 2.4f) + RandDir() * 0.3f, Lit(core, 2f),
-                        Rand(0.35f, 0.55f), 0.05f, Rand(0.25f, 0.45f), -2.5f, 2f, 0f, 0f, 0f, 1.3f);
+                    if (Chance(0.3f))
+                        fx.Emit(PaintBrushes.SP_GLOW, true, p, Vector3.up * Rand(1f, 2.4f) + RandDir() * 0.3f, Lit(core, 1.1f),
+                            Rand(0.3f, 0.45f), 0.05f, Rand(0.25f, 0.45f), -2.5f, 2f, 0f, 0f, 0f, 1.3f);
                     if (Chance(0.3f))
                         fx.Emit(PaintBrushes.SP_SPARK, true, p, RandDir() * 1.5f + Vector3.up * 2f, Lit(hot, 1.6f),
                             0.05f, 0.02f, Rand(0.4f, 0.7f), -1.5f, 1.5f, 0.03f);
@@ -252,7 +270,7 @@ namespace ChalkDuel.Game.View
                     break;
                 case Element.Thunder:
                     Arc(p, feet + Vector3.up * Rand(0.3f, 1.9f) + RandFlat() * (ViewConfig.BODY_R * Rand(0.6f, 1.1f)), 3, 0.15f,
-                        Lit(hot, 2.2f), 0.45f, 0.12f, Rand(0.04f, 0.09f));
+                        Lit(hot, 1.5f), 0.6f, 0.14f, Rand(0.06f, 0.12f));
                     if (Chance(0.5f))
                         fx.Emit(PaintBrushes.SP_SPARK, true, p, RandDir() * Rand(3f, 6f), Lit(core, 1.8f),
                             0.05f, 0.02f, Rand(0.08f, 0.2f), 4f, 3f, 0.05f);
@@ -294,16 +312,16 @@ namespace ChalkDuel.Game.View
             {
                 case Element.Fire:
                 {
-                    fx.Flash(hit, core, 3.4f * k, 0.2f);
-                    int flames = Mathf.RoundToInt(10f * k);
+                    fx.Flash(hit, core, 1.5f * k, 0.14f);
+                    int flames = Mathf.RoundToInt(16f * k);
                     for (int i = 0; i < flames; i++)
                     {
-                        Vector3 fv = dir * Rand(1f, 4f) + RandDir() * 2.5f + Vector3.up * Rand(1f, 3f);
-                        Flame(hit + RandDir() * 0.2f, fv, Rand(0.7f, 1.2f) * k, Rand(0.35f, 0.6f));
-                        fx.Emit(PaintBrushes.SP_GLOW, true, hit + RandDir() * 0.15f, fv, Lit(core, 2.4f), Rand(0.6f, 1f) * k, 0.06f, Rand(0.3f, 0.55f), -4f, 3f, 0f, 0f, 0f, 1.3f);
+                        Vector3 fv = dir * Rand(1f, 4f) + RandDir() * 2.5f + Vector3.up * Rand(2f, 5f);
+                        Flame(hit + RandDir() * 0.3f, fv, Rand(0.6f, 1.1f) * k, Rand(0.4f, 0.7f));
+                        if (i % 3 == 0) fx.Emit(PaintBrushes.SP_GLOW, true, hit + RandDir() * 0.15f, fv, Lit(core, 1.1f), Rand(0.4f, 0.7f) * k, 0.06f, Rand(0.3f, 0.5f), -4f, 3f, 0f, 0f, 0f, 1.3f);
                     }
-                    for (int i = 0; i < 5; i++)
-                        fx.Emit(PaintBrushes.SP_GLOW, true, hit, RandDir() * 1.5f, Lit(hot, 3f), 0.9f * k, 0.15f, 0.18f);
+                    for (int i = 0; i < 2; i++)
+                        fx.Emit(PaintBrushes.SP_GLOW, true, hit, RandDir() * 1.5f, Lit(hot, 1.4f), 0.6f * k, 0.15f, 0.16f);
                     int embers = Mathf.RoundToInt(16f * k);
                     for (int i = 0; i < embers; i++)
                         fx.Emit(PaintBrushes.SP_SPARK, true, hit, (dir + RandDir() * 0.9f).normalized * Rand(3f, 9f) + Vector3.up * 2f,
@@ -313,7 +331,7 @@ namespace ChalkDuel.Game.View
                             0.5f, 1.4f, Rand(0.6f, 1f), -0.8f, 2f, 0f, Rand(0f, 6.28f), Rand(-1.5f, 1.5f), 1.4f);
                     if (finisher)
                     {
-                        fx.Shockwave(ground, core, 4f, 0.4f);
+                        fx.Shockwave(ground, core, 2.8f, 0.4f);
                         cam.Flash(core, 0.14f);
                     }
                     linger = LINGER_FIRE;
@@ -321,25 +339,27 @@ namespace ChalkDuel.Game.View
                 }
                 case Element.Ice:
                 {
-                    fx.Flash(hit, core, 3f * k, 0.18f);
+                    fx.Flash(hit, core, 1.3f * k, 0.12f);
                     // 当たった点から生える氷のとげ
                     int spikes = Mathf.RoundToInt(7f * k);
                     for (int i = 0; i < spikes; i++)
                     {
                         Vector3 d = (dir * 0.6f + RandDir()).normalized;
-                        Vector3 a = hit - d * 0.1f, b = hit + d * Rand(0.8f, 1.6f) * k;
+                        Vector3 a = hit - d * 0.1f, b = hit + d * Rand(0.6f, 1.2f) * k;
                         float life = Rand(0.4f, 0.65f);
-                        fx.Beam(a, b, Lit(core, 1.8f), 1.5f, 0.4f, life, 2f);
-                        fx.Beam(a, b, Lit(hot, 2.6f), 0.8f, 0.16f, life, 2f);
+                        Shard(a, b, 1.3f, life);
                     }
                     int stars = Mathf.RoundToInt(14f * k);
                     for (int i = 0; i < stars; i++)
-                        fx.Emit(PaintBrushes.SP_STAR, true, hit, (dir * 0.5f + RandDir()).normalized * Rand(2f, 7f), Lit(hot, 1.5f),
+                    {
+                        if (i % 2 == 0) Frost(hit, (dir * 0.5f + RandDir()).normalized * Rand(2f, 6f), Rand(0.3f, 0.55f), Rand(0.4f, 0.7f));
+                        else fx.Emit(PaintBrushes.SP_STAR, true, hit, (dir * 0.5f + RandDir()).normalized * Rand(2f, 7f), Lit(hot, 1.5f),
                             Rand(0.2f, 0.4f), 0.04f, Rand(0.35f, 0.7f), 8f, 2f, 0f, Rand(0f, 6.28f), Rand(-5f, 5f));
+                    }
                     for (int i = 0; i < 5; i++)
                         fx.Emit(PaintBrushes.SP_PUFF, false, hit + RandDir() * 0.3f, RandDir() * 0.8f, Lit(haze, 1f, 0.55f),
                             0.6f, 1.7f, Rand(0.6f, 1f), 0.4f, 3f, 0f, Rand(0f, 6.28f), Rand(-1f, 1f), 1.4f);
-                    fx.Shockwave(ground, hot, 2.6f * k, 0.5f);
+                    fx.Shockwave(ground, core, 2.2f * k, 0.5f);
                     if (finisher)
                     {
                         // 足元から立つ氷の柱
@@ -349,8 +369,7 @@ namespace ChalkDuel.Game.View
                             Vector3 a = ground + o * Rand(0.5f, 0.9f);
                             Vector3 b = a + Vector3.up * Rand(0.7f, 1.4f) + o * 0.35f;
                             float life = Rand(0.5f, 0.8f);
-                            fx.Beam(a, b, Lit(core, 1.8f), 1.6f, 0.4f, life, 2f);
-                            fx.Beam(a, b, Lit(hot, 2.6f), 0.9f, 0.18f, life, 2f);
+                            Shard(a, b, 1.5f, life);
                         }
                         cam.Flash(core, 0.12f);
                     }
@@ -359,21 +378,21 @@ namespace ChalkDuel.Game.View
                 }
                 case Element.Thunder:
                 {
-                    fx.Flash(hit, hot, 3.6f * k, 0.16f);
+                    fx.Flash(hit, core, 1.6f * k, 0.12f);
                     // 空から当たった点へ落ちる稲妻（太い芯と、ずれた細い線）と、床へぬける線
                     Vector3 top = hit + Vector3.up * 7f + RandFlat() * 1.5f;
-                    Arc(top, hit, 7, 0.45f, Lit(hot, 3f), 2.4f * k, 0.4f, 0.16f);
-                    Arc(top, hit, 7, 0.6f, Lit(core, 2f), 1.2f, 0.2f, 0.24f);
-                    Arc(hit, ground, 3, 0.3f, Lit(hot, 2f), 1f, 0.2f, 0.12f);
+                    Arc(top, hit, 7, 0.45f, Lit(hot, 1.6f), 1.8f * k, 0.4f, 0.16f);
+                    Arc(top, hit, 7, 0.6f, Lit(core, 1.2f), 0.9f, 0.2f, 0.24f);
+                    Arc(hit, ground, 3, 0.3f, Lit(hot, 1.4f), 1f, 0.2f, 0.12f);
                     int arcs = Mathf.RoundToInt(5f * k);
                     for (int i = 0; i < arcs; i++)
-                        Arc(hit, hit + RandDir() * Rand(0.9f, 1.9f), 3, 0.25f, Lit(hot, 2.6f), 1.1f, 0.2f, Rand(0.1f, 0.2f));
+                        Arc(hit, hit + RandDir() * Rand(0.9f, 1.9f), 3, 0.25f, Lit(hot, 1.5f), 1.1f, 0.2f, Rand(0.1f, 0.2f));
                     int sparks = Mathf.RoundToInt(20f * k);
                     for (int i = 0; i < sparks; i++)
                         fx.Emit(PaintBrushes.SP_SPARK, true, hit, RandDir() * Rand(6f, 14f), Lit(core, 1.8f),
                             0.06f, 0.02f, Rand(0.1f, 0.25f), 6f, 3f, 0.05f);
-                    fx.Shockwave(ground, core, 3f * k, 0.3f);
-                    cam.Flash(hot, finisher ? 0.2f : 0.08f);
+                    fx.Shockwave(ground, core, 2f * k, 0.3f);
+                    cam.Flash(hot, finisher ? 0.14f : 0.05f);
                     linger = LINGER_THUNDER;
                     break;
                 }
