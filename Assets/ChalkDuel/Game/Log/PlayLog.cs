@@ -659,6 +659,10 @@ namespace ChalkDuel.Game.Log
                             // 剣士の斬り（コンボの何段目か）・弓使いのはたき。自分も CPU も
                             WriteAttack(s, e.Who, e.Kind == HitKind.Bash ? "bash" : "slash" + ((int)e.Value + 1));
                             break;
+                        case SimEventType.Dash:
+                            // ダッシュが出た（自分のぶんだけ。2026-12-03 設計の指示：ダッシュ攻撃の決まりを決める前に数える）
+                            if (e.Who == 0 && !s.CpuP1) WriteDash(s);
+                            break;
                         case SimEventType.Shot:
                             // 空中のチョーク弾・矢（チョーク砲は Cast で書く）
                             if (e.Kind == HitKind.Air || e.Kind == HitKind.Arrow) WriteAttack(s, e.Who, KindName(e.Kind));
@@ -1370,6 +1374,19 @@ namespace ChalkDuel.Game.Log
             j.Prop("move", name);
             j.PropNull("stage");
             WriteSt(true, Snap(who));
+            End();
+        }
+
+        /// <summary>
+        /// 自分のダッシュが出た。src はタッチの画面なら "stick"（左のスティックのはじき。タッチではほかにダッシュの出し方はない）、
+        /// それ以外は "key"（キーボード）
+        /// </summary>
+        private void WriteDash(Sim s)
+        {
+            Begin("dash");
+            j.Prop("who", "player");
+            j.Prop("src", InputReader.TouchUI ? "stick" : "key");
+            WriteSt(true, Snap(0));
             End();
         }
 

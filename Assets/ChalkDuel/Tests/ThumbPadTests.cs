@@ -282,6 +282,7 @@ namespace ChalkDuel.Tests
             Assert.AreEqual(PadEvent.Tilt, Up(P(60f, 0f)), "はじきの速さを上げると、同じ速さでも なでる");
             cfg.Reset();
             Assert.AreEqual(PadConfig.FLICK_SPEED, cfg.FlickSpeed);
+            Assert.AreEqual(1400f, PadConfig.FLICK_SPEED, "2026-12-03 に 650 から（強攻撃が出なかったため）");
         }
 
         [Test]

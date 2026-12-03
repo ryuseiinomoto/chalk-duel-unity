@@ -10,7 +10,7 @@ namespace ChalkDuel.Core
     public sealed class PadConfig
     {
         // ---- はじめの値 ----
-        public const float FLICK_SPEED = 650f;
+        public const float FLICK_SPEED = 1400f; // 2026-12-03 に 650 から（iPhone のログで、ゆっくりなでた指もスマッシュになっていたため。docs/thumb-pad-design.md）
         public const float TAP_DIST = 14f;
         public const float TAP_TIME = 0.30f;
         public const float HOLD_TIME = 0.30f;
