@@ -143,14 +143,17 @@ namespace ChalkDuel.Game.View
         public const float MANGA_WHITE = 0.5f;
         /// <summary>これより暗いと黒（べた）</summary>
         public const float MANGA_BLACK = 0.07f;
-        /// <summary>この鮮やかさ（0〜1）より上で、色合いがチームの色に近いと色を残す</summary>
-        public const float MANGA_KEEP_SAT = 0.35f;
+        /// <summary>
+        /// 色合いがチームの色に近く、この鮮やかさ（0〜1）より上なら色を残す（自分＝黄色・相手＝ピンク）。
+        /// 黄色は、日に照らされた黒板の緑（カーキ色）を拾わないように高め。ピンクはうすい塗料も拾うように低め
+        /// </summary>
+        public const float MANGA_KEEP_SAT_P1 = 0.44f, MANGA_KEEP_SAT_P2 = 0.2f;
         /// <summary>この明るさより上でないと色を残さない（暗い色は墨にする）</summary>
         public const float MANGA_KEEP_VAL = 0.35f;
-        /// <summary>残した色の明るい段・暗い段（元の色を明るさ 1 にそろえてから掛ける）と、その境め</summary>
+        /// <summary>残した色の明るい段・暗い段（チームの色に掛ける）と、その境め（元の色の明るさ）</summary>
         public const float MANGA_COLOR_HI = 0.95f, MANGA_COLOR_LO = 0.6f, MANGA_COLOR_SPLIT = 0.62f;
-        /// <summary>残す色合いのはば（色相 0〜1 の片側。0.035 ≒ 13 度）。広げると木やレンガのオレンジまで残る</summary>
-        public const float MANGA_HUE_WIDTH = 0.035f;
+        /// <summary>残す色合いのはば（色相 0〜1 の片側。0.028 ≒ 10 度）。広げると木やレンガのオレンジまで残る</summary>
+        public const float MANGA_HUE_WIDTH = 0.028f;
         /// <summary>紙の色・墨の色</summary>
         public const uint MANGA_PAPER = 0xf7f5ef, MANGA_INK = 0x121214;
     }

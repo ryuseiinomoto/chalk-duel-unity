@@ -22,11 +22,13 @@ Shader "ChalkDuel/MangaLook"
 
             float4 _MangaPx;    // 1/幅, 1/高さ, 幅, 高さ（ピクセル）
             float4 _MangaDot;   // 網点の間かく(px), 線の太さ(px), 線になる奥行きの差, 網点の丸の大きさの倍率
-            float4 _MangaTone;  // これより明るいと白, これより暗いと黒, 色を残す鮮やかさ, 色を残す明るさ
+            float4 _MangaTone;  // これより明るいと白, これより暗いと黒, （未使用）, 色を残す明るさ
             float4 _MangaPaper; // 紙の色（リニア）
             float4 _MangaInk;   // 墨の色（リニア）
             float4 _MangaColor; // 色の明るい段, 暗い段, 段の境め, 残す色合いのはば（0〜1 の色相で、片側）
-            float4 _MangaHue;   // 残す色合い（0〜1 の色相）: 自分の色, 相手の色, （未使用）, （未使用）
+            float4 _MangaHue;   // 残す色合い（0〜1 の色相）: 自分の色, 相手の色, 自分の色を残す鮮やかさ, 相手の色を残す鮮やかさ
+            float4 _MangaTeam1; // 残すときに塗る色（sRGB）: 自分の色
+            float4 _MangaTeam2; // 相手の色
 
             // 色相（0〜1）
             half Hue(half3 c, half mx, half mn)
@@ -77,11 +79,14 @@ Shader "ChalkDuel/MangaLook"
 
                 // ---- 色を残す（2 段の平たい色）----
                 // チームの色（と、それに近い色合い）だけ残す。木やレンガのオレンジ・茶色は残さない
+                // 鮮やかさの下限はチームごと（黄色は黒板の緑が日に照らされたカーキ色と近いので高め、ピンクはうすい塗料も拾う）。
+                // 残すところは、うすくても元のチームの色（鮮やかなまま）で塗る
                 half h = Hue(c, mx, mn);
-                half near = max(HueNear(h, _MangaHue.x, _MangaColor.w), HueNear(h, _MangaHue.y, _MangaColor.w));
-                half keep = near * smoothstep(_MangaTone.z, _MangaTone.z + 0.12, sat) * smoothstep(_MangaTone.w, _MangaTone.w + 0.1, mx);
-                half3 hue = c / max(mx, 1e-3);
-                half3 flat = hue * (mx > _MangaColor.z ? _MangaColor.x : _MangaColor.y);
+                half k1 = HueNear(h, _MangaHue.x, _MangaColor.w) * smoothstep(_MangaHue.z, _MangaHue.z + 0.1, sat);
+                half k2 = HueNear(h, _MangaHue.y, _MangaColor.w) * smoothstep(_MangaHue.w, _MangaHue.w + 0.1, sat);
+                half keep = max(k1, k2) * smoothstep(_MangaTone.w, _MangaTone.w + 0.1, mx);
+                half3 team = k1 >= k2 ? _MangaTeam1.rgb : _MangaTeam2.rgb;
+                half3 flat = team * (mx > _MangaColor.z ? _MangaColor.x : _MangaColor.y);
                 o = lerp(o, flat, keep);
 
                 // ---- 線（奥行きの 2 回の差）----

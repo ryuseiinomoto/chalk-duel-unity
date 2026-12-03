@@ -91,6 +91,8 @@ namespace ChalkDuel.Game.View
             private static readonly int InkId = Shader.PropertyToID("_MangaInk");
             private static readonly int ColorId = Shader.PropertyToID("_MangaColor");
             private static readonly int HueId = Shader.PropertyToID("_MangaHue");
+            private static readonly int Team1Id = Shader.PropertyToID("_MangaTeam1");
+            private static readonly int Team2Id = Shader.PropertyToID("_MangaTeam2");
 
             private readonly Material mat;
 
@@ -135,11 +137,13 @@ namespace ChalkDuel.Game.View
                 float line = Mathf.Max(1f, h * FxConfig.MANGA_LINE_PER_PX);
                 mat.SetVector(PxId, new Vector4(1f / w, 1f / h, w, h));
                 mat.SetVector(DotId, new Vector4(cell, line, FxConfig.MANGA_EDGE, FxConfig.MANGA_DOT_SIZE));
-                mat.SetVector(ToneId, new Vector4(FxConfig.MANGA_WHITE, FxConfig.MANGA_BLACK, FxConfig.MANGA_KEEP_SAT, FxConfig.MANGA_KEEP_VAL));
+                mat.SetVector(ToneId, new Vector4(FxConfig.MANGA_WHITE, FxConfig.MANGA_BLACK, 0f, FxConfig.MANGA_KEEP_VAL));
                 mat.SetVector(ColorId, new Vector4(FxConfig.MANGA_COLOR_HI, FxConfig.MANGA_COLOR_LO, FxConfig.MANGA_COLOR_SPLIT, FxConfig.MANGA_HUE_WIDTH));
-                mat.SetVector(HueId, new Vector4(HueOf(ViewConfig.C_P1), HueOf(ViewConfig.C_P2), 0f, 0f));
-                mat.SetColor(PaperId, Prim.Hex(FxConfig.MANGA_PAPER).linear);
-                mat.SetColor(InkId, Prim.Hex(FxConfig.MANGA_INK).linear);
+                mat.SetVector(HueId, new Vector4(HueOf(ViewConfig.C_P1), HueOf(ViewConfig.C_P2), FxConfig.MANGA_KEEP_SAT_P1, FxConfig.MANGA_KEEP_SAT_P2));
+                mat.SetVector(Team1Id, (Vector4)Prim.Hex(ViewConfig.C_P1)); // sRGB のまま（シェーダーが sRGB で計算する）
+                mat.SetVector(Team2Id, (Vector4)Prim.Hex(ViewConfig.C_P2));
+                mat.SetVector(PaperId, (Vector4)Prim.Hex(FxConfig.MANGA_PAPER).linear); // SetColor は色を勝手にリニアへ直すので、SetVector で渡す
+                mat.SetVector(InkId, (Vector4)Prim.Hex(FxConfig.MANGA_INK).linear);
 
                 using (IRasterRenderGraphBuilder b = rg.AddRasterRenderPass<PassData>("ChalkDuel.Manga", out PassData pd, profilingSampler))
                 {
