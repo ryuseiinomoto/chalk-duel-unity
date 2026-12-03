@@ -85,7 +85,11 @@ namespace ChalkDuel.PlayTests
             if (!oldLock) root.CamRig.SetLockOn(true);
 
             root.SetChara(CharaId.Ken);
-            if (practice) root.StartPractice();
+            if (practice)
+            {
+                root.StartPractice();
+                root.PracticeCfg.Dummy = DummyMode.Stand; // 入ったときは「相手なし」なので、相手を立たせて試す
+            }
             else root.StartMatch(0);
             float until = Time.realtimeSinceStartup + 10f;
             while (Sim.RoundTimer > 0f && Time.realtimeSinceStartup < until) yield return null;
@@ -360,10 +364,10 @@ namespace ChalkDuel.PlayTests
             Assert.Greater(PadToast.Count, toasts);
             Assert.Greater(Sim.P1.Swing + Sim.P1.AtkCd, 0f, "弱を振った");
 
-            // 連打中に置いた指は、長く押していても長押し（気ため）にならず、離したらタップ
+            // 連打中に置いた指は、HoldTime をこえても MashTapMax（0.45 秒）までは長押し（気ため）にならず、離したらタップ（10.H）
             Send(2, TouchPhase.Began, PadPos, Now());
-            yield return new WaitForSecondsRealtime(PadConfig.HOLD_TIME + 0.2f);
-            Assert.AreNotEqual(PadPhase.Hold, root.Reader.PadPhase, "連打中は長押しにしない");
+            yield return new WaitForSecondsRealtime(PadConfig.HOLD_TIME + 0.08f);
+            Assert.AreNotEqual(PadPhase.Hold, root.Reader.PadPhase, "連打中は MashTapMax まで長押しにしない");
             Assert.IsFalse(Sim.P1.Charging);
             toasts = PadToast.Count;
             Send(2, TouchPhase.Ended, PadPos, Now());

@@ -16,7 +16,7 @@ namespace ChalkDuel.Game.Ui
     /// </summary>
     public sealed class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, Weapon, SetElement, ToggleAim, ToggleLook, Resume, Quit, Again, Title, Menu, Mode1, Mode2, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset, Practice, PracticeKi, PracticeDummy, ToggleControl }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, Weapon, SetElement, ToggleAim, ToggleLook, Resume, Quit, Again, Title, Menu, Mode1, Mode2, ToggleLockOn, ToggleHaptics, TuneOpen, TuneClose, TuneReset, Practice, PracticeKi, PracticeDummy, ToggleControl, HomeSettingsOpen, HomeSettingsClose }
 
         private enum BtnKind { Main, Row, Opt }
 
@@ -243,12 +243,31 @@ namespace ChalkDuel.Game.Ui
         /// <summary>CSS の clamp(min px, vh, max px) を画面のピクセルに</summary>
         private float Vh(float min, float vh, float max) { return Mathf.Clamp(cssH * vh / 100f, min, max) * px; }
 
+        /// <summary>「調整」を開く（開発用の入口 GameRoot.OpenDevScreen から）</summary>
+        public void OpenTune() { tuneOpen = true; }
+
+        /// <summary>タッチのときは、ボタンの高さを 44pt 以上にする（指で押せる大きさ。2026-12-03 開始画面の収まり）</summary>
+        private float TouchMin(float h) { return InputReader.TouchUI ? Mathf.Max(h, P(44f)) : h; }
+
+        /// <summary>セーフエリアのよけ幅（左・右・上・下。画面のピクセル）。Draw のはじめに決める</summary>
+        private float safeL, safeR, safeT, safeB;
+        /// <summary>セーフエリアの幅・高さ</summary>
+        private float SafeW { get { return SW - safeL - safeR; } }
+        private float SafeH { get { return SH - safeT - safeB; } }
+
         public void Draw()
         {
             if (st == null) st = new ChalkStyle();
             paint = Event.current.type == EventType.Repaint;
             SW = Screen.width;
             SH = Screen.height;
+            // セーフエリア（切り欠き・ホームバーをよけた所）。左上が原点のピクセルにした、上下左右のよけ幅（2026-12-03 開始画面の収まり）
+            Rect sa = Screen.safeArea;
+            if (sa.width <= 0f || sa.height <= 0f) sa = new Rect(0f, 0f, SW, SH);
+            safeL = Mathf.Clamp(sa.xMin, 0f, SW * 0.25f);
+            safeR = Mathf.Clamp(SW - sa.xMax, 0f, SW * 0.25f);
+            safeT = Mathf.Clamp(SH - sa.yMax, 0f, SH * 0.25f);
+            safeB = Mathf.Clamp(sa.yMin, 0f, SH * 0.25f);
             px = ChalkStyle.CssPx();
             cssW = SW / px;
             cssH = SH / px;
@@ -263,7 +282,9 @@ namespace ChalkDuel.Game.Ui
                 OnFrame(sim);
             }
 
-            if (root.State != AppState.Play || !root.Paused)
+            if (root.State != AppState.Title) homeSettings = false;
+            bool settingsShown = (root.State == AppState.Play && root.Paused) || (root.State == AppState.Title && homeSettings);
+            if (!settingsShown)
             {
                 tuneOpen = false;
                 tuneDrag = -1;
@@ -276,7 +297,7 @@ namespace ChalkDuel.Game.Ui
             if (!InputReader.Available && paint)
             {
                 Txt("Input System が使えへん：Project Settings > Player > Active Input Handling を「Input System Package (New)」か「Both」にしてな",
-                    SW / 2f, SH - S(40f), S(14f), cP2, TextAnchor.MiddleCenter);
+                    SW / 2f, SH - safeB - S(40f), S(14f), cP2, TextAnchor.MiddleCenter);
             }
 
             // ボタンの結果は描き終えてから反映する（描いている途中で画面が変わると IMGUI のならびがくずれるため）
@@ -314,6 +335,15 @@ namespace ChalkDuel.Game.Ui
                     break;
                 case UiAction.TuneReset: PadSettings.ResetAll(); break;
                 case UiAction.ToggleControl: root.ToggleControlMode(); break;
+                case UiAction.HomeSettingsOpen:
+                    homeSettings = true;
+                    titleScroll = 0f;
+                    break;
+                case UiAction.HomeSettingsClose:
+                    homeSettings = false;
+                    titleScroll = 0f;
+                    PadSettings.Save();
+                    break;
             }
         }
 
@@ -572,18 +602,21 @@ namespace ChalkDuel.Game.Ui
             bool touch = InputReader.TouchUI;
             if (paint)
             {
-                float pad = P(ViewConfig.HUD_PAD), bw = P(Mathf.Min(cssW * ViewConfig.HUD_BAR_W_RATIO, ViewConfig.HUD_BAR_W_MAX));
+                // 左右は切り欠きをよけ、上はセーフエリアの上から（2026-12-03 開始画面の収まり）
+                float pad0 = P(ViewConfig.HUD_PAD), pad = safeL + pad0, padR = safeR + pad0, top = safeT;
+                float bw = P(Mathf.Min(SafeW / px * ViewConfig.HUD_BAR_W_RATIO, ViewConfig.HUD_BAR_W_MAX));
                 float kw = bw * ViewConfig.HUD_KI_W;
                 Vector2 o1 = Shake(0), o2 = Shake(1);
-                Txt(HudName(p), pad + o1.x, S(22f) + o1.y, S(20f), cP1, TextAnchor.MiddleLeft);
-                Txt(sim.Practice != null ? "れんしゅう" : cpuNames[Mathf.Clamp(sim.Difficulty, 0, 2)], SW - pad + o2.x, S(22f) + o2.y, S(20f), cP2, TextAnchor.MiddleRight);
-                HpBar(pad + o1.x, S(38f) + o1.y, bw, S(16f), p, 0, cP1, false);
-                HpBar(SW - pad - bw + o2.x, S(38f) + o2.y, bw, S(16f), c, 1, cP2, true);
-                Bar(pad, S(60f), kw, S(8f), p.Ki / Rules.KI_MAX, p.Ki >= Rules.SKILL_COST ? cShield : cDim, false);
-                Bar(SW - pad - kw, S(60f), kw, S(8f), c.Ki / Rules.KI_MAX, c.Ki >= Rules.SKILL_COST ? cShield : cDim, true);
+                Txt(HudName(p), pad + o1.x, top + S(22f) + o1.y, S(20f), cP1, TextAnchor.MiddleLeft);
+                Txt(sim.Practice != null ? "れんしゅう" : cpuNames[Mathf.Clamp(sim.Difficulty, 0, 2)], SW - padR + o2.x, top + S(22f) + o2.y, S(20f), cP2, TextAnchor.MiddleRight);
+                HpBar(pad + o1.x, top + S(38f) + o1.y, bw, S(16f), p, 0, cP1, false);
+                bool foe = !sim.FoeAbsent; // 練習の相手なし：相手の体力と気は出さない
+                if (foe) HpBar(SW - padR - bw + o2.x, top + S(38f) + o2.y, bw, S(16f), c, 1, cP2, true);
+                Bar(pad, top + S(60f), kw, S(8f), p.Ki / Rules.KI_MAX, p.Ki >= Rules.SKILL_COST ? cShield : cDim, false);
+                if (foe) Bar(SW - padR - kw, top + S(60f), kw, S(8f), c.Ki / Rules.KI_MAX, c.Ki >= Rules.SKILL_COST ? cShield : cDim, true);
                 // 気 50 のしるし（JS と同じく自分のバーだけ）
-                Fill(new Rect(pad + kw * (Rules.SKILL_COST / Rules.KI_MAX), S(57f), P(2f), S(14f)), cChalk);
-                Txt("気", pad + kw + P(8f), S(64f), S(14f), cChalk, TextAnchor.MiddleLeft);
+                Fill(new Rect(pad + kw * (Rules.SKILL_COST / Rules.KI_MAX), top + S(57f), P(2f), S(14f)), cChalk);
+                Txt("気", pad + kw + P(8f), top + S(64f), S(14f), cChalk, TextAnchor.MiddleLeft);
                 for (int i = 0; i < Rules.WIN_POINTS && sim.Practice == null; i++)
                 {
                     DrawStar(0, i, i < sim.Score[0], SW / 2f - S(40f) - i * S(26f), cP1);
@@ -607,6 +640,8 @@ namespace ChalkDuel.Game.Ui
                     if (p.Ko && !sim.RoundOver)
                         Txt("やられた… なかまにまかせるで！", SW / 2f, SH * 0.3f, S(22f), cP2, TextAnchor.MiddleCenter);
                 }
+                // 持っている間の操作のしるし（練習でも試合でも。2026-12-03）
+                if (p.Holding) Txt(HoldHint, SW / 2f, S(92f), S(15f), cChalk, TextAnchor.MiddleCenter);
 
                 // 自分が当たったとき、画面のふちを赤く（見た目だけ）
                 float et = now - hitT[0];
@@ -633,7 +668,7 @@ namespace ChalkDuel.Game.Ui
                 // 照準の点（JS: if (!touchUI) arc(SW/2, SH/2, 2.5)）
                 if (!touch) DrawCrosshair();
                 if (!touch && !InputReader.IsLocked)
-                    Txt("クリックでマウス操作（Escでメニュー）　Q押しながら描く", SW / 2f, SH - P(22f), S(14f), cDim, TextAnchor.MiddleCenter);
+                    Txt("クリックでマウス操作（Escでメニュー）　Q押しながら描く", SW / 2f, SH - safeB - P(22f), S(14f), cDim, TextAnchor.MiddleCenter);
 
                 DrawRoundBanner(sim);
                 DrawPadToast();
@@ -717,9 +752,8 @@ namespace ChalkDuel.Game.Ui
             if (root.State != AppState.Play) return;
             float fsz = Vw(11f, 1.5f, 15f);
             float w = st.Width(MenuBtnText, fsz, true) + P(12f * 2f + 2f * 2f); // padding: 4px 12px、border 2px
-            float h = fsz * LineNormal + P(4f * 2f + 2f * 2f);
-            float safeTop = Mathf.Max(0f, SH - Screen.safeArea.yMax); // env(safe-area-inset-top)
-            Rect r = new Rect(SW / 2f - w / 2f, safeTop + Vh(52f, 9f, 84f), w, h);
+            float h = TouchMin(fsz * LineNormal + P(4f * 2f + 2f * 2f)); // タッチでは 44pt 以上
+            Rect r = new Rect(SW / 2f - w / 2f, safeT + Vh(52f, 9f, 84f), w, h);
             if (root.Paused) return;
             menuRect = r;
             menuFrame = Time.frameCount;
@@ -883,7 +917,7 @@ namespace ChalkDuel.Game.Ui
         private void DrawCommands(Fighter p, float pad, bool touch, float yShift)
         {
             float fs = touch ? Mathf.Max(P(9f), S(10f)) : Mathf.Max(P(11f), S(13f));
-            float lh = fs * 1.55f, x0 = pad, y0 = S(84f) + yShift;
+            float lh = fs * 1.55f, x0 = pad, y0 = safeT + S(84f) + yShift;
             bool canSkill = p.Ki >= Rules.SKILL_COST, canBig = p.Ki >= Rules.BIG_JUMP_COST;
             if (!root.ShowCmd)
             {
@@ -976,7 +1010,7 @@ namespace ChalkDuel.Game.Ui
         /// <summary>.how の幅（max-width: 900px、overlay の padding 16px）</summary>
         private float HowWidth()
         {
-            return P(Mathf.Min(cssW - OverlayPad * 2f, 900f));
+            return P(Mathf.Min(SafeW / px - OverlayPad * 2f, 900f));
         }
 
         /// <summary>.how の文字（行の高さ 1.7、折り返す）。高さを返す。draw = false ならはかるだけ</summary>
@@ -1000,14 +1034,15 @@ namespace ChalkDuel.Game.Ui
         /// </summary>
         private float ColumnTop(float contentH, bool scroll)
         {
+            // セーフエリアの中に収める（2026-12-03 開始画面の収まり）
             float pad = P(OverlayPad);
-            float avail = SH - pad * 2f;
+            float avail = SafeH - pad * 2f;
             if (contentH <= avail)
             {
                 titleScroll = 0f;
-                return (SH - contentH) / 2f;
+                return safeT + (SafeH - contentH) / 2f;
             }
-            if (!scroll) return pad;
+            if (!scroll) return safeT + pad;
             Event ev = Event.current;
             float max = contentH - avail;
             if (ev.type == EventType.ScrollWheel)
@@ -1020,15 +1055,85 @@ namespace ChalkDuel.Game.Ui
                 titleScroll -= ev.delta.y;
             }
             titleScroll = Mathf.Clamp(titleScroll, 0f, max);
-            return pad - titleScroll;
+            return safeT + pad - titleScroll;
         }
 
         private void DrawTitle()
         {
             Overlay();
+            if (homeSettings)
+            {
+                // ホームの「設定」：エイム補助・ロックオン・振動・調整（オーナーの指示 2026-12-03）
+                if (tuneOpen)
+                {
+                    float th = TuneColumn(0f, false);
+                    TuneColumn(ColumnTop(th, true), true);
+                }
+                else
+                {
+                    float sh = HomeSettingsColumn(0f, false);
+                    HomeSettingsColumn(ColumnTop(sh, true), true);
+                }
+                return;
+            }
+            // セーフエリアに入りきらないときは、まず題字を小さくする（半分まで）。それでも入らなければ上下にずらせる
+            titleShrink = 1f;
             float h = TitleColumn(0f, false);
+            float avail = SafeH - P(OverlayPad) * 2f;
+            if (h > avail)
+            {
+                float tf = Vw(44f, 9f, 110f);
+                titleShrink = Mathf.Max(0.5f, 1f - (h - avail) / tf);
+                h = TitleColumn(0f, false);
+            }
             TitleColumn(ColumnTop(h, true), true);
+            HomeSettingsCorner();
         }
+
+        /// <summary>
+        /// ホームの右上の「設定」ボタン（エイム補助・ロックオン・振動・調整をまとめた画面を開く）。
+        /// タイトルの列の下に置くと横持ちの iPhone では流さないと見えないので、セーフエリアの右上の角に置いて、流しても動かさない
+        /// </summary>
+        private void HomeSettingsCorner()
+        {
+            const string T = "設定";
+            float of = Vw(13f, 1.8f, 18f), oh = TouchMin(of * LineNormal + P(6f * 2f + 2f * 2f));
+            float w = st.Width(T, of, true) + P(14f * 2f + 2f * 2f);
+            float pad = P(OverlayPad);
+            Rect r = new Rect(SW - safeR - pad - w, safeT + pad, w, oh);
+            if (Btn(r, T, of, BtnKind.Opt, false)) action = UiAction.HomeSettingsOpen;
+        }
+
+        /// <summary>ホームの「設定」を開いているか</summary>
+        private bool homeSettings;
+
+        /// <summary>開発用：ホームの「設定」を開く（シミュレータで撮るため）</summary>
+        public void OpenHomeSettings() { homeSettings = true; }
+
+        /// <summary>ホームの「設定」の画面。y から下へならべて、全体の高さを返す</summary>
+        private float HomeSettingsColumn(float y0, bool draw)
+        {
+            float gap = P(OverlayGap), y = y0;
+            float sf = Vw(18f, 3f, 36f);
+            if (draw) SpacedTxt(GlyphsOf("せってい"), SW / 2f, y + sf * LineNormal / 2f, sf, cP1, 0.2f);
+            y += sf * LineNormal + gap;
+            y += AimButton(y, draw);
+            if (InputReader.TouchUI) y += gap + LockOnButton(y, draw);
+            y += gap + HapticsButton(y, draw);
+            y += gap + OptButton(y, "調整（技パッド・ロックオン・テンポ）", false, UiAction.TuneOpen, draw);
+            y += gap;
+            float bf = Vw(18f, 2.6f, 28f), bh = TouchMin(bf * LineNormal + P(10f * 2f + 3f * 2f));
+            if (draw)
+            {
+                float w = st.Width("もどる", bf, true) + P(26f * 2f + 3f * 2f);
+                if (Btn(new Rect(SW / 2f - w / 2f, y, w, bh), "もどる", bf, BtnKind.Main, false)) action = UiAction.HomeSettingsClose;
+            }
+            y += bh;
+            return y - y0;
+        }
+
+        /// <summary>題字（「チョーク決闘」）の大きさにかける数（画面が低いとき 1 より小さくする）</summary>
+        private float titleShrink = 1f;
 
         /// <summary>タイトル（HTML: #titleScreen）。y から下へならべて、全体の高さを返す</summary>
         private float TitleColumn(float y0, bool draw)
@@ -1036,7 +1141,7 @@ namespace ChalkDuel.Game.Ui
             float gap = P(OverlayGap), cx = SW / 2f, y = y0;
 
             // .title（clamp(44px, 9vw, 110px)、太字、letter-spacing 0.04em、line-height 1）
-            float tf = Vw(44f, 9f, 110f);
+            float tf = Vw(44f, 9f, 110f) * titleShrink;
             if (draw) SpacedTxt(TitleGlyphs, cx, y + tf / 2f, tf, cChalk, 0.04f);
             y += tf + gap;
 
@@ -1055,18 +1160,32 @@ namespace ChalkDuel.Game.Ui
                 recordText = RecordText(wins, true);
             }
             y += HowBlock(recordText, y, hf, 0.88f, draw) + gap;
-            for (int i = 0; i < How.Length; i++) y += HowBlock(How[i], y, hf, 0.88f, draw);
+            // タッチの端末では、キーボード・マウスの行（How[1] から）を出さず、スマホの行だけにする（画面の収まり。10.F）
+            int howN = InputReader.TouchUI ? 1 : How.Length;
+            for (int i = 0; i < howN; i++) y += HowBlock(How[i], y, hf, 0.88f, draw);
             if (InputReader.TouchUI) y += HowBlock(PadSettings.Mode == ControlMode.Button ? HowTouchBtn : HowTouch, y, hf, 0.88f, draw);
             y += gap;
 
-            // 難しさ（押すと始まる）。button: clamp(18px, 2.6vw, 28px)、padding 10px 26px、border 3px
-            float bf = Vw(18f, 2.6f, 28f), bh = bf * LineNormal + P(10f * 2f + 3f * 2f);
+            // 遊び方を選ぶ（ホーム。オーナーの指示 2026-12-03「ここで一人でするかどうかを決めたい」）
+            // 1 行目：ひとりで練習（相手なしで始まる）。2 行目：CPU と試合（強さを押すと始まる）
+            float bf = Vw(18f, 2.6f, 28f), bh = TouchMin(bf * LineNormal + P(10f * 2f + 3f * 2f));
+            if (draw)
+            {
+                float w = st.Width(PracticeLabel, bf, true) + P(26f * 2f + 3f * 2f);
+                if (Btn(new Rect(cx - w / 2f, y, w, bh), PracticeLabel, bf, BtnKind.Main, false)) action = UiAction.Practice;
+            }
+            y += bh + gap;
+            const string VsLabel = "CPU と試合";
+            float vl = P(16f);
             if (draw)
             {
                 string[] diff = AiTable.DIFFICULTY_NAMES;
-                float total = gap * (diff.Length - 1);
+                float lw = st.Width(VsLabel, vl, true);
+                float total = gap * diff.Length + lw;
                 for (int i = 0; i < diff.Length; i++) total += st.Width(diff[i], bf, true) + P(26f * 2f + 3f * 2f);
                 float x = cx - total / 2f;
+                Txt(VsLabel, x, y + bh / 2f, vl, new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft);
+                x += lw + gap;
                 for (int i = 0; i < diff.Length; i++)
                 {
                     float w = st.Width(diff[i], bf, true) + P(26f * 2f + 3f * 2f);
@@ -1077,8 +1196,6 @@ namespace ChalkDuel.Game.Ui
             }
             y += bh + gap;
 
-            // 練習モード（JS にない）。相手は動かない
-            y += OptButton(y, PracticeLabel, false, UiAction.Practice, draw) + gap;
             if (InputReader.TouchUI) y += ControlButton(y, draw) + gap;
 
             // キャラ（#charaRow：ラベル 16px、ボタンの字 0.8em = 12.8px、選んだものは opacity 1 と黄色の outline）
@@ -1173,11 +1290,7 @@ namespace ChalkDuel.Game.Ui
             // #verNote（opacity 0.5、11px）
             float vf = P(11f);
             if (draw) Txt(VerNote, cx, y + vf * LineHow / 2f, vf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.5f), TextAnchor.MiddleCenter, false);
-            y += vf * LineHow + gap;
-
-            // エイム補助（.optBtn）
-            y += AimButton(y, draw);
-            if (InputReader.TouchUI) y += gap + LockOnButton(y, draw);
+            y += vf * LineHow;
             return y - y0;
         }
 
@@ -1314,7 +1427,7 @@ namespace ChalkDuel.Game.Ui
         /// <summary>エイム補助のボタン（.optBtn：clamp(13px, 1.8vw, 18px)、点線 2px、丸い端、padding 6px 14px）。高さを返す</summary>
         private float AimButton(float y, bool draw)
         {
-            float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
+            float of = Vw(13f, 1.8f, 18f), oh = TouchMin(of * LineNormal + P(6f * 2f + 2f * 2f));
             if (draw)
             {
                 bool on = root.CamRig.AimAssist;
@@ -1324,7 +1437,7 @@ namespace ChalkDuel.Game.Ui
                 string t2 = manga ? LookManga : LookPlain;
                 float pad = P(14f * 2f + 2f * 2f), g = P(10f);
                 float w = st.Width(t, of, true) + pad, w2 = st.Width(t2, of, true) + pad;
-                float x = SW / 2f - (w + g + w2) / 2f;
+                float x = OptCx - (w + g + w2) / 2f;
                 if (Btn(new Rect(x, y, w, oh), t, of, BtnKind.Opt, on)) action = UiAction.ToggleAim;
                 if (Btn(new Rect(x + w + g, y, w2, oh), t2, of, BtnKind.Opt, manga)) action = UiAction.ToggleLook;
             }
@@ -1334,18 +1447,18 @@ namespace ChalkDuel.Game.Ui
         /// <summary>ロックオンのボタン（エイム補助と同じ形）。スマホで遊ぶときだけ効く。高さを返す</summary>
         private float LockOnButton(float y, bool draw)
         {
-            float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
+            float of = Vw(13f, 1.8f, 18f), oh = TouchMin(of * LineNormal + P(6f * 2f + 2f * 2f));
             if (draw)
             {
                 bool on = root.CamRig.LockOn;
                 string t = on ? LockOnOn : LockOnOff;
                 float w = st.Width(t, of, true) + P(14f * 2f + 2f * 2f);
-                if (Btn(new Rect(SW / 2f - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = UiAction.ToggleLockOn;
+                if (Btn(new Rect(OptCx - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = UiAction.ToggleLockOn;
             }
             return oh;
         }
 
-        private const string PracticeLabel = "れんしゅう（サンドバッグ：相手は動かず倒れない）";
+        private const string PracticeLabel = "れんしゅう（ひとり）";
         private const string ControlBtn = "スマホの操作：ボタン", ControlGesture = "スマホの操作：ジェスチャー";
 
         /// <summary>スマホの右手の操作（ボタン／ジェスチャー）の切りかえ。高さを返す</summary>
@@ -1354,34 +1467,36 @@ namespace ChalkDuel.Game.Ui
             bool b = PadSettings.Mode == ControlMode.Button;
             return OptButton(y, b ? ControlBtn : ControlGesture, b, UiAction.ToggleControl, draw);
         }
+        /// <summary>持っている間に出す操作のしるし</summary>
+        public const string HoldHint = "タップ：攻撃　スティックを戻して倒す：投げ";
 
         /// <summary>エイム補助と同じ形のボタン1つ。高さを返す</summary>
         private float OptButton(float y, string t, bool on, UiAction a, bool draw)
         {
-            float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
+            float of = Vw(13f, 1.8f, 18f), oh = TouchMin(of * LineNormal + P(6f * 2f + 2f * 2f));
             if (draw)
             {
                 float w = st.Width(t, of, true) + P(14f * 2f + 2f * 2f);
-                if (Btn(new Rect(SW / 2f - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = a;
+                if (Btn(new Rect(OptCx - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = a;
             }
             return oh;
         }
 
         private static string DummyLabel(DummyMode m)
         {
-            return m == DummyMode.Shield ? "相手：まるのシールドを張りつづける" : m == DummyMode.Charge ? "相手：ためつづける" : "相手：立っているだけ";
+            return m == DummyMode.None ? "相手：なし" : m == DummyMode.Shield ? "相手：まるのシールドを張りつづける" : m == DummyMode.Charge ? "相手：ためつづける" : "相手：立っているだけ";
         }
 
         /// <summary>振動の ON/OFF（ための段が上がったときの振動。iPhone だけ効く）。高さを返す</summary>
         private float HapticsButton(float y, bool draw)
         {
-            float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
+            float of = Vw(13f, 1.8f, 18f), oh = TouchMin(of * LineNormal + P(6f * 2f + 2f * 2f));
             if (draw)
             {
                 bool on = ChalkDuel.Game.Feel.Haptics.Enabled;
                 string t = on ? HapticsOn : HapticsOff;
                 float w = st.Width(t, of, true) + P(14f * 2f + 2f * 2f);
-                if (Btn(new Rect(SW / 2f - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = UiAction.ToggleHaptics;
+                if (Btn(new Rect(OptCx - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = UiAction.ToggleHaptics;
             }
             return oh;
         }
@@ -1405,13 +1520,28 @@ namespace ChalkDuel.Game.Ui
             Overlay();
             if (tuneOpen)
             {
+                // 行が多くてセーフエリアに入りきらないときは、たてに流せる（スライダーを動かしている間は流さない）
                 float th = TuneColumn(0f, false);
                 TuneColumn(ColumnTop(th, true), true); // 画面に入らないときは、ドラッグで送れる（iPhone の横持ちでは入らない）
                 return;
             }
+            // 入りきらないときは、オプションのボタンを左右 2 列にする（横持ちのスマホ。10.F）。それでも入らなければ、たてに流せる
+            menuTwoCols = false;
             float h = MenuColumn(0f, false);
+            if (h > SafeH - P(OverlayPad) * 2f && SafeW > P(700f))
+            {
+                menuTwoCols = true;
+                h = MenuColumn(0f, false);
+            }
             MenuColumn(ColumnTop(h, true), true);
+            optCx = -1f;
         }
+
+        /// <summary>メニューのオプションのボタンを 2 列にならべるか（DrawMenu が決める）</summary>
+        private bool menuTwoCols;
+        /// <summary>オプションのボタンのまん中の x（負ならまん中 SW / 2）</summary>
+        private float optCx = -1f;
+        private float OptCx { get { return optCx < 0f ? SW / 2f : optCx; } }
 
         /// <summary>
         /// 「調整」（技パッドの分け目とロックオンの速さ。docs/thumb-pad-design.md）。
@@ -1421,25 +1551,67 @@ namespace ChalkDuel.Game.Ui
         {
             float gap = P(OverlayGap) * 0.7f, y = y0;
             float sf = Vw(18f, 3f, 36f);
-            if (draw) Txt("調整", SW / 2f, y + sf * LineNormal / 2f, sf, cP1, TextAnchor.MiddleCenter);
-            y += sf * LineNormal + gap;
-            float lf = Vw(12f, 1.7f, 18f), rowH = Mathf.Max(lf * 2.2f, P(34f));
-            float colW = Mathf.Min(SW - P(32f), P(560f)), x0 = SW / 2f - colW / 2f;
+            // 指で押すので、－・＋の高さは 44pt 以上（タッチのとき）
+            float lf = Vw(12f, 1.7f, 18f), rowH = Mathf.Max(lf * 2.2f, P(InputReader.TouchUI ? 44f : 34f));
+            // 横に広い画面（スマホの横持ち）では 2 列にならべる
+            int n = PadSettings.Items.Length;
+            float rowStep = rowH + gap * 0.6f;
+            int cols = n * rowStep > SafeH - P(OverlayPad) * 2f - sf * 3f && SafeW > P(700f) ? 2 : 1;
+            // 2 列のときは「もどる」「はじめにもどす」を題の左右に置く（下に置くとセーフエリアから出るため。10.F）
+            bool headBtns = cols >= 2;
+            float headH = headBtns ? TouchMin(sf * LineNormal) : sf * LineNormal;
+            float availRows = SafeH - P(OverlayPad) * 2f - headH - gap;
+            float minStep = TouchMin(0f) + P(2f);
+            // 2 列でも 44pt の行が入りきらない（横持ちの iPhone）ときは 3 列にして、スライダーをやめて －・＋だけにする
+            if (cols == 2 && (n + 1) / 2 * minStep > availRows) cols = 3;
+            int perCol = (n + cols - 1) / cols;
+            float colGap = P(24f);
+            float colW = cols == 1 ? Mathf.Min(SafeW - P(32f), P(560f)) : Mathf.Min((SafeW - P(32f) - colGap * (cols - 1)) / cols, P(520f));
+            float allW = cols * colW + (cols - 1) * colGap;
             float labelW = colW * 0.42f, btnW = rowH, trackW = colW - labelW - btnW * 2f - P(16f);
+            if (headBtns && perCol * rowStep > availRows)
+            {
+                // 下がはみ出すときは、行の間をつめる（行の高さは 44pt より小さくしない）
+                rowStep = Mathf.Max(minStep, availRows / perCol);
+                rowH = Mathf.Min(rowH, rowStep - P(2f));
+                btnW = rowH;
+                trackW = colW - labelW - btnW * 2f - P(16f);
+            }
+            bool slider = cols < 3;
+            if (!slider)
+            {
+                labelW = colW - btnW * 2f - P(12f);
+                trackW = 0f;
+            }
+            if (draw) Txt("調整", SW / 2f, y + headH / 2f, sf, cP1, TextAnchor.MiddleCenter);
+            if (draw && headBtns)
+            {
+                float wa = st.Width("もどる", lf, true) + P(26f * 2f + 3f * 2f), wb = st.Width("はじめにもどす", lf, true) + P(26f * 2f + 3f * 2f);
+                float xl = SW / 2f - allW / 2f, xr = SW / 2f + allW / 2f - wb;
+                if (Btn(new Rect(xl, y, wa, headH), "もどる", lf, BtnKind.Main, false)) action = UiAction.TuneClose;
+                if (Btn(new Rect(xr, y, wb, headH), "はじめにもどす", lf, BtnKind.Main, false)) action = UiAction.TuneReset;
+            }
+            y += headH + gap;
+            float yTop = y;
             Event ev = Event.current;
             if (ev.type == EventType.MouseUp || ev.rawType == EventType.MouseUp) tuneDrag = -1;
-            for (int i = 0; i < PadSettings.Items.Length; i++)
+            for (int i = 0; i < n; i++)
             {
                 PadSettings.Item it = PadSettings.Items[i];
                 float v = it.Get();
+                int col = i / perCol;
+                float x0 = SW / 2f - allW / 2f + col * (colW + colGap);
+                y = yTop + (i % perCol) * rowStep;
                 if (draw)
                 {
                     string vt = it.Step < 0.1f ? v.ToString("0.00") : it.Step < 1f ? v.ToString("0.0") : v.ToString("0");
-                    Txt(it.Label, x0, y + rowH * 0.32f, lf, cChalk, TextAnchor.MiddleLeft);
+                    // 名前が長くてスライダーにかかるときは、字を小さくする
+                    float nw = st.Width(it.Label, lf, true), nf = nw > labelW - P(8f) ? lf * (labelW - P(8f)) / nw : lf;
+                    Txt(it.Label, x0, y + rowH * 0.32f, nf, cChalk, TextAnchor.MiddleLeft);
                     Txt(vt + " " + it.Unit, x0, y + rowH * 0.75f, lf * 0.85f, cP1, TextAnchor.MiddleLeft, false);
                     Rect tr = new Rect(x0 + labelW, y, trackW, rowH);
                     // スライダー（押した所・ドラッグした所の値にする）
-                    bool down = ev.type == EventType.MouseDown && tr.Contains(ev.mousePosition);
+                    bool down = slider && ev.type == EventType.MouseDown && tr.Contains(ev.mousePosition);
                     if (down) tuneDrag = i;
                     if (down || (tuneDrag == i && ev.type == EventType.MouseDrag))
                     {
@@ -1447,7 +1619,7 @@ namespace ChalkDuel.Game.Ui
                         PadSettings.SetValue(it, Mathf.Lerp(it.Min, it.Max, k));
                         ev.Use();
                     }
-                    if (paint)
+                    if (paint && slider)
                     {
                         float ty = tr.center.y, th = P(4f);
                         Fill(new Rect(tr.x, ty - th / 2f, tr.width, th), new Color(cChalk.r, cChalk.g, cChalk.b, 0.35f));
@@ -1461,9 +1633,9 @@ namespace ChalkDuel.Game.Ui
                     if (Btn(new Rect(bx, y + P(2f), btnW - P(2f), rowH - P(4f)), "－", lf, BtnKind.Main, false)) PadSettings.SetValue(it, it.Get() - it.Step);
                     if (Btn(new Rect(bx + btnW + P(4f), y + P(2f), btnW - P(2f), rowH - P(4f)), "＋", lf, BtnKind.Main, false)) PadSettings.SetValue(it, it.Get() + it.Step);
                 }
-                y += rowH + gap * 0.6f;
             }
-            y += gap;
+            y = yTop + perCol * rowStep + gap;
+            if (headBtns) return y - y0;
             int hit = Buttons2("もどる", "はじめにもどす", y, draw, out float bh);
             if (hit == 0) action = UiAction.TuneClose;
             else if (hit == 1) action = UiAction.TuneReset;
@@ -1479,28 +1651,42 @@ namespace ChalkDuel.Game.Ui
             if (draw) SpacedTxt(MenuGlyphs, SW / 2f, y + sf * LineNormal / 2f, sf, cP1, 0.2f);
             y += sf * LineNormal + gap;
             y += HowBlock("ゲームは止まってるで", y, Vw(12f, 1.7f, 18f), 0.88f, draw) + gap;
-            int hit = Buttons2("つづける", "やめてタイトルへ", y, draw, out float bh);
+            // 練習からは「タイトルへ」（試合・強さ・キャラ選びはタイトルにある）。試合からは今までどおり
+            bool practiceMenu = root.Match != null && root.Match.Practice != null;
+            int hit = Buttons2("つづける", practiceMenu ? "タイトルへ（試合・キャラ）" : "やめてタイトルへ", y, draw, out float bh);
             if (hit == 0) action = UiAction.Resume;
             else if (hit == 1) action = UiAction.Quit;
             y += bh + gap;
+            // 2 列のときは、左にエイム補助・ロックオン・振動、右に練習の 2 つと「調整」
+            float colOff = Mathf.Min(SafeW / 4f, P(260f));
+            optCx = menuTwoCols ? SW / 2f - colOff : -1f;
+            float yCol = y;
             y += AimButton(y, draw);
             y += gap + ControlButton(y, draw);
             y += gap + LockOnButton(y, draw);
             y += gap + HapticsButton(y, draw);
+            float yLeft = y;
+            if (menuTwoCols)
+            {
+                optCx = SW / 2f + colOff;
+                y = yCol - gap;
+            }
             if (root.Match != null && root.Match.Practice != null)
             {
                 // 練習モードだけ
                 y += gap + OptButton(y, root.PracticeCfg.KeepKi ? "気：減らさない" : "気：ふつう", root.PracticeCfg.KeepKi, UiAction.PracticeKi, draw);
-                y += gap + OptButton(y, DummyLabel(root.PracticeCfg.Dummy), root.PracticeCfg.Dummy != DummyMode.Stand, UiAction.PracticeDummy, draw);
+                y += gap + OptButton(y, DummyLabel(root.PracticeCfg.Dummy), root.PracticeCfg.Dummy != DummyMode.None, UiAction.PracticeDummy, draw);
             }
-            float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
+            float of = Vw(13f, 1.8f, 18f), oh = TouchMin(of * LineNormal + P(6f * 2f + 2f * 2f));
             if (draw)
             {
                 const string t = "調整（技パッド・ダッシュ・ロックオン）";
                 float w = st.Width(t, of, true) + P(14f * 2f + 2f * 2f);
-                if (Btn(new Rect(SW / 2f - w / 2f, y + gap, w, oh), t, of, BtnKind.Opt, false)) action = UiAction.TuneOpen;
+                if (Btn(new Rect(OptCx - w / 2f, y + gap, w, oh), t, of, BtnKind.Opt, false)) action = UiAction.TuneOpen;
             }
             y += gap + oh;
+            optCx = -1f;
+            if (menuTwoCols) y = Mathf.Max(y, yLeft);
             return y - y0;
         }
 
@@ -1508,7 +1694,7 @@ namespace ChalkDuel.Game.Ui
         {
             Overlay();
             float h = ResultColumn(sim, 0f, false);
-            ResultColumn(sim, ColumnTop(h, false), true);
+            ResultColumn(sim, ColumnTop(h, true), true); // 入りきらないときは、たてに流せる
         }
 
         /// <summary>結果（HTML: #resultScreen）。見た目だけ足したもの：大きな文字が大きいところから縮んで止まる、点数があとから出る</summary>

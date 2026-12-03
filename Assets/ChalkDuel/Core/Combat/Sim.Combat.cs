@@ -82,7 +82,7 @@ namespace ChalkDuel.Core
                 bool inReach = dG < Rules.SLASH_REACH + sword.ReachAdd && da < Rules.SLASH_ANGLE && M.Abs(g.Pos.y - f.Pos.y) < Rules.MELEE_DY;
                 if (inReach)
                 {
-                    float dmg = Rules.SLASH_DMG[f.Combo] * sword.DmgMul;
+                    float dmg = (PadRules ? Rules.PAD_SLASH_DMG[f.Combo] : Rules.SLASH_DMG[f.Combo]) * sword.DmgMul; // 技パッドの決まりでは弱攻撃の見返りを下げる
                     float kbs = f.Combo == 2 ? Rules.SLASH_KB_FINISH : Rules.SLASH_KB;
                     Vec3 kb = new Vec3(M.Sin(f.Yaw) * kbs, f.Combo == 2 ? Rules.SLASH_UP_FINISH : 0f, M.Cos(f.Yaw) * kbs);
                     Damage(g.Id, f.Id, dmg, true, kb, HitKind.Slash);
@@ -102,6 +102,8 @@ namespace ChalkDuel.Core
             Fighter src = srcId >= 0 ? Fighters[srcId] : null;
             // NOTE: MatchOver は JS にない（JS は試合が終わると update が止まるので、ここまで来ない）。外から呼ばれたとき用
             if (t.Ko || RoundOver || MatchOver) return false;
+            // 練習の相手なし（JS にない）：いない相手には当たらないし、いない相手からも当たらない。何も知らせない
+            if (IsAbsent(t) || (src != null && IsAbsent(src))) return false;
             // NOTE: ranged-character-spec.md は「起き上がりの無敵中の相手には（矢が）当たらない」と書くが、
             //       JS に起き上がりの無敵はない（無敵はラウンドはじめの inv 1.2 秒だけ）。JS に合わせる
             if (t.Inv > 0f || t.DashT > 0f)
@@ -112,6 +114,21 @@ namespace ChalkDuel.Core
                 b.Kind = kind;
                 b.Reason = t.DashT > 0f ? BlockReason.Dash : BlockReason.Invincible;
                 Emit(b);
+                return false;
+            }
+            if (t.SmashMove != GroundMove.None && t.ArmorLeft > 0 && IsArmorHit(kind, src))
+            {
+                // スマッシュの振りかぶり・ための間のアーマー（JS にない。スマッシュは技パッドからしか出ないので、JS と同じ動きは変わらない）：
+                // 弱い当たりをはじめの SMASH_ARMOR_HITS 回まで無いものにする。ダメージ 0、ひるみなし、ためは続く、当てた側の気も増えない
+                t.ArmorLeft--;
+                SimEvent b = SimEvent.Make(SimEventType.Blocked, t.Id, t.Pos);
+                b.Other = srcId;
+                b.Value = dmg;
+                b.Kind = kind;
+                b.Reason = BlockReason.Armor;
+                b.Count = t.ArmorLeft;
+                Emit(b);
+                Popup(t, "こらえた", PopupColor.Chalk, 22f);
                 return false;
             }
             if (t.Shield > 0f && !IsGrabKind(kind)) // つかみ攻撃・投げはシールドに止められない（JS にない）
@@ -125,6 +142,7 @@ namespace ChalkDuel.Core
                 Popup(t, "ガード", PopupColor.Shield, 22f);
                 return false;
             }
+            bool intoCharge = t.SmashMove != GroundMove.None; // ログ用（ための間に当てられた）
             t.Hp -= dmg;
             t.Stun = Rules.HIT_STUN;
             t.Flash = Rules.HIT_FLASH;
@@ -141,11 +159,18 @@ namespace ChalkDuel.Core
                 }
             }
             HitStop = Rules.HIT_STOP;
-            if (src != null) src.Ki = M.Min(Rules.KI_MAX, src.Ki + Rules.KI_ON_HIT);
+            if (src != null)
+            {
+                // 技パッドの決まりでは、斬りで増える気を減らす（1・2 段目 +3、3 段目 +6。ほかは +10 のまま）
+                float gain = PadRules && kind == HitKind.Slash ? Rules.PAD_SLASH_KI[src.Combo < 0 ? 0 : src.Combo > 2 ? 2 : src.Combo] : Rules.KI_ON_HIT;
+                src.Ki = M.Min(Rules.KI_MAX, src.Ki + gain);
+            }
             SimEvent h = SimEvent.Make(SimEventType.Hit, t.Id, t.Pos);
             h.Other = srcId;
             h.Value = dmg;
             h.Kind = kind;
+            h.IntoCharge = intoCharge;
+            if (src != null && kind == HitKind.Smash) h.Count = src.LastMoveStage;
             Emit(h);
             GrabOnDamaged(t); // 持っている側が攻撃を受けたら、つかみは終わる（JS にない）
             if (Practice != null)
@@ -160,6 +185,16 @@ namespace ChalkDuel.Core
                 KnockOut(t, srcId);
             }
             return true;
+        }
+
+        /// <summary>
+        /// スマッシュのアーマーではじける弱い当たりか：剣士の斬りの 1・2 段目、弓使いのはたき、空中のチョーク弾、矢。
+        /// 斬りの 3 段目・強攻撃・スマッシュ・ダッシュ攻撃・描く技・いなずま・大ジャンプの着地・つかみ攻撃・投げは、はじけない
+        /// </summary>
+        private static bool IsArmorHit(HitKind kind, Fighter src)
+        {
+            if (kind == HitKind.Slash) return src == null || src.Combo != 2;
+            return kind == HitKind.Bash || kind == HitKind.Air || kind == HitKind.Arrow;
         }
 
         /// <summary>

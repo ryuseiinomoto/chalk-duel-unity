@@ -57,6 +57,12 @@ namespace ChalkDuel.Tests
             return f;
         }
 
+        /// <summary>スマッシュの振りかぶりが終わるまで進める（指はもう離している）</summary>
+        private void Windup()
+        {
+            Steps(Rules.SMASH_WINDUP_FRAMES, FrameInput.Idle);
+        }
+
         private static FrameInput Hold(int stage = 0)
         {
             FrameInput f = new FrameInput();
@@ -90,7 +96,8 @@ namespace ChalkDuel.Tests
         public void Move_FiresAndHits(GroundMove m)
         {
             float hp0 = sim.P2.Hp;
-            Step(In(m)); // SmashHold なし → ためずにすぐ出る
+            Step(In(m)); // SmashHold なし → ためずに出る（スマッシュは振りかぶりの SMASH_WINDUP_FRAMES 回のあと）
+            if (Rules.IsSmash(m)) Windup();
             SimEvent e = First(SimEventType.GroundMove);
             Assert.AreEqual(m, e.Move);
             Assert.AreEqual(0f, e.Value);
@@ -116,6 +123,7 @@ namespace ChalkDuel.Tests
             Place(new Vec3(0f, 0f, -2f)); // うしろ
             sim.P1.Yaw = 0f;
             Step(In(GroundMove.SmashDown));
+            Windup();
             Assert.AreEqual(1, Count(SimEventType.Hit));
             Assert.Less(sim.P2.Vel.z, 0f, "うしろへ押される");
         }
@@ -203,7 +211,7 @@ namespace ChalkDuel.Tests
             Step(In(GroundMove.SmashSide, true));
             Assert.AreEqual(GroundMove.SmashSide, sim.P1.SmashMove, "ためている");
             Assert.IsTrue(sim.P1.ChargePose);
-            Steps(10, Hold(stage));
+            Steps(Rules.SMASH_WINDUP_FRAMES + 3, Hold(stage)); // 振りかぶりより長く置く
             Assert.AreEqual(stage, sim.P1.SmashStage);
             Assert.AreEqual(0, Count(SimEventType.GroundMove), "離すまで出ない");
             Step(FrameInput.Idle); // 離した
@@ -217,10 +225,10 @@ namespace ChalkDuel.Tests
         public void SmashMul_Table()
         {
             Assert.AreEqual(1.0f, Rules.SmashMul(0), 1e-6f);
-            Assert.AreEqual(1.1f, Rules.SmashMul(1), 1e-6f);
-            Assert.AreEqual(1.25f, Rules.SmashMul(2), 1e-6f);
-            Assert.AreEqual(1.4f, Rules.SmashMul(3), 1e-6f);
-            Assert.AreEqual(1.4f, Rules.SmashMul(9), 1e-6f, "3 より上は 3");
+            Assert.AreEqual(1.2f, Rules.SmashMul(1), 1e-6f);
+            Assert.AreEqual(1.5f, Rules.SmashMul(2), 1e-6f);
+            Assert.AreEqual(1.9f, Rules.SmashMul(3), 1e-6f);
+            Assert.AreEqual(1.9f, Rules.SmashMul(9), 1e-6f, "3 より上は 3");
             Assert.AreEqual(1.0f, Rules.SmashMul(-1), 1e-6f);
         }
 
@@ -230,12 +238,12 @@ namespace ChalkDuel.Tests
             // 離したコマで入力の側が「ちょうど 2 段に届いた」とわたしたとき
             float hp0 = sim.P2.Hp;
             Step(In(GroundMove.SmashSide, true));
-            Steps(5, Hold(1));
+            Steps(Rules.SMASH_WINDUP_FRAMES, Hold(1));
             FrameInput up = new FrameInput();
             up.Stage = 2;
             Step(up);
             Assert.AreEqual(2, (int)First(SimEventType.GroundMove).Value);
-            Assert.AreEqual(Rules.Move(GroundMove.SmashSide).Dmg * 1.25f, hp0 - sim.P2.Hp, 1e-3f);
+            Assert.AreEqual(Rules.Move(GroundMove.SmashSide).Dmg * Rules.SmashMul(2), hp0 - sim.P2.Hp, 1e-3f);
         }
 
         [Test]
@@ -260,7 +268,7 @@ namespace ChalkDuel.Tests
             Step(Hold(3));
             SimEvent e = First(SimEventType.GroundMove);
             Assert.AreEqual(3, (int)e.Value, "満タンで勝手に出る");
-            Assert.AreEqual(Rules.Move(GroundMove.SmashUp).Dmg * 1.4f, hp0 - sim.P2.Hp, 1e-3f);
+            Assert.AreEqual(Rules.Move(GroundMove.SmashUp).Dmg * Rules.SmashMul(3), hp0 - sim.P2.Hp, 1e-3f);
             // 段が上がるたびにできごと（ためはじめの 0 と 1・2・3 で 4 回）
             List<float> vs = new List<float>();
             foreach (SimEvent x in log) if (x.Type == SimEventType.SmashCharge) vs.Add(x.Value);
@@ -282,10 +290,11 @@ namespace ChalkDuel.Tests
         public void SmashCharge_BiggerKnockback()
         {
             Step(In(GroundMove.SmashSide));
+            Windup();
             float v0 = sim.P2.Vel.z;
             SetUp();
             Step(In(GroundMove.SmashSide, true));
-            Steps(10, Hold(3));
+            Steps(Rules.SMASH_WINDUP_FRAMES + 3, Hold(3));
             Step(FrameInput.Idle);
             Assert.Greater(sim.P2.Vel.z, v0 * 1.3f);
         }
@@ -296,6 +305,7 @@ namespace ChalkDuel.Tests
             // 止まっている（ヒットストップ）間にわたされた段も、なくならない
             Fighter p = sim.P1;
             Step(In(GroundMove.SmashSide)); // 当てて止める
+            Windup();
             Assert.Greater(sim.HitStop, 0f, "止まっている");
             Step(Hold(2));
             Assert.Greater(sim.HitStop, 0f, "まだ止まっている");
@@ -386,7 +396,8 @@ namespace ChalkDuel.Tests
         {
             Step(In(GroundMove.SmashSide, true));
             Steps(10, Hold());
-            Assert.IsTrue(sim.Damage(0, 1, 5f, false, Vec3.Zero, HitKind.Slash));
+            // 強攻撃はアーマーではじけない（弱い当たりは SmashArmorTests で見る）
+            Assert.IsTrue(sim.Damage(0, 1, 5f, false, Vec3.Zero, HitKind.Tilt));
             Assert.AreEqual(GroundMove.None, sim.P1.SmashMove);
             Assert.IsTrue(sim.Events.Exists(e => e.Type == SimEventType.SmashCancel), "取り消しのできごと");
         }

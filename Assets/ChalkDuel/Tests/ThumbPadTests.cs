@@ -311,6 +311,7 @@ namespace ChalkDuel.Tests
             Assert.AreEqual(PadEvent.Tilt, Up(P(60f, 0f)), "はじきの速さを上げると、同じ速さでも なでる");
             cfg.Reset();
             Assert.AreEqual(PadConfig.FLICK_SPEED, cfg.FlickSpeed);
+            Assert.AreEqual(1400f, PadConfig.FLICK_SPEED, "2026-12-03 に 650 から（強攻撃が出なかったため）");
         }
 
         [Test]
@@ -360,14 +361,79 @@ namespace ChalkDuel.Tests
         }
 
         [Test]
-        public void Mash_FingerHeldPastWindow_StaysNotHold()
+        public void Mash_FingerHeldPastMashTapMax_BecomesHold()
         {
+            // 設計の直し（2026-12-03）：連打中の指も MashTapMax（0.45 秒）をこえて置いていたら長押し。前はずっとタップだった
             TapThenWait(0.2);
             Down(O);
             Assert.IsTrue(pad.Mash);
-            Stay(O, 1.0); // 連打の間（0.35 秒）をずっと過ぎても
-            Assert.AreEqual(PadEvent.None, seen, "置いたときに連打中なら、その指は長押しにならない");
-            Assert.AreEqual(PadEvent.Jab, Up(O, 0.0));
+            Stay(O, cfg.MashTapMax - 0.02);
+            Assert.AreEqual(PadEvent.None, seen, "MashTapMax まではまだ長押しにならない");
+            Stay(O, 0.03);
+            Assert.AreEqual(PadEvent.HoldStart, seen, "MashTapMax をこえたら長押し");
+            Assert.IsTrue(pad.MashHold, "連打中の指が長押しになった（ログ用）");
+            Assert.AreEqual(PadEvent.HoldEnd, Up(O, 0.0));
+        }
+
+        [TestCase(0.2, true)]
+        [TestCase(0.44, true)]
+        [TestCase(0.6, false)]
+        public void Mash_Then_PressFor(double sec, bool tap)
+        {
+            // 連打の直後に sec 秒置いて離す：0.45 秒までならタップ、こえたら長押し（0.45 秒の時点から）
+            TapThenWait(0.1);
+            Down(O);
+            double t0 = t;
+            double holdAt = -1;
+            double end = t + sec;
+            while (t + Dt <= end + 1e-9)
+            {
+                t += Dt;
+                PadEvent e = pad.Tick(t);
+                if (e == PadEvent.HoldStart) holdAt = t - t0;
+                pad.Move(t, O);
+            }
+            PadEvent r = Up(O, 0.0);
+            if (tap)
+            {
+                Assert.AreEqual(PadEvent.Jab, r);
+                Assert.Less(holdAt, 0.0);
+            }
+            else
+            {
+                Assert.AreEqual(PadEvent.HoldEnd, r);
+                Assert.AreEqual(PadConfig.MASH_TAP_MAX, holdAt, Dt + 1e-6, "0.45 秒の時点から長押し");
+            }
+        }
+
+        [Test]
+        public void MashTapMax_IsInTheTuning()
+        {
+            Assert.AreEqual(0.45f, PadConfig.MASH_TAP_MAX);
+            cfg.MashTapMax = 0.7f;
+            TapThenWait(0.1);
+            Down(O);
+            Stay(O, 0.6);
+            Assert.AreEqual(PadEvent.None, seen, "調整で 0.7 にしたら 0.6 秒ではまだタップ");
+            cfg.Reset();
+            Assert.AreEqual(PadConfig.MASH_TAP_MAX, cfg.MashTapMax);
+        }
+
+        [TestCase(20f, false)]
+        [TestCase(10f, true)]
+        public void Charge_ReleaseNearStart_CancelOnlyInside15(float endX, bool cancel)
+        {
+            // J（2026-12-03）：取り消しの距離 30 → 15。はじいて 0.4 秒置き、はじめの点から endX の所で離す
+            Assert.AreEqual(15f, PadConfig.CANCEL_DIST);
+            Down(O);
+            Slide(O, P(60f, 0f), 1500f);
+            Assert.AreEqual(PadEvent.SmashStart, seen);
+            Stay(P(60f, 0f), 0.4);
+            Slide(P(60f, 0f), P(endX, 0f), 400f);
+            PadEvent r = Up(P(endX, 0f));
+            Assert.AreEqual(cancel ? PadEvent.SmashCancel : PadEvent.SmashRelease, r);
+            Assert.AreEqual(endX, pad.EndDist, 0.01f, "離した点と置いた点の間（ログ用）");
+            Assert.AreEqual(1, cfg.StageOf(0.4 + 60.0 / 1500.0), "0.4 秒置いたので段 1");
         }
 
         [Test]
@@ -380,8 +446,10 @@ namespace ChalkDuel.Tests
             t += 2.0;
             pad.Down(t, O, true);
             Assert.IsTrue(pad.Mash);
-            Stay(O, 0.5);
+            Stay(O, 0.4);
             Assert.AreEqual(PadEvent.None, seen);
+            Stay(O, 0.1);
+            Assert.AreEqual(PadEvent.HoldStart, seen, "弱のコンボが続いている間でも、MashTapMax をこえたら長押し");
         }
 
         [Test]
@@ -557,8 +625,8 @@ namespace ChalkDuel.Tests
             t += 0.1;
             Down(O);
             Assert.IsTrue(pad.Mash, "前のタップから 0.2 秒 → 連打中");
-            Stay(O, 0.5);
-            Assert.AreEqual(PadEvent.None, seen, "長押しにならない");
+            Stay(O, 0.4);
+            Assert.AreEqual(PadEvent.None, seen, "MashTapMax（0.45 秒）まで長押しにならない");
             Assert.AreEqual(PadEvent.Jab, Up(O, 0.0));
         }
 

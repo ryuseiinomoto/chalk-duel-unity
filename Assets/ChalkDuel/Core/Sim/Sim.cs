@@ -386,7 +386,7 @@ namespace ChalkDuel.Core
                     Fighter t = Fighters[k];
                     if (TeamOf(t.Id) == ownerTeam) continue;
                     Vec3 tc = new Vec3(t.Pos.x, t.Pos.y + Rules.BULLET_HIT_Y, t.Pos.z);
-                    if (t.Ko || !(Vec3.Distance(b.Pos, tc) < b.R + Rules.BULLET_HIT_PAD)) continue;
+                    if (t.Ko || IsAbsent(t) || !(Vec3.Distance(b.Pos, tc) < b.R + Rules.BULLET_HIT_PAD)) continue;
                     if (t.Shield > 0f)
                     {
                         // シールドではね返す：持ち主が変わり、向きが逆で 1.15 倍。残り時間は戻らない

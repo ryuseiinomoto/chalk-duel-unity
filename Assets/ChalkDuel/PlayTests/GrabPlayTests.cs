@@ -77,6 +77,7 @@ namespace ChalkDuel.PlayTests
             if (!oldLock) root.CamRig.SetLockOn(true);
             root.SetChara(CharaId.Ken);
             root.StartPractice();
+            root.PracticeCfg.Dummy = DummyMode.Stand; // 入ったときは「相手なし」なので、つかめる相手を立たせる
             float until = Time.realtimeSinceStartup + 10f;
             while (Sim.RoundTimer > 0f && Time.realtimeSinceStartup < until) yield return null;
             Assert.LessOrEqual(Sim.RoundTimer, 0f, "「ラウンド 1」が終わらない");
@@ -169,6 +170,24 @@ namespace ChalkDuel.PlayTests
                 yield return Frames(2);
                 Assert.IsTrue(Sim.P1.Holding, "指を離しても持ったまま" + State());
                 Assert.IsFalse(root.Reader.GrabStanceActive);
+
+                // 持ったまま右側をタップ → つかみ攻撃（何が出るかをログと絵に残す。2026-12-03 オーナー「実際に攻撃されるように」）
+                float hpBefore = Sim.P2.Hp;
+                int atk0 = Haptics.CueCount(HapticCue.GrabAttack);
+                Send(12, TouchPhase.Began, PadPos, Now());
+                yield return null;
+                Send(12, TouchPhase.Ended, PadPos, Now());
+                yield return Frames(2);
+                Debug.Log("[GrabAttackLook] 攻撃の回数 " + Sim.P1.GrabAttacks + "、体力 " + hpBefore + " → " + Sim.P2.Hp
+                    + "、持つ側の振り Swing " + Sim.P1.Swing + "、つかまれた側のひるみ Stun " + Sim.P2.Stun + "・点滅 Flash " + Sim.P2.Flash
+                    + "、振動（つかみ攻撃）" + (Haptics.CueCount(HapticCue.GrabAttack) - atk0) + "、ヒットストップ " + Sim.HitStop);
+                SaveShot("54-grab-attack");
+                Assert.AreEqual(1, Sim.P1.GrabAttacks, "つかみ攻撃が出た" + State());
+                Assert.Greater(root.ViewOf(0).GrabPunchLeft, 0f, "持つ側のなぐる動き");
+                Assert.Greater(root.ViewOf(1).GrabRecoilLeft, 0f, "つかまれた側ののけぞり");
+                Assert.Greater(Sim.P2.Flash, 0f, "つかまれた側の点滅");
+                Assert.AreEqual(hpBefore - Rules.GRAB_ATTACK_DMG, Sim.P2.Hp, 1e-3f, "ダメージが入った");
+                Assert.IsTrue(Sim.P1.Holding, "つかみ攻撃のあとも持ったまま" + State());
 
                 // 左のスティックを前（画面の上）へ倒す → 前投げ（つかんだときスティックはまん中だった）
                 float r0 = TouchLayout.StickRadius(sw, sh);

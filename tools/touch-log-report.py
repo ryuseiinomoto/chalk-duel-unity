@@ -286,6 +286,8 @@ def report(lines):
     # ---- 技パッド ----
     pad_report(by)
     grab_report(by)
+    hit_report(by)
+    practice_report(lines)
 
     # ---- 3. ため ----
     h("3. ため（charge、who=player）")
@@ -367,17 +369,22 @@ def pad_report(by):
                 len(mash), "  ".join("{} {}".format(k, v) for k, v in mres.most_common()), len(long_jab)))
         print("  分け目のそば: なでる なのに速さがはじきの 80% 以上 {} / スマッシュ なのに 120% 未満 {} / タップの長さの 0.7〜1.4 倍 {}".format(
             len(near_flick), len(near_tilt), len(near_tap)))
-    h("技（move：Core が出した・取り消した・出せなかった。who=player）")
-    pm = [m for m in moves if m.get("who") == "player"]
-    if not pm:
-        print("  （move の行が無い）")
-        return
-    cnt = Counter((m.get("move"), m.get("phase")) for m in pm)
-    names = sorted(set(m.get("move") for m in pm))
-    table(names, ["fire", "cancel", "dropped"], lambda r, c: cnt.get((r, c), 0))
-    sm = [m for m in pm if m.get("phase") == "fire" and m.get("stage") is not None]
-    if sm:
-        print("  出たスマッシュの段: " + stage_counts(sm))
+    for who, label in (("player", "自分"), ("cpu", "CPU")):
+        h("技（move：Core が出した・出せなかった・取り消した。who={}＝{}）".format(who, label))
+        pm = [m for m in moves if m.get("who") == who]
+        if not pm:
+            print("  （move の行が無い）")
+            continue
+        cnt = Counter((m.get("move"), m.get("phase")) for m in pm)
+        names = sorted(set(str(m.get("move")) for m in pm))
+        table(names + ["計"], ["fire", "dropped", "cancel"],
+              lambda r, c: sum(v for (mv, ph), v in cnt.items() if (r == "計" or str(mv) == r) and ph == c))
+        other = Counter(m.get("phase") for m in pm if m.get("phase") not in ("fire", "dropped", "cancel"))
+        if other:
+            print("  ほかの phase: " + "  ".join("{} {}".format(k, v) for k, v in other.most_common()))
+        sm = [m for m in pm if m.get("phase") == "fire" and m.get("stage") is not None]
+        if sm:
+            print("  出たスマッシュの段: " + stage_counts(sm))
 
 
 def grab_report(by):
@@ -396,6 +403,11 @@ def grab_report(by):
         return
     res = Counter(g.get("result") for g in gs)
     print("  結果: " + "  ".join("{} {}".format(k, v) for k, v in res.most_common()))
+    print("  まとめ: つかんだ {} 回  つかみ攻撃の合計 {} 回  投げた {} 回  逃げられた {} 回".format(
+        sum(1 for g in gs if g.get("hit") is True),
+        sum(g.get("attacks") or 0 for g in gs if isinstance(g.get("attacks"), (int, float))),
+        sum(1 for g in gs if g.get("result") == "throw"),
+        sum(1 for g in gs if g.get("end") == "escaped")))
     tried = [g for g in gs if g.get("hit") is not None]
     if tried:
         hit = sum(1 for g in tried if g.get("hit"))
@@ -423,6 +435,74 @@ def grab_report(by):
         br = [g for g in held if g.get("result") == "break"]
         if br:
             print("  ふりほどかれた: {} 回（{}）".format(len(br), "  ".join("{} {}".format(k, v) for k, v in Counter(g.get("end") for g in br).items())))
+
+
+def hit_report(by):
+    """当たった（hit）・はじいた（blocked）。前の版のログにはこの行が無い"""
+    hits = by["hit"]
+    blocked = by["blocked"]
+    h("当たり（hit：だれ→だれ、kind）")
+    if not hits:
+        print("  （hit の行が無い。前の版のログかもしれない）")
+    else:
+        cnt = Counter(("{}→{}".format(d.get("who"), d.get("target")), str(d.get("kind"))) for d in hits)
+        dmg = defaultdict(float)
+        for d in hits:
+            v = d.get("dmg")
+            if isinstance(v, (int, float)):
+                dmg["{}→{}".format(d.get("who"), d.get("target"))] += v
+        for (pair, kind), v in sorted(cnt.items()):
+            print("  {}  {:8s} {} 回".format(pair, kind, v))
+        print("  ダメージの合計: " + "  ".join("{} {:.1f}".format(k, v) for k, v in sorted(dmg.items())) +
+              "  （全部で {:.1f}）".format(sum(dmg.values())))
+    h("ためとアーマー（target=player）")
+    into = sum(1 for d in hits if d.get("target") == "player" and d.get("intoCharge") is True)
+    armor = sum(1 for d in blocked if d.get("target", d.get("who")) == "player" and d.get("why") == "armor")
+    print("  ための間に当てられた: {} 回".format(into))
+    print("  アーマーではじいた: {} 回".format(armor))
+    if blocked:
+        c = Counter((d.get("who"), d.get("why")) for d in blocked)
+        print("  はじいた（blocked）全部: " + "  ".join("{}/{} {}".format(w, y, v) for (w, y), v in sorted(c.items(), key=str)))
+
+
+def practice_report(lines):
+    """練習の相手（dummy）と速さ（tempo）。tempo は session_start・match_start と、変えたときの tempo の行に出る"""
+    h("練習の相手（dummy）と速さ（tempo）")
+    dummies = Counter(d.get("dummy") for d in lines if d.get("dummy") is not None)
+    print("  dummy: " + ("  ".join("{} {} 行".format(k, v) for k, v in dummies.most_common()) or "（dummy の出た行が無い）"))
+    tempos = Counter(d.get("tempo") for d in lines if d.get("tempo") is not None)
+    print("  tempo の値: " + ("  ".join("{} {} 回".format(k, v) for k, v in sorted(tempos.items(), key=str)) or "（tempo の出た行が無い）"))
+    cur = None
+    matches = []  # [試合の id, 始めの tempo, 途中で変えた tempo, dummy の数]
+    by_mid = {}
+    for d in lines:
+        t = d.get("type")
+        if t == "session_start":
+            cur = d.get("tempo")
+        elif t == "match_start":
+            cur = d.get("tempo", cur)
+            mid = d.get("matchId", d.get("mid"))
+            m = [mid, cur, [], Counter()]
+            matches.append(m)
+            by_mid[d.get("mid")] = m
+            if mid != d.get("mid"):
+                by_mid[mid] = m
+        elif t == "tempo":
+            cur = d.get("tempo")
+            m = by_mid.get(d.get("mid"))
+            if m is not None:
+                m[2].append(cur)
+        m = by_mid.get(d.get("mid"))
+        if m is not None and d.get("dummy") is not None:
+            m[3][d.get("dummy")] += 1
+    if not matches:
+        print("  （試合が無い）")
+        return
+    for i, (mid, t0, ch, dm) in enumerate(matches, 1):
+        print("  試合 {}: tempo {}{}{}".format(
+            i, "（なし）" if t0 is None else t0,
+            "  途中で " + " → ".join(str(x) for x in ch) if ch else "",
+            "  dummy " + "  ".join("{} {}".format(k, v) for k, v in dm.most_common()) if dm else ""))
 
 
 def stage_counts(rows):

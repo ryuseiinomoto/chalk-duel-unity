@@ -8,7 +8,7 @@ namespace ChalkDuel.Core
     public static class Rules
     {
         /// <summary>ルールの版（プレイログに書く）。ルールの数値やふるまいを変えたら上げる</summary>
-        public const string VERSION = "0.12.6+pad1+grab1";
+        public const string VERSION = "0.12.6+pad2+grab2";
 
         // ---- Unity 版の決まり ----
         /// <summary>Core を進める1回の時間（1 秒に 60 回）。JS にはない（JS は画面の1コマごと）</summary>
@@ -212,6 +212,13 @@ namespace ChalkDuel.Core
         public const float SLASH_ANGLE = 1.2f;
         /// <summary>コンボ1・2・3段目のダメージ（JS: [8, 9, 15]）</summary>
         public static readonly float[] SLASH_DMG = { 8f, 9f, 15f };
+        /// <summary>
+        /// 技パッドの決まり（Sim.PadRules）が入っている試合・練習での、剣士の斬りのダメージ（1・2・3 段目）。2 人とも（CPU も）この数字。
+        /// 設計側の追加 2026-12-03（弱攻撃の連打だけで勝ててしまうため）。満タンの横スマッシュ（17 × 1.9 = 32.3）が斬り 3 連（20）より大きい（仮）
+        /// </summary>
+        public static readonly float[] PAD_SLASH_DMG = { 5f, 5f, 10f };
+        /// <summary>技パッドの決まりでの、斬りを当てたときに増える気（1・2・3 段目）。ほかの技は KI_ON_HIT のまま（仮）</summary>
+        public static readonly float[] PAD_SLASH_KI = { 3f, 3f, 6f };
         /// <summary>1・2段目の押し返し（JS: kb = 4）</summary>
         public const float SLASH_KB = 4f;
         /// <summary>3段目の押し返し（JS: kb = 14）</summary>
@@ -263,8 +270,21 @@ namespace ChalkDuel.Core
         /// （段の時間は端末の「調整」で変えられるので Core は時間を持たない。Core は段の数だけを見るので、2台で答えがずれない）
         /// </summary>
         public const int CHARGE_STAGES = 3;
-        /// <summary>段ごとのスマッシュのダメージ・押す強さの倍率（ため無し・1段目・2段目・満タン）</summary>
-        public static readonly float[] SMASH_STAGE_MUL = { 1.0f, 1.1f, 1.25f, 1.4f };
+        /// <summary>
+        /// 段ごとのスマッシュのダメージ・押す強さの倍率（ため無し・1段目・2段目・満タン）。
+        /// iPhone で触ったあと（2026-12-03）、ためた分の見返りを大きくした（設計側の追加。前は 1.0 / 1.1 / 1.25 / 1.4）（仮）
+        /// </summary>
+        public static readonly float[] SMASH_STAGE_MUL = { 1.0f, 1.2f, 1.5f, 1.9f };
+        /// <summary>
+        /// スマッシュの振りかぶり（Core の回数。12 回 = 0.2 秒 = 1段目の時間）。はじいてからこれだけたつまで出ない。
+        /// 指を早く離しても、この回に段 0 で出る（設計側の追加 2026-12-03。はじき続けるだけで勝てないように）（仮）
+        /// </summary>
+        public const int SMASH_WINDUP_FRAMES = 12;
+        /// <summary>
+        /// スマッシュの振りかぶり・ための間に、無いものにできる弱い当たりの回数（オーナーの案 2026-12-03「連打されるはじめの何回かの攻撃は無敵」）。
+        /// 弱い当たり = 斬りの 1・2 段目、はたき、空中のチョーク弾、矢（Sim.IsArmorHit）（仮）
+        /// </summary>
+        public const int SMASH_ARMOR_HITS = 2;
         /// <summary>満タンになってから、まだ持っていられる Core の回数（30 回 = 0.5 秒）。過ぎると自動で出す</summary>
         public const int SMASH_FULL_HOLD_FRAMES = 30;
         /// <summary>スマッシュをためていられる Core の回数の上限（段が満タンにならなくても、これで出す。4 秒）</summary>
@@ -284,7 +304,7 @@ namespace ChalkDuel.Core
         /// <summary>つかんだ瞬間のヒットストップ（Core の回数）（仮）</summary>
         public const int GRAB_HITSTOP_FRAMES = 5;
         /// <summary>持っていられる最大の秒（仮）。つかみ攻撃をしてものびない</summary>
-        public const float GRAB_HOLD_MAX = 1.0f;
+        public const float GRAB_HOLD_MAX = 1.6f; // 2026-12-03 に 1.0 から（iPhone で 3 回とも約 0.77 秒でふりほどかれたため）
         /// <summary>持っている間、つかまれた側を置く距離（自分の前）。押し合いの PUSH_DIST 1.2 より少し遠く（仮）</summary>
         public const float GRAB_HOLD_DIST = 1.3f;
         /// <summary>ふりほどかれた・時間切れのとき、持っていた側のすき（秒）。つかまれていた側はすぐ動ける（仮）</summary>
@@ -298,17 +318,17 @@ namespace ChalkDuel.Core
         /// <summary>投げたあとのすき（秒）（仮）</summary>
         public const float GRAB_THROW_LAG = 0.25f;
         /// <summary>つかみ攻撃のダメージ（仮）</summary>
-        public const float GRAB_ATTACK_DMG = 2f;
+        public const float GRAB_ATTACK_DMG = 3f; // 2026-12-03 に 2 から
         /// <summary>つかみ攻撃の間（秒。本当の時間で数える）（仮）</summary>
-        public const float GRAB_ATTACK_INTERVAL = 0.2f;
+        public const float GRAB_ATTACK_INTERVAL = 0.25f; // 2026-12-03 に 0.2 から
         /// <summary>つかみ攻撃のヒットストップ（Core の回数）（仮）。この回数ぶん、持っていられる時間を先に減らす（ヒットストップで持つ時間がのびないように）</summary>
         public const int GRAB_ATTACK_HITSTOP_FRAMES = 3;
         /// <summary>ふりほどきの操作1回で減る、持っていられる残りの秒（仮）</summary>
         public const float GRAB_ESCAPE_STEP = 0.08f;
         /// <summary>つかまれた側のスティックがこれより大きいと「倒した」と見る（ガチャガチャの見分け）（仮）</summary>
         public const float GRAB_ESCAPE_STICK = 0.5f;
-        /// <summary>CPU・練習の相手がつかまれたとき、持っていられる時間が減る速さの倍率（1.5 なら 1.0 秒が約 0.67 秒）（仮）</summary>
-        public const float GRAB_CPU_ESCAPE_MUL = 1.5f;
+        /// <summary>CPU・練習の相手がつかまれたとき、持っていられる時間が減る速さの倍率（1.5 なら 1.0 秒が約 0.67 秒。1.0 なら GRAB_HOLD_MAX のまま）（仮）</summary>
+        public const float GRAB_CPU_ESCAPE_MUL = 1.0f; // 2026-12-03 に 1.5 から
 
         /// <summary>投げの数値（ThrowDir の順。None は使わない）（仮）</summary>
         public static readonly ThrowSpec[] THROWS =

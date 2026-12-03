@@ -413,7 +413,17 @@ namespace ChalkDuel.Game.Log
             if (round > 0) j.Prop("r", round);
             else j.PropNull("r");
             j.Prop("type", type);
-            if (matchOpen && sim != null && sim.Practice != null) j.Prop("practice", true); // 練習モードの試合の行
+            if (matchOpen && sim != null && sim.Practice != null)
+            {
+                j.Prop("practice", true); // 練習モードの試合の行
+                j.Prop("dummy", DummyName(sim.Practice.Dummy)); // そのときの練習の相手（none / stand / shield / charge）
+            }
+        }
+
+        /// <summary>練習の相手の種類の、ログでの名前</summary>
+        public static string DummyName(DummyMode m)
+        {
+            return m == DummyMode.None ? "none" : m == DummyMode.Shield ? "shield" : m == DummyMode.Charge ? "charge" : "stand";
         }
 
         /// <summary>行を閉じて、書く分にためる。上限を超えたら log_cap を1回だけ書いて、以後はためない</summary>
@@ -448,6 +458,7 @@ namespace ChalkDuel.Game.Log
             j.Prop("app", Application.version);
             j.Prop("unity", Application.unityVersion);
             j.Prop("rules", Rules.VERSION);
+            j.Prop("tempo", PadSettings.Tempo, 2); // 全体の速さ（StepClock）
             j.Key("env").BeginObject();
             j.Prop("model", SystemInfo.deviceModel); // 持ち主が付けた名前（deviceName）は使わない
             j.Prop("os", SystemInfo.operatingSystem);
@@ -557,6 +568,7 @@ namespace ChalkDuel.Game.Log
                 j.Prop("chara", chara == CharaId.Yumi ? "yumi" : "ken");
                 j.Prop("input", InputReader.TouchUI ? "touch" : "mouse");
                 j.Prop("controls", PadSettings.Mode == ControlMode.Button ? "button" : "gesture"); // スマホの右手の操作
+                j.Prop("tempo", PadSettings.Tempo, 2);
                 End();
             }
             catch (Exception e)
@@ -637,7 +649,27 @@ namespace ChalkDuel.Game.Log
                             {
                                 lastHitKind[e.Who] = e.Kind;
                                 hadHit[e.Who] = true;
+                                WriteHit(s, e);
                             }
+                            break;
+                        // ---- 戦いのログ（2026-12-03 オーナー「僕の戦うときのログは取っておく」）----
+                        case SimEventType.Blocked:
+                            if (e.Who == 0 || e.Who == 1) WriteBlocked(s, e);
+                            break;
+                        case SimEventType.Swing:
+                            // 剣士の斬り（コンボの何段目か）・弓使いのはたき。自分も CPU も
+                            WriteAttack(s, e.Who, e.Kind == HitKind.Bash ? "bash" : "slash" + ((int)e.Value + 1));
+                            break;
+                        case SimEventType.Dash:
+                            // ダッシュが出た（自分のぶんだけ。2026-12-03 設計の指示：ダッシュ攻撃の決まりを決める前に数える）
+                            if (e.Who == 0 && !s.CpuP1) WriteDash(s);
+                            break;
+                        case SimEventType.Shot:
+                            // 空中のチョーク弾・矢（チョーク砲は Cast で書く）
+                            if (e.Kind == HitKind.Air || e.Kind == HitKind.Arrow) WriteAttack(s, e.Who, KindName(e.Kind));
+                            break;
+                        case SimEventType.Cast:
+                            WriteAttack(s, e.Who, e.Skill == GestureType.Line ? "cannon" : e.Skill == GestureType.Circle ? "shield" : e.Skill == GestureType.Zigzag ? "bolt" : "?");
                             break;
                         case SimEventType.RoundEnd:
                         {
@@ -750,6 +782,8 @@ namespace ChalkDuel.Game.Log
                 case HitKind.Tilt: return "tilt";
                 case HitKind.Smash: return "smash";
                 case HitKind.DashAttack: return "dash-attack";
+                case HitKind.GrabAttack: return "grab-attack";
+                case HitKind.Throw: return "throw";
             }
             return "?";
         }
@@ -1157,6 +1191,8 @@ namespace ChalkDuel.Game.Log
                 }
                 else j.PropNull("stageMs");
                 j.Prop("mash", info.Mash);
+                j.Prop("mashHold", info.MashHold); // 連打中の指が MashTapMax をこえて長押しになった
+                j.Prop("endDist", info.EndDist, 1); // 離した点と置いた点の間（取り消しの見直し用）
                 j.Prop("canceled", info.Canceled);
                 WriteSt(sim != null, sim != null ? Snap(0) : default(St));
                 End();
@@ -1280,6 +1316,100 @@ namespace ChalkDuel.Game.Log
         }
 
         /// <summary>Core が技を出した・取り消した・出せなかった（"move" の行）</summary>
+        private static string WhoName(int id)
+        {
+            return id == 0 ? "player" : id == 1 ? "cpu" : null;
+        }
+
+        /// <summary>当たった（hit）。who = 当てた側、target = 受けた側</summary>
+        private void WriteHit(Sim s, SimEvent e)
+        {
+            Begin("hit");
+            string by = WhoName(e.Other);
+            if (by != null) j.Prop("who", by);
+            else j.PropNull("who");
+            j.Prop("target", WhoName(e.Who));
+            j.Prop("kind", KindName(e.Kind));
+            j.Prop("dmg", e.Value, 1);
+            j.Prop("hpAfter", s.Fighters[e.Who].Hp, 1);
+            if (e.Count >= 0) j.Prop("stage", (long)e.Count); // スマッシュのための段
+            else j.PropNull("stage");
+            j.Prop("intoCharge", e.IntoCharge); // 受けた側がスマッシュの振りかぶり・ための最中だった
+            End();
+        }
+
+        /// <summary>止められた（blocked）。who = 受けた側（止めた側）、by = 当てようとした側</summary>
+        private void WriteBlocked(Sim s, SimEvent e)
+        {
+            Begin("blocked");
+            j.Prop("who", WhoName(e.Who));
+            j.Prop("target", WhoName(e.Who));
+            string by = WhoName(e.Other);
+            if (by != null) j.Prop("by", by);
+            else j.PropNull("by");
+            j.Prop("kind", KindName(e.Kind));
+            j.Prop("why", BlockName(e.Reason));
+            if (e.Reason == BlockReason.Armor) j.Prop("armorLeft", (long)e.Count);
+            else j.PropNull("armorLeft");
+            j.Prop("dmg", e.Value, 1);
+            End();
+        }
+
+        private static string BlockName(BlockReason r)
+        {
+            switch (r)
+            {
+                case BlockReason.Shield: return "shield";
+                case BlockReason.Dash: return "dash";
+                case BlockReason.Invincible: return "invincible";
+                case BlockReason.Armor: return "armor";
+            }
+            return r.ToString().ToLowerInvariant();
+        }
+
+        /// <summary>技パッドでない攻撃（斬り・はたき・弾・矢・描く技）を move の fire として書く。自分も CPU も</summary>
+        private void WriteAttack(Sim s, int who, string name)
+        {
+            string w = WhoName(who);
+            if (w == null) return;
+            Begin("move");
+            j.Prop("who", w);
+            j.Prop("phase", "fire");
+            j.Prop("move", name);
+            j.PropNull("stage");
+            WriteSt(true, Snap(who));
+            End();
+        }
+
+        /// <summary>
+        /// 自分のダッシュが出た。src はタッチの画面なら "stick"（左のスティックのはじき。タッチではほかにダッシュの出し方はない）、
+        /// それ以外は "key"（キーボード）
+        /// </summary>
+        private void WriteDash(Sim s)
+        {
+            Begin("dash");
+            j.Prop("who", "player");
+            j.Prop("src", InputReader.TouchUI ? "stick" : "key");
+            WriteSt(true, Snap(0));
+            End();
+        }
+
+        /// <summary>テンポ（全体の速さ）を変えた</summary>
+        public void TempoChanged(float tempo)
+        {
+            if (!open) return;
+            try
+            {
+                Begin("tempo");
+                j.Prop("tempo", tempo, 2);
+                End();
+            }
+            catch (Exception e)
+            {
+                Fail(e);
+            }
+        }
+
         private void WriteMove(Sim s, SimEvent e, string phase)
         {
             if (e.Who != 0 && e.Who != 1) return;

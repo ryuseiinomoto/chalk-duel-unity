@@ -86,6 +86,8 @@ namespace ChalkDuel.Game
         private FighterView[] fviews;
         /// <summary>集中線（決めの瞬間だけ）</summary>
         private SpeedLines lines;
+        /// <summary>練習の「相手：なし」のときに、相手が立つはずだった場所の床に出すチョークの「×」（体も当たりもない）</summary>
+        private GameObject soloMark;
         /// <summary>床の塗料（確かめ用）</summary>
         public FloorPaint Paint { get { return paint; } }
         public MangaLook Manga { get { return manga; } }
@@ -100,6 +102,7 @@ namespace ChalkDuel.Game
         private SfxPlayer sfx;
         private GameGui gui;
         private float acc;
+        private float loggedTempo = -1f;
         private bool wasLocked;
         private uint matchCounter;
         private readonly System.Random viewRnd = new System.Random();
@@ -118,6 +121,7 @@ namespace ChalkDuel.Game
             fviews[1] = new FighterView(transform, 1);
             fviews[0].SetVisible(false);
             fviews[1].SetVisible(false);
+            soloMark = BuildSoloMark(transform);
             paint = new FloorPaint(transform);
             impact = new ImpactFx(transform, paint);
             camJuice = new CameraJuice();
@@ -127,6 +131,7 @@ namespace ChalkDuel.Game
             elem = new ElementFx(impact, camJuice, fviews);
             moveFx = new MoveFx(transform);
             PadSettings.Load(); // 技パッドとロックオンの「調整」の値
+            loggedTempo = PadSettings.Tempo; // はじめの値は session_start に書く（変えたときだけ tempo の行）
             CamRig = new OrbitCamera(cam);
             lines = new SpeedLines(this); // 集中線（マンガの見た目のあとにかける。GameRoot が消えたら自分で外れる）
             Reader = new InputReader();
@@ -141,6 +146,27 @@ namespace ChalkDuel.Game
             Difficulty = 1;
             ShowCmd = true;
             State = AppState.Title;
+            // アプリを開いたら、ホーム（タイトル）を出す。ひとりで練習するか CPU と試合するかと、設定はここで選ぶ
+            // （オーナーの指示 2026-12-03。前の「起動したらひとりの練習場」を上書き）
+            OpenDevScreen(System.Environment.GetEnvironmentVariable("CHALKDUEL_SCREEN"));
+        }
+
+        /// <summary>
+        /// 開発用：起動したときに開く画面（シミュレータで画面の収まりを撮るため。環境変数 CHALKDUEL_SCREEN。ふだんは何もしない）。
+        /// title = ホーム、settings = ホームの「設定」、practice = ひとりの練習、match = 試合のはじめ（「ラウンド 1」）、menu = メニュー、tune = 「調整」。
+        /// シミュレータでは SIMCTL_CHILD_CHALKDUEL_SCREEN=tune xcrun simctl launch … でわたす
+        /// </summary>
+        private void OpenDevScreen(string screen)
+        {
+            switch (screen)
+            {
+                case "title": break;
+                case "settings": gui.OpenHomeSettings(); break;
+                case "practice": StartPractice(); break;
+                case "match": StartMatch(1); break;
+                case "menu": StartPractice(); OpenMenu(); break;
+                case "tune": StartPractice(); OpenMenu(); gui.OpenTune(); break;
+            }
         }
 
         // ================= 画面の切りかえ（JS: match.js・menu.js・screens.js）=================
@@ -159,9 +185,13 @@ namespace ChalkDuel.Game
         /// <summary>練習モードの決まり（メニューで変える。試合をまたいで覚えておく）</summary>
         public readonly PracticeConfig PracticeCfg = new PracticeConfig();
 
-        /// <summary>練習モードで始める（タイトルの「れんしゅう」）。相手は動かない。メニューから出るまで続く</summary>
+        /// <summary>
+        /// 練習モードで始める（タイトルの「れんしゅう（ひとり）」）。メニューから出るまで続く。
+        /// 入ったときの相手はいつも「なし」（ひとりの闘技場。オーナーの指示 2026-12-03）。メニューで 立つ・シールド・ため に切りかえられる
+        /// </summary>
         public void StartPractice()
         {
+            PracticeCfg.Dummy = DummyMode.None;
             StartMatch(1, true);
         }
 
@@ -185,6 +215,7 @@ namespace ChalkDuel.Game
             // 装備している武器の段（ポイントで解放したもの）。CPU は 1 段目のまま
             Match.SetWeaponLevel(0, Progress.Equipped(ProfileStore.Current, MyChara));
             LastReward = 0;
+            Match.PadRules = true; // 技パッドの決まり（斬りのダメージと増える気。docs/thumb-pad-design.md の 10.I）
             if (practice) Match.StartPractice(PracticeCfg);
             Log.MatchStarted(Match, difficulty, MyChara);
             fx.Clear();
@@ -213,6 +244,36 @@ namespace ChalkDuel.Game
             InputReader.Lock();
             wasLocked = false;
         }
+
+        /// <summary>
+        /// 練習の相手なしのときのロックオンの的：床のチョークの「×」と、その真ん中に立てた細いチョークの柱。
+        /// Core の相手の元の場所（Sim.PracticeHome）に置く。見た目だけで、当たりはない（Prim.Make がコライダーを消す）。
+        /// 柱は、ロックオンのカメラで床の「×」が自分の体のうしろに隠れるため（設計の返事 2026-12-03）
+        /// </summary>
+        private static GameObject BuildSoloMark(Transform parent)
+        {
+            GameObject g = new GameObject("SoloMark");
+            g.transform.SetParent(parent, false);
+            Vec3 h = Sim.PracticeHome;
+            g.transform.localPosition = new Vector3(h.x, SoloMarkY, h.z);
+            Material m = Prim.Unlit(Prim.Hex(ViewConfig.C_CHALK, 0.9f), null, true, false, true);
+            for (int k = 0; k < 2; k++)
+            {
+                GameObject bar = Prim.Make(PrimitiveType.Cube, g.transform, m, "Stroke" + k);
+                bar.transform.localRotation = Quaternion.Euler(0f, k == 0 ? 45f : -45f, 0f);
+                bar.transform.localScale = new Vector3(SoloMarkLen, 0.01f, SoloMarkW);
+            }
+            // 柱（円柱の高さは scale.y の 2 倍なので、半分をわたして、床から立つように半分の高さに置く）
+            GameObject post = Prim.Make(PrimitiveType.Cylinder, g.transform, m, "Post");
+            post.transform.localPosition = new Vector3(0f, SoloPostH / 2f, 0f);
+            post.transform.localScale = new Vector3(SoloPostW, SoloPostH / 2f, SoloPostW);
+            g.SetActive(false);
+            return g;
+        }
+
+        // 床の「×」と柱の大きさ（見た目だけ。数字は仮）
+        private const float SoloMarkLen = 1.3f, SoloMarkW = 0.12f, SoloMarkY = 0.015f;
+        private const float SoloPostH = 1.8f, SoloPostW = 0.08f;
 
         public void SetChara(CharaId c)
         {
@@ -309,7 +370,11 @@ namespace ChalkDuel.Game
                     break;
                 }
                 case SimEventType.GrabAttack:
-                    if (me) Haptics.Play(HapticCue.GrabAttack); // 音・数字は Hit のできごとで出る
+                    // 1回ごとに：持つ側のなぐる動き・つかまれた側ののけぞり・軽い振動（自分がなぐったとき）。
+                    // 当たった音・ダメージの数字・点滅・体力バーは Hit のできごとで出る
+                    if (me) Haptics.Play(HapticCue.GrabAttack);
+                    if (e.Who >= 0 && e.Who < 2) fviews[e.Who].GrabPunch();
+                    if (e.Other >= 0 && e.Other < 2) fviews[e.Other].GrabRecoil();
                     break;
                 case SimEventType.Throw:
                     sfx.Play("throw", Pitch(), 1f);
@@ -431,10 +496,11 @@ namespace ChalkDuel.Game
             PracticeCfg.KeepKi = !PracticeCfg.KeepKi;
         }
 
-        /// <summary>練習モード：相手のようすを 立っているだけ → シールド → ため → … と切りかえる</summary>
+        /// <summary>練習モード：相手のようすを なし → 立っているだけ → シールド → ため → なし … と切りかえる</summary>
         public void CyclePracticeDummy()
         {
-            PracticeCfg.Dummy = PracticeCfg.Dummy == DummyMode.Stand ? DummyMode.Shield : PracticeCfg.Dummy == DummyMode.Shield ? DummyMode.Charge : DummyMode.Stand;
+            DummyMode d = PracticeCfg.Dummy;
+            PracticeCfg.Dummy = d == DummyMode.None ? DummyMode.Stand : d == DummyMode.Stand ? DummyMode.Shield : d == DummyMode.Shield ? DummyMode.Charge : DummyMode.None;
             if (Match != null && Match.Practice != null && PracticeCfg.Dummy != DummyMode.Shield) Match.P2.Shield = 0f;
         }
 
@@ -509,6 +575,12 @@ namespace ChalkDuel.Game
             float nowMs = Time.unscaledTime * 1000f;
             sfx.Update();
             HandleGlobalKeys();
+            if (PadSettings.Tempo != loggedTempo)
+            {
+                // テンポを変えたら、その行をログに残す
+                loggedTempo = PadSettings.Tempo;
+                Log.TempoChanged(loggedTempo);
+            }
 
             bool running = State == AppState.Play && Match != null && !Paused;
             if (running)
@@ -516,9 +588,8 @@ namespace ChalkDuel.Game
                 Reader.ComboActive = Match.P1.ComboT > 0f; // 弱のコンボが続いている間は、技パッドの長押しにしない
                 Reader.Holding = Match.P1.Holding;         // 持っている間は、右側の2本目を構えにしない
                 Reader.Poll(CamRig);
-                acc += raw;
-                float maxAcc = MaxStepsPerFrame * Rules.STEP_DT;
-                if (acc > maxAcc) acc = maxAcc;
+                // テンポ（「調整」の全体の速さ）をかけた時間ぶん Core を進める。Core の中身は変わらない（StepClock）
+                acc = StepClock.Accumulate(acc, raw, PadSettings.Tempo, MaxStepsPerFrame);
                 int n = 0;
                 while (acc >= Rules.STEP_DT && n < MaxStepsPerFrame)
                 {
@@ -544,9 +615,15 @@ namespace ChalkDuel.Game
             if (Match != null)
             {
                 bool stepping = State == AppState.Play && !Paused;
+                // 練習の相手なし：相手の体を出さず、床の印を出す（「立つ」などに切りかえたら、その場で体が出る）
+                bool absent = Match.FoeAbsent;
+                if (soloMark.activeSelf != absent) soloMark.SetActive(absent);
                 for (int i = 0; i < Match.Fighters.Length; i++)
                 {
                     Fighter f = Match.Fighters[i];
+                    bool show = !Match.IsAbsent(f);
+                    if (fviews[i].Visible != show) fviews[i].SetVisible(show);
+                    if (!show) continue;
                     fviews[i].Sync(f, nowMs, dt);
                     // ため中の粒（JS: updateFighter の Math.random() < 0.4）
                     if (stepping && f.Charging && viewRnd.NextDouble() < ViewConfig.CHARGE_DUST_CHANCE)
@@ -748,7 +825,14 @@ namespace ChalkDuel.Game
                         break;
                     }
                     case SimEventType.Blocked:
-                        if (e.Reason == BlockReason.Shield)
+                        if (e.Reason == BlockReason.Armor)
+                        {
+                            // スマッシュのアーマーではじいた：固い音・白い火花・軽い振動（自分がはじいたときだけ）。ポップ「こらえた」は Core が出す
+                            sfx.Play("block", 1.35f, 0.9f);
+                            fx.Dust(V(e.Pos, 1.2f), ViewConfig.C_CHALK, 10, 9f, 2f);
+                            if (e.Who == 0) Haptics.Play(HapticCue.ArmorBlock);
+                        }
+                        else if (e.Reason == BlockReason.Shield)
                         {
                             sfx.Play("block", Pitch(), 1f);
                             fx.Dust(V(e.Pos, 1.2f), ViewConfig.C_SHIELD, 6); // JS: dust(t.pos.setY(1.2), C.shield, 6)

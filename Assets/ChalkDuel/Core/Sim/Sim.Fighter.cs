@@ -185,7 +185,7 @@ namespace ChalkDuel.Core
                 Fighter g = Fighters[k];
                 if (g == f) continue;
                 float sep = Vec3.DistXZ(f.Pos, g.Pos);
-                if (sep < Rules.PUSH_DIST && sep > 0f && !g.Ko && M.Abs(f.Pos.y - g.Pos.y) < Rules.PUSH_MAX_DY)
+                if (sep < Rules.PUSH_DIST && sep > 0f && !g.Ko && !IsAbsent(g) && !IsAbsent(f) && M.Abs(f.Pos.y - g.Pos.y) < Rules.PUSH_MAX_DY)
                 {
                     float p = (Rules.PUSH_DIST - sep) / 2f;
                     f.Pos.x -= (g.Pos.x - f.Pos.x) / sep * p;

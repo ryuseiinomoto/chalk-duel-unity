@@ -22,6 +22,8 @@ namespace ChalkDuel.Game.Inputs
         public static readonly PadConfig Cfg = new PadConfig();
         /// <summary>ロックオンの回る速さ（ずれを1秒にこれだけの割合で縮める）（OrbitCamera が使う）</summary>
         public static float LockRate = CamConfig.LOCK_RATE;
+        /// <summary>全体の速さ（テンポ）。Core を進める時間にかける倍率（StepClock）。はじめは 0.8（仮）</summary>
+        public static float Tempo = StepClock.TEMPO_DEFAULT;
 
         private const string Prefix = "chalkduel-pad-";
         private const string ModeKey = Prefix + "mode";
@@ -79,6 +81,7 @@ namespace ChalkDuel.Game.Inputs
             new Item("taptime", "タップの時間", "秒", 0.08f, 0.6f, 0.01f, PadConfig.TAP_TIME, () => Cfg.TapTime, v => Cfg.TapTime = v),
             new Item("hold", "長押しの時間", "秒", 0.15f, 1.0f, 0.01f, PadConfig.HOLD_TIME, () => Cfg.HoldTime, v => Cfg.HoldTime = v),
             new Item("mash", "連打とみなす間", "秒", 0.1f, 1.0f, 0.01f, PadConfig.MASH_WINDOW, () => Cfg.MashWindow, v => Cfg.MashWindow = v),
+            new Item("mashtap", "連打中に長押しになる時間", "秒", 0.3f, 1.2f, 0.01f, PadConfig.MASH_TAP_MAX, () => Cfg.MashTapMax, v => Cfg.MashTapMax = v),
             new Item("stage1", "ため1段の時間", "秒", 0.05f, 0.6f, 0.01f, PadConfig.STAGE1_TIME, () => Cfg.Stage1Time, v => Cfg.Stage1Time = v),
             new Item("stage2", "ため2段の時間", "秒", 0.1f, 1.0f, 0.01f, PadConfig.STAGE2_TIME, () => Cfg.Stage2Time, v => Cfg.Stage2Time = v),
             new Item("stagefull", "ため満タンの時間", "秒", 0.3f, 2.0f, 0.05f, PadConfig.STAGE_FULL_TIME, () => Cfg.StageFullTime, v => Cfg.StageFullTime = v),
@@ -90,6 +93,7 @@ namespace ChalkDuel.Game.Inputs
             new Item("stickt", "ダッシュ：はじく時間", "秒", 0.08f, 0.4f, 0.01f, PadConfig.STICK_FLICK_TIME, () => Cfg.StickFlickTime, v => Cfg.StickFlickTime = v),
             new Item("stickf", "ダッシュ：倒す深さ", "（輪の割合）", 0.55f, 1.0f, 0.05f, PadConfig.STICK_FLICK_FRAC, () => Cfg.StickFlickFrac, v => Cfg.StickFlickFrac = v),
             new Item("lock", "ロックオンの回る速さ", "/秒", 1f, 20f, 0.5f, CamConfig.LOCK_RATE, () => LockRate, v => LockRate = v),
+            new Item("tempo", "全体の速さ（テンポ）", "倍", StepClock.TEMPO_MIN, StepClock.TEMPO_MAX, StepClock.TEMPO_STEP, StepClock.TEMPO_DEFAULT, () => Tempo, v => Tempo = StepClock.Clamp(v)),
         };
 
         /// <summary>端末から読む（はじめの1回だけ）</summary>
@@ -97,6 +101,7 @@ namespace ChalkDuel.Game.Inputs
         {
             if (loaded) return;
             loaded = true;
+            Migrate();
             int m = PlayerPrefs.GetInt(ModeKey, (int)ControlMode.Button);
             mode = m == (int)ControlMode.Gesture ? ControlMode.Gesture : ControlMode.Button;
             for (int i = 0; i < Items.Length; i++)
@@ -104,6 +109,30 @@ namespace ChalkDuel.Game.Inputs
                 Item it = Items[i];
                 it.Set(Mathf.Clamp(PlayerPrefs.GetFloat(Prefix + it.Key, it.Default), it.Min, it.Max));
             }
+        }
+
+        /// <summary>端末の値を読み直す（テスト用。ふだんは Load が 1 回だけ読む）</summary>
+        public static void Reload()
+        {
+            loaded = false;
+            Load();
+        }
+
+        /// <summary>
+        /// 端末に残っている古い値のあつかい。保存の版（Prefix + "ver"）が古ければ、はじめの値を変えた項目の古い値を消す。
+        /// 版 2（2026-12-03）：取り消しの距離のはじめの値を 30 → 15 にした。前の版で残った値（30 のままのことが多い）が効いて
+        /// 直らないことがないように、cancel の古い値は読まずに消す（「調整」で 15 以外にしていた人も 15 に戻る）。
+        /// 版 3（2026-12-03）：はじきの速さのはじめの値を 650 → 1400 にした（オーナーの決定）。同じ理由で flick の古い値を消す
+        /// </summary>
+        private static void Migrate()
+        {
+            const int Ver = 3;
+            int v = PlayerPrefs.GetInt(Prefix + "ver", 1);
+            if (v >= Ver) return;
+            if (v < 2) PlayerPrefs.DeleteKey(Prefix + "cancel");
+            if (v < 3) PlayerPrefs.DeleteKey(Prefix + "flick");
+            PlayerPrefs.SetInt(Prefix + "ver", Ver);
+            PlayerPrefs.Save();
         }
 
         /// <summary>1つ変えて端末に書く</summary>
@@ -130,6 +159,7 @@ namespace ChalkDuel.Game.Inputs
             }
             Cfg.Reset();
             LockRate = CamConfig.LOCK_RATE;
+            Tempo = StepClock.TEMPO_DEFAULT;
             PlayerPrefs.Save();
         }
     }

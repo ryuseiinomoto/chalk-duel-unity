@@ -70,8 +70,12 @@ namespace ChalkDuel.Game.Inputs
         public int Stage;
         /// <summary>段に入った時刻（置いてからのミリ秒。1段目から順に。段がなければ空か null）</summary>
         public float[] StageMs;
-        /// <summary>連打中に置いた指か（長押しにしない）</summary>
+        /// <summary>連打中に置いた指か（MashTapMax までは長押しにしない）</summary>
         public bool Mash;
+        /// <summary>連打中に置いた指が、MashTapMax をこえて長押しになった</summary>
+        public bool MashHold;
+        /// <summary>離した点が置いた点からどれだけ離れていたか（CSS px）</summary>
+        public float EndDist;
         public bool Canceled;
     }
 

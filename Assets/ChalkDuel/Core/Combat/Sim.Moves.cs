@@ -14,11 +14,13 @@ namespace ChalkDuel.Core
             if (f.SmashMove != GroundMove.None)
             {
                 if (busy) return; // 「ラウンド N」の間など。攻撃を受けたときは Damage が取り消す
-                if (inp.SmashCancel)
+                // 取り消しは、指を置いている間だけ（指を離したあとの振りかぶりは取り消せない）
+                if (inp.SmashCancel && !f.SmashReleased)
                 {
                     CancelSmash(f);
                     return;
                 }
+                if (!inp.SmashHold) f.SmashReleased = true;
                 f.SmashFrames++;
                 int st = Rules.ClampStage(inp.Stage);
                 if (st > f.SmashStage)
@@ -30,7 +32,9 @@ namespace ChalkDuel.Core
                     Emit(e);
                 }
                 if (f.SmashStage >= Rules.CHARGE_STAGES) f.SmashFullFrames++;
-                if (!inp.SmashHold || f.SmashFullFrames >= Rules.SMASH_FULL_HOLD_FRAMES || f.SmashFrames >= Rules.SMASH_MAX_FRAMES)
+                // 振りかぶり（SMASH_WINDUP_FRAMES）が終わるまでは、指を離していても出さない
+                bool windupDone = f.SmashFrames >= Rules.SMASH_WINDUP_FRAMES;
+                if ((f.SmashReleased && windupDone) || f.SmashFullFrames >= Rules.SMASH_FULL_HOLD_FRAMES || f.SmashFrames >= Rules.SMASH_MAX_FRAMES)
                 {
                     GroundMove m = f.SmashMove;
                     int c = f.SmashStage;
@@ -38,6 +42,8 @@ namespace ChalkDuel.Core
                     f.SmashFrames = 0;
                     f.SmashStage = 0;
                     f.SmashFullFrames = 0;
+                    f.SmashReleased = false;
+                    f.ArmorLeft = 0; // 技が出たあとのすきの間は、アーマーなし
                     FireMove(f, o, m, c, toO, dO);
                 }
                 return;
@@ -49,7 +55,8 @@ namespace ChalkDuel.Core
                 f.BufT = 0f;
                 return;
             }
-            f.BufT -= dt;
+            // 指を置いて待っている間は、先に入れたスマッシュを捨てない（すきが終わった回にためはじめる）。指を離した入力は今までどおり捨てる
+            if (!(Rules.IsSmash(f.BufMove) && inp.SmashHold)) f.BufT -= dt;
             if (f.BufT <= 0f)
             {
                 SimEvent e = SimEvent.Make(SimEventType.MoveDropped, f.Id, f.Pos);
@@ -79,13 +86,15 @@ namespace ChalkDuel.Core
                 else Attack(f, o, toO, dO); // 今の攻撃（剣士は3連コンボ、弓使いは矢・はたき）
                 return true;
             }
-            if (Rules.IsSmash(m) && inp.SmashHold)
+            if (Rules.IsSmash(m))
             {
-                // ためはじめる
+                // 振りかぶりに入る（指を置いたままなら、そのままためる。もう離していても、振りかぶりが終わるまで出さない）
                 f.SmashMove = m;
                 f.SmashFrames = 0;
                 f.SmashStage = 0;
                 f.SmashFullFrames = 0;
+                f.SmashReleased = !inp.SmashHold;
+                f.ArmorLeft = Rules.SMASH_ARMOR_HITS; // ためはじめるたびに戻す
                 f.Combo = 0;
                 f.ComboT = 0f;
                 if (dO < Rules.AUTO_FACE_RANGE) f.Yaw = toO;
@@ -110,6 +119,8 @@ namespace ChalkDuel.Core
             f.SmashFrames = 0;
             f.SmashStage = 0;
             f.SmashFullFrames = 0;
+            f.SmashReleased = false;
+            f.ArmorLeft = 0;
         }
 
         /// <summary>
