@@ -128,28 +128,35 @@ namespace ChalkDuel.Game.Inputs
         /// <summary>JS: pointerdown（touch）</summary>
         private void TouchDown(int id, Vector2 p, float sw, float sh)
         {
+            TouchRole role = TouchDownRole(id, p, sw, sh);
+            if (LogSink != null) LogSink.TouchRoleDecided(id, role, p); // 記録するだけ（役目の決め方は変えない）
+        }
+
+        /// <summary>指の役目を決めて、その役目を返す（決め方は JS: pointerdown と同じ）</summary>
+        private TouchRole TouchDownRole(int id, Vector2 p, float sw, float sh)
+        {
             MarkTouchUsed();
             // 画面の上のボタン（≡ メニュー）は GameGui が受ける（JS: canvas の上の HTML のボタン）
-            if (GameGui.PointerOverUi(p)) return;
+            if (GameGui.PointerOverUi(p)) return TouchRole.Ui;
             if (TouchLayout.HitButton(TouchLayout.Jump, p, sw, sh))
             {
                 pendJump = true;
-                return;
+                return TouchRole.Jump;
             }
             if (TouchLayout.HitButton(TouchLayout.Attack, p, sw, sh))
             {
                 pendAttack = true;
-                return;
+                return TouchRole.Attack;
             }
             if (TouchLayout.HitButton(TouchLayout.Dash, p, sw, sh))
             {
                 pendDash = true;
-                return;
+                return TouchRole.Dash;
             }
             if (TouchLayout.HitButton(TouchLayout.Charge, p, sw, sh))
             {
                 chargeTouchId = id;
-                return;
+                return TouchRole.Charge;
             }
             // 上のほうから動かしはじめたら描く（ちょんと触るだけなら攻撃になる）
             if (p.y < TouchLayout.DrawZoneY(sh))
@@ -158,15 +165,16 @@ namespace ChalkDuel.Game.Inputs
                 {
                     BeginStroke(p, false);
                     strokeTouchId = id;
+                    return TouchRole.Draw;
                 }
-                return;
+                return TouchRole.DrawBusy;
             }
             if (p.x < sw * TouchLayout.STICK_ZONE && joyId == NoTouch)
             {
                 joyId = id;
                 joyOrigin = p;
                 joyPos = p;
-                return;
+                return TouchRole.Stick;
             }
             if (camId == NoTouch)
             {
@@ -175,7 +183,9 @@ namespace ChalkDuel.Game.Inputs
                 camStart = p;
                 camT = Time.unscaledTime;
                 camMoved = false;
+                return TouchRole.Cam;
             }
+            return TouchRole.None;
         }
 
         /// <summary>JS: pointermove（touch）</summary>
@@ -200,8 +210,10 @@ namespace ChalkDuel.Game.Inputs
             if (id == strokeTouchId && StrokeActive) FinishStroke();
             if (id == camId)
             {
-                if (!camMoved && Time.unscaledTime - camT < TouchLayout.TAP_SEC) pendAttack = true;
+                bool tap = !camMoved && Time.unscaledTime - camT < TouchLayout.TAP_SEC;
+                if (tap) pendAttack = true;
                 camId = NoTouch;
+                if (LogSink != null) LogSink.CamTouchEnded(id, tap, camMoved);
             }
         }
 

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using ChalkDuel.Core;
 using ChalkDuel.Game.Cameras;
 using ChalkDuel.Game.Inputs;
+using ChalkDuel.Game.Log;
 using ChalkDuel.Game.Sounds;
 using ChalkDuel.Game.Ui;
 using ChalkDuel.Game.View;
@@ -44,6 +45,8 @@ namespace ChalkDuel.Game
         public OrbitCamera CamRig { get; private set; }
         public InputReader Reader { get; private set; }
         public Popups PopupList { get; private set; }
+        /// <summary>タッチのプレイログ（docs/touch-log-design.md）。開いていなければ何もしない</summary>
+        public PlayLog Log { get; private set; }
 
         private ArenaView arena;
         private EffectsView fx;
@@ -87,6 +90,9 @@ namespace ChalkDuel.Game
             feel = new HitFeel(paint, impact, camJuice, post, fviews);
             CamRig = new OrbitCamera(cam);
             Reader = new InputReader();
+            Log = new PlayLog();
+            Reader.LogSink = Log; // 記録するだけ（入力の動きは変えない）
+            if (PlayLog.AutoEnabled()) Log.Open(PlayLog.DefaultRoot());
             PopupList = new Popups();
             sfx = new SfxPlayer(gameObject);
             gui = new GameGui(this);
@@ -105,6 +111,7 @@ namespace ChalkDuel.Game
             matchCounter++;
             uint seed = unchecked((uint)System.Environment.TickCount * 2654435761u + matchCounter);
             Match = new Sim(difficulty, MyChara, seed);
+            Log.MatchStarted(Match, difficulty, MyChara);
             fx.Clear();
             paint.Clear();
             impact.Clear();
@@ -122,6 +129,7 @@ namespace ChalkDuel.Game
             fviews[0].SetVisible(true);
             fviews[1].SetVisible(true);
             HandleEvents(Match.Events); // 1ラウンド目の RoundStart（カメラを戻す）
+            Log.OnStep(Match);
             InputReader.Lock();
             wasLocked = false;
         }
@@ -161,6 +169,7 @@ namespace ChalkDuel.Game
         /// <summary>JS: quitMatch（タイトルへ。キャラはそのまま止まって見えている）</summary>
         public void QuitMatch()
         {
+            Log.MatchQuit();
             Paused = false;
             State = AppState.Title;
             // KO のゆっくり再生の途中でやめても、寄ったカメラや暗い画面がタイトルに残らないようにする
@@ -211,6 +220,7 @@ namespace ChalkDuel.Game
                     FrameInput fi = Reader.BuildFrameInput(CamRig.CamYaw);
                     Match.Step(fi);
                     HandleEvents(Match.Events);
+                    Log.OnStep(Match);
                     acc -= Rules.STEP_DT;
                     n++;
                     if (State != AppState.Play) break;
@@ -260,6 +270,30 @@ namespace ChalkDuel.Game
             impact.Update(dt * fxScale, CamRig.Cam);
             // 床の塗料：このコマにたまったしぶきを1回で書きこむ
             paint.Flush();
+            // ログ：離した指を書き、ときどき書き出し用のスレッドにわたす
+            Log.Frame();
+        }
+
+        // ================= ログを書き切る（アプリが裏に回る・閉じる）=================
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (Log != null) Log.AppPause(paused);
+        }
+
+        private void OnApplicationFocus(bool focus)
+        {
+            if (!focus && Log != null) Log.FlushNow();
+        }
+
+        private void OnApplicationQuit()
+        {
+            if (Log != null) Log.Close();
+        }
+
+        private void OnDestroy()
+        {
+            if (Log != null) Log.Close();
         }
 
         /// <summary>Esc・P・M でメニュー、H で技の表（JS: menu.js・hud.js のキー）</summary>

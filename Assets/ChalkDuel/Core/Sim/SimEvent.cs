@@ -41,6 +41,11 @@ namespace ChalkDuel.Core
         Popup,
         /// <summary>技が出なかった（しっぱい・気が足りない）の音</summary>
         Fizzle,
+        /// <summary>
+        /// 描き終えた線をわたした結果（Who、Skill = 見分けた答え、Outcome）。音や見た目には使わない。プレイログ（Game/Log）が読む。
+        /// NOTE: JS にない。JS は finishStroke の中で直接ログを書いていた
+        /// </summary>
+        Stroke,
     }
 
     /// <summary>
@@ -65,6 +70,8 @@ namespace ChalkDuel.Core
         public string Text;
         public PopupColor Color;
         public float Size;
+        /// <summary>線をわたした結果（Stroke のときだけ）</summary>
+        public StrokeOutcome Outcome;
 
         public static SimEvent Make(SimEventType type, int who, Vec3 pos)
         {

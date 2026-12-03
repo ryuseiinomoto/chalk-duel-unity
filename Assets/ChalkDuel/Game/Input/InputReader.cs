@@ -44,6 +44,15 @@ namespace ChalkDuel.Game.Inputs
         private bool finishedFromKey;
         private bool lockClick;        // カーソルを固定したクリック（離したら攻撃）
         private float lastWheel = -1e9f;
+        // 記録用：線の点を読んだ時刻（Time.unscaledTimeAsDouble。Stroke と同じ数だけ）と、描きはじめた時刻
+        private readonly List<double> strokeTimes = new List<double>();
+        private double strokeT0;
+
+        /// <summary>
+        /// 入力の記録の相手（プレイログ。null なら何もしない）。
+        /// 知らせるだけで、入力の動き（役目の決め方・しきい値）は変えない。
+        /// </summary>
+        public IInputLogSink LogSink { get; set; }
 
         /// <summary>
         /// Input System が使えるか（古い入力だけの設定だと null になる）。
@@ -80,6 +89,7 @@ namespace ChalkDuel.Game.Inputs
             lockClick = false;
             ResetTouch();
             CancelStroke();
+            if (LogSink != null) LogSink.InputReset();
         }
 
         public void CancelStroke()
@@ -87,12 +97,16 @@ namespace ChalkDuel.Game.Inputs
             StrokeActive = false;
             strokeTouchId = NoTouch;
             Stroke.Clear();
+            strokeTimes.Clear();
         }
 
         private void BeginStroke(Vector2 start, bool fromKey)
         {
             Stroke.Clear();
             Stroke.Add(new Vec2(start.x, start.y));
+            strokeT0 = Time.unscaledTimeAsDouble;
+            strokeTimes.Clear();
+            strokeTimes.Add(strokeT0);
             StrokeActive = true;
             strokeFromKey = fromKey;
             strokeTouchId = NoTouch;
@@ -108,16 +122,35 @@ namespace ChalkDuel.Game.Inputs
         {
             Vec2 l = Stroke[Stroke.Count - 1];
             float dx = p.x - l.x, dy = p.y - l.y;
-            if (Mathf.Sqrt(dx * dx + dy * dy) > minStep) Stroke.Add(new Vec2(p.x, p.y));
+            if (Mathf.Sqrt(dx * dx + dy * dy) > minStep)
+            {
+                Stroke.Add(new Vec2(p.x, p.y));
+                strokeTimes.Add(Time.unscaledTimeAsDouble);
+            }
         }
 
         /// <summary>描き終えた：形を見分けて、次の FrameInput でわたす（JS: finishStroke の recognize まで）</summary>
         private void FinishStroke()
         {
             GestureResult g = ChalkDuel.Core.Gesture.Recognize(Stroke, Screen.width, Screen.height);
+            if (hasFinished && LogSink != null) LogSink.StrokeDropped(); // 前の線がまだ Core にわたっていない
             hasFinished = true;
             finishedType = g.Type;
             finishedFromKey = strokeFromKey;
+            if (LogSink != null)
+            {
+                StrokeLogInfo info = new StrokeLogInfo();
+                info.Src = strokeFromKey ? "q-key" : strokeTouchId != NoTouch ? "touch" : "right-drag";
+                info.TouchId = strokeTouchId != NoTouch ? strokeTouchId : -1;
+                info.Result = g;
+                info.Points = Stroke;
+                info.Times = strokeTimes;
+                info.T0 = strokeT0;
+                info.TEnd = Time.unscaledTimeAsDouble;
+                info.ScreenW = Screen.width;
+                info.ScreenH = Screen.height;
+                LogSink.StrokeFinished(info);
+            }
             CancelStroke();
         }
 

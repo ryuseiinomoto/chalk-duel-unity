@@ -4,6 +4,7 @@
     "references": [
         "ChalkDuel.Core",
         "ChalkDuel.Game",
+        "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

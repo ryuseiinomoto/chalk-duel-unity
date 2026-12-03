@@ -7,6 +7,9 @@ namespace ChalkDuel.Core
     /// </summary>
     public static class Rules
     {
+        /// <summary>ルールの版（プレイログに書く）。ルールの数値やふるまいを変えたら上げる</summary>
+        public const string VERSION = "0.12.6";
+
         // ---- Unity 版の決まり ----
         /// <summary>Core を進める1回の時間（1 秒に 60 回）。JS にはない（JS は画面の1コマごと）</summary>
         // NOTE: 時間がちょうど 1/60 秒の倍のもの（ラウンドの表示 1.3 秒 = 78 回、ヒットストップ 0.05 秒 = 3 回、いなずま 0.8 秒 = 48 回など）は、

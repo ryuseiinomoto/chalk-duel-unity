@@ -195,6 +195,17 @@ namespace ChalkDuel.Core
         /// </summary>
         public StrokeOutcome TryStroke(int who, GestureType type, bool fromKey)
         {
+            StrokeOutcome r = TryStrokeCore(who, type, fromKey);
+            // 結果を外に知らせる（プレイログ用。ルールの動きには関係しない）
+            SimEvent e = SimEvent.Make(SimEventType.Stroke, who, Fighters[who].Pos);
+            e.Skill = type;
+            e.Outcome = r;
+            Emit(e);
+            return r;
+        }
+
+        private StrokeOutcome TryStrokeCore(int who, GestureType type, bool fromKey)
+        {
             Fighter me = Fighters[who];
             if (me.Ko || RoundOver || MatchOver) return StrokeOutcome.Ignored;
             if (type == GestureType.Tap)

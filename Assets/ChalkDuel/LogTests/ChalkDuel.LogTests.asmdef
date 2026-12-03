@@ -1,0 +1,26 @@
+{
+    "name": "ChalkDuel.LogTests",
+    "rootNamespace": "ChalkDuel.LogTests",
+    "references": [
+        "ChalkDuel.Core",
+        "ChalkDuel.Game",
+        "ChalkDuel.Editor",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
