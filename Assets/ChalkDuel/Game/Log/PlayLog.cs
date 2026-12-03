@@ -458,6 +458,7 @@ namespace ChalkDuel.Game.Log
             j.Prop("app", Application.version);
             j.Prop("unity", Application.unityVersion);
             j.Prop("rules", Rules.VERSION);
+            j.Prop("tempo", PadSettings.Tempo, 2); // 全体の速さ（StepClock）
             j.Key("env").BeginObject();
             j.Prop("model", SystemInfo.deviceModel); // 持ち主が付けた名前（deviceName）は使わない
             j.Prop("os", SystemInfo.operatingSystem);
@@ -566,6 +567,7 @@ namespace ChalkDuel.Game.Log
                 j.Prop("matchId", mid);
                 j.Prop("chara", chara == CharaId.Yumi ? "yumi" : "ken");
                 j.Prop("input", InputReader.TouchUI ? "touch" : "mouse");
+                j.Prop("tempo", PadSettings.Tempo, 2);
                 End();
             }
             catch (Exception e)

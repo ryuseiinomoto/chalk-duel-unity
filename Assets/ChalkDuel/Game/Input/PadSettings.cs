@@ -13,6 +13,8 @@ namespace ChalkDuel.Game.Inputs
         public static readonly PadConfig Cfg = new PadConfig();
         /// <summary>ロックオンの回る速さ（ずれを1秒にこれだけの割合で縮める）（OrbitCamera が使う）</summary>
         public static float LockRate = CamConfig.LOCK_RATE;
+        /// <summary>全体の速さ（テンポ）。Core を進める時間にかける倍率（StepClock）。はじめは 0.8（仮）</summary>
+        public static float Tempo = StepClock.TEMPO_DEFAULT;
 
         private const string Prefix = "chalkduel-pad-";
         private static bool loaded;
@@ -54,6 +56,7 @@ namespace ChalkDuel.Game.Inputs
             new Item("pinchtime", "つかみの時間", "秒", 0.2f, 1.5f, 0.05f, PadConfig.PINCH_TIMEOUT, () => Cfg.PinchTimeout, v => Cfg.PinchTimeout = v),
             new Item("pinchmin", "つかみの2本の最小の間", "px", 10f, 120f, 1f, PadConfig.PINCH_MIN_START, () => Cfg.PinchMinStart, v => Cfg.PinchMinStart = v),
             new Item("lock", "ロックオンの回る速さ", "/秒", 1f, 20f, 0.5f, CamConfig.LOCK_RATE, () => LockRate, v => LockRate = v),
+            new Item("tempo", "全体の速さ（テンポ）", "倍", StepClock.TEMPO_MIN, StepClock.TEMPO_MAX, StepClock.TEMPO_STEP, StepClock.TEMPO_DEFAULT, () => Tempo, v => Tempo = StepClock.Clamp(v)),
         };
 
         /// <summary>端末から読む（はじめの1回だけ）</summary>
@@ -92,6 +95,7 @@ namespace ChalkDuel.Game.Inputs
             }
             Cfg.Reset();
             LockRate = CamConfig.LOCK_RATE;
+            Tempo = StepClock.TEMPO_DEFAULT;
             PlayerPrefs.Save();
         }
     }

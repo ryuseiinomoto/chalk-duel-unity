@@ -74,6 +74,7 @@ namespace ChalkDuel.Game
         private SfxPlayer sfx;
         private GameGui gui;
         private float acc;
+        private float loggedTempo = -1f;
         private bool wasLocked;
         private uint matchCounter;
         private readonly System.Random viewRnd = new System.Random();
@@ -97,6 +98,7 @@ namespace ChalkDuel.Game
             feel = new HitFeel(paint, impact, camJuice, post, fviews);
             moveFx = new MoveFx(transform);
             PadSettings.Load(); // 技パッドとロックオンの「調整」の値
+            loggedTempo = PadSettings.Tempo; // はじめの値は session_start に書く（変えたときだけ tempo の行）
             CamRig = new OrbitCamera(cam);
             Reader = new InputReader();
             Log = new PlayLog();
@@ -403,6 +405,12 @@ namespace ChalkDuel.Game
             float nowMs = Time.unscaledTime * 1000f;
             sfx.Update();
             HandleGlobalKeys();
+            if (PadSettings.Tempo != loggedTempo)
+            {
+                // テンポを変えたら、その行をログに残す
+                loggedTempo = PadSettings.Tempo;
+                Log.TempoChanged(loggedTempo);
+            }
 
             bool running = State == AppState.Play && Match != null && !Paused;
             if (running)
@@ -410,9 +418,8 @@ namespace ChalkDuel.Game
                 Reader.ComboActive = Match.P1.ComboT > 0f; // 弱のコンボが続いている間は、技パッドの長押しにしない
                 Reader.Holding = Match.P1.Holding;         // 持っている間は、右側の2本目を構えにしない
                 Reader.Poll(CamRig);
-                acc += raw;
-                float maxAcc = MaxStepsPerFrame * Rules.STEP_DT;
-                if (acc > maxAcc) acc = maxAcc;
+                // テンポ（「調整」の全体の速さ）をかけた時間ぶん Core を進める。Core の中身は変わらない（StepClock）
+                acc = StepClock.Accumulate(acc, raw, PadSettings.Tempo, MaxStepsPerFrame);
                 int n = 0;
                 while (acc >= Rules.STEP_DT && n < MaxStepsPerFrame)
                 {
