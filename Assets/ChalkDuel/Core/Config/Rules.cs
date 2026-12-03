@@ -8,7 +8,7 @@ namespace ChalkDuel.Core
     public static class Rules
     {
         /// <summary>ルールの版（プレイログに書く）。ルールの数値やふるまいを変えたら上げる</summary>
-        public const string VERSION = "0.12.6+pad1";
+        public const string VERSION = "0.12.6+pad1+grab1";
 
         // ---- Unity 版の決まり ----
         /// <summary>Core を進める1回の時間（1 秒に 60 回）。JS にはない（JS は画面の1コマごと）</summary>
@@ -266,6 +266,63 @@ namespace ChalkDuel.Core
         /// <summary>スマッシュをためていられる Core の回数の上限（段が満タンにならなくても、これで出す。4 秒）</summary>
         public const int SMASH_MAX_FRAMES = 240;
 
+        // ---- つかみ（JS にない。Combat/Sim.Grab.cs）。数字は全部仮 ----
+        /// <summary>つかみが届く距離（高さもふくめた距離。弱攻撃の SLASH_REACH 2.6 より少し短い）（仮）</summary>
+        public const float GRAB_REACH = 2.2f;
+        /// <summary>つかみが届く角度（向いている向きからのずれ。斬りの SLASH_ANGLE と同じ）（仮）</summary>
+        public const float GRAB_ANGLE = 1.2f;
+        /// <summary>構えの間の歩く速さの倍率（仮）</summary>
+        public const float GRAB_STANCE_SPEED_MUL = 0.4f;
+        /// <summary>構えを取り消したときのすき（秒）（仮）</summary>
+        public const float GRAB_CANCEL_LAG = 0.15f;
+        /// <summary>つかみを外したときのすき（秒）（仮）</summary>
+        public const float GRAB_MISS_LAG = 0.5f;
+        /// <summary>つかんだ瞬間のヒットストップ（Core の回数）（仮）</summary>
+        public const int GRAB_HITSTOP_FRAMES = 5;
+        /// <summary>持っていられる最大の秒（仮）。つかみ攻撃をしてものびない</summary>
+        public const float GRAB_HOLD_MAX = 1.0f;
+        /// <summary>持っている間、つかまれた側を置く距離（自分の前）。押し合いの PUSH_DIST 1.2 より少し遠く（仮）</summary>
+        public const float GRAB_HOLD_DIST = 1.3f;
+        /// <summary>ふりほどかれた・時間切れのとき、持っていた側のすき（秒）。つかまれていた側はすぐ動ける（仮）</summary>
+        public const float GRAB_BREAK_LAG = 0.3f;
+        /// <summary>ふりほどかれたとき2人を離す速さ（つかまれていた側。持っていた側はこの半分で後ろへ）（仮）</summary>
+        public const float GRAB_BREAK_PUSH = 6f;
+        /// <summary>スティックがこれより小さいと「まん中に戻した」（指を離した 0 もふくむ）（仮）</summary>
+        public const float GRAB_STICK_CENTER = 0.3f;
+        /// <summary>まん中に戻したあと、スティックがこれより大きいと投げる（仮）</summary>
+        public const float GRAB_THROW_STICK = 0.6f;
+        /// <summary>投げたあとのすき（秒）（仮）</summary>
+        public const float GRAB_THROW_LAG = 0.25f;
+        /// <summary>つかみ攻撃のダメージ（仮）</summary>
+        public const float GRAB_ATTACK_DMG = 2f;
+        /// <summary>つかみ攻撃の間（秒。本当の時間で数える）（仮）</summary>
+        public const float GRAB_ATTACK_INTERVAL = 0.2f;
+        /// <summary>つかみ攻撃のヒットストップ（Core の回数）（仮）。この回数ぶん、持っていられる時間を先に減らす（ヒットストップで持つ時間がのびないように）</summary>
+        public const int GRAB_ATTACK_HITSTOP_FRAMES = 3;
+        /// <summary>ふりほどきの操作1回で減る、持っていられる残りの秒（仮）</summary>
+        public const float GRAB_ESCAPE_STEP = 0.08f;
+        /// <summary>つかまれた側のスティックがこれより大きいと「倒した」と見る（ガチャガチャの見分け）（仮）</summary>
+        public const float GRAB_ESCAPE_STICK = 0.5f;
+        /// <summary>CPU・練習の相手がつかまれたとき、持っていられる時間が減る速さの倍率（1.5 なら 1.0 秒が約 0.67 秒）（仮）</summary>
+        public const float GRAB_CPU_ESCAPE_MUL = 1.5f;
+
+        /// <summary>投げの数値（ThrowDir の順。None は使わない）（仮）</summary>
+        public static readonly ThrowSpec[] THROWS =
+        {
+            default(ThrowSpec), // None
+            //            名前        ダメージ 押す  上
+            new ThrowSpec("前投げ",   10f,     14f,  6f),
+            new ThrowSpec("後ろ投げ", 12f,     14f,  7f),
+            new ThrowSpec("左投げ",   8f,      11f,  6f),
+            new ThrowSpec("右投げ",   8f,      11f,  6f),
+        };
+
+        /// <summary>投げの数値</summary>
+        public static ThrowSpec Throw(ThrowDir d) { return THROWS[(int)d]; }
+
+        /// <summary>Core の回数ぶんのヒットストップの秒（ちょうどその回数だけ止まるように、半回ぶん引いておく）</summary>
+        public static float HitStopFrames(int frames) { return (frames - 0.5f) * STEP_DT; }
+
         // ---- 練習モード（JS にない。Sim.Practice.cs）。数字は仮 ----
         /// <summary>攻撃がこの秒当たらなければ、体力を満タンに戻す</summary>
         public const float PRACTICE_HEAL_WAIT = 1.5f;
@@ -328,6 +385,21 @@ namespace ChalkDuel.Core
             Lag = lag;
             Stun = stun;
             Kind = kind;
+        }
+    }
+
+    /// <summary>投げ1つの数値（JS にない）。上向きは 0 より大きくする（投げた相手が地面に落ちた瞬間を ThrowLand で知らせるため）</summary>
+    public struct ThrowSpec
+    {
+        public readonly string Name;
+        public readonly float Dmg, Kb, Up;
+
+        public ThrowSpec(string name, float dmg, float kb, float up)
+        {
+            Name = name;
+            Dmg = dmg;
+            Kb = kb;
+            Up = up;
         }
     }
 

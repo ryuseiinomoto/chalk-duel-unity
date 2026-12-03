@@ -37,6 +37,11 @@ namespace ChalkDuel.Core
             if (!RoundOver) f.Ki = M.Min(Rules.KI_MAX, f.Ki + Rules.KI_REGEN * dt);
             // 動けない：ひるみ中、または「ラウンド N」の表示中
             bool busy = f.Stun > 0f || (RoundTimer > 0f && !RoundOver);
+            // つかみ（JS にない。Combat/Sim.Grab.cs）。新しい入力を使わなければ、ここには入らない
+            if (f.InGrab || f.GrabStance || f.GrabBufT > 0f || inp.GrabStance || inp.GrabTry || inp.GrabCancel)
+            {
+                if (UpdateGrab(f, o, ref inp, busy, dt)) return;
+            }
             // 技のすき・スマッシュのため中（JS にない。新しい入力を使わなければいつも false）
             bool moveLock = f.Lag > 0f || f.SmashMove != GroundMove.None;
             f.Charging = !busy && !moveLock && inp.Charge && f.OnGround && f.DashT <= 0f;
@@ -103,11 +108,17 @@ namespace ChalkDuel.Core
                 if (f.DashT <= 0f)
                 {
                     float spd = f.Swing > 0f ? Rules.SWING_MOVE : Rules.MOVE;
+                    if (f.GrabStance) spd *= Rules.GRAB_STANCE_SPEED_MUL; // つかみの構えは遅い（JS にない）
                     float ctrl = f.OnGround ? Rules.CTRL_GROUND : Rules.CTRL_AIR;
                     float k = M.Min(1f, dt * ctrl);
                     f.Vel.x += (inp.Mx * spd - f.Vel.x) * k;
                     f.Vel.z += (inp.Mz * spd - f.Vel.z) * k;
-                    if (M.Hypot(inp.Mx, inp.Mz) > Rules.TURN_MIN_INPUT && f.Swing <= 0f)
+                    if (f.GrabStance)
+                    {
+                        // つかみの構えの間は相手の方を向く（JS にない）
+                        f.Yaw += M.WrapAngle(toO - f.Yaw) * M.Min(1f, dt * Rules.TURN_RATE);
+                    }
+                    else if (M.Hypot(inp.Mx, inp.Mz) > Rules.TURN_MIN_INPUT && f.Swing <= 0f)
                     {
                         float want = M.Atan2(inp.Mx, inp.Mz);
                         float dy = M.WrapAngle(want - f.Yaw);
@@ -138,6 +149,7 @@ namespace ChalkDuel.Core
                     f.Vel.y = 0f;
                     f.Pos.y = 0f;
                     Emit(SimEvent.Make(SimEventType.Land, f.Id, f.Pos));
+                    if (f.Thrown) ThrowLanded(f); // 投げられた側が落ちた（JS にない）
                     if (f.BigJump)
                     {
                         // 大ジャンプの着地：横と奥で 3.6 より近く、相手が低いと 14 ダメージ
