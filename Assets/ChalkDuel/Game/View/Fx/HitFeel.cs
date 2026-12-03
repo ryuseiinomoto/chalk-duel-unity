@@ -80,6 +80,7 @@ namespace ChalkDuel.Game.View
             fx.Sparks(hit, dir, col, t.Sparks, FxConfig.SPARK_SPEED * (finisher ? 1.3f : 1f), 0.75f);
             fx.PaintDrops(hit, dir, col, t.Drops, FxConfig.DROP_SPEED, FxConfig.DROP_UP, FxConfig.DROP_R);
             fx.Puffs(hit, col, finisher ? 4 : 2, 0.9f, 1.6f);
+            if (e.Kind == HitKind.Line) BeamBurst(hit, dir, col);
 
             // カメラ・画面
             cam.Punch(dir == Vector3.zero ? Vector3.down : dir, t.Punch);
@@ -121,7 +122,8 @@ namespace ChalkDuel.Game.View
             Vector3 p = vp + Vector3.up * 1.2f - dir * ViewConfig.SHIELD_R;
             Vector3 side = Vector3.Cross(Vector3.up, dir) * ((float)rnd.NextDouble() < 0.5 ? -1f : 1f);
             paint.Splat(Ground(p), (side - dir * 0.5f).normalized, col, 0.7f);
-            Color sc = Prim.Hex(ViewConfig.C_SHIELD);
+            views[e.Who].Shield.Hit(p);
+            Color sc = Prim.Hex(KiConfig.SHIELD_COLOR);
             fx.Flash(p, sc, 1.5f, 0.12f);
             fx.Sparks(p, -dir, sc, 14, FxConfig.SPARK_SPEED, 0.9f);
             fx.PaintDrops(p, side - dir, col, 5, FxConfig.DROP_SPEED * 0.7f, FxConfig.DROP_UP, FxConfig.DROP_R * 0.8f);
@@ -133,7 +135,8 @@ namespace ChalkDuel.Game.View
         {
             Vector3 p = V(e.Pos);
             Color col = PlayerColor(1 - e.Who);
-            Color sc = Prim.Hex(ViewConfig.C_SHIELD);
+            Color sc = Prim.Hex(KiConfig.SHIELD_COLOR);
+            views[e.Who].Shield.Hit(p);
             fx.Flash(p, sc, 1.8f, 0.14f);
             fx.Sparks(p, Vector3.zero, sc, 16, FxConfig.SPARK_SPEED, 1f);
             fx.PaintDrops(p, Vector3.zero, col, 5, FxConfig.DROP_SPEED * 0.6f, FxConfig.DROP_UP, FxConfig.DROP_R);
@@ -150,6 +153,21 @@ namespace ChalkDuel.Game.View
             paint.Splat(Ground(p), d, col, Mathf.Max(0.5f, e.Value * 2.4f));
             fx.Puffs(new Vector3(p.x, 0.15f, p.z), col, 2, 0.7f, 1f);
             fx.PaintDrops(new Vector3(p.x, 0.1f, p.z), d, col, 4, FxConfig.DROP_SPEED * 0.5f, FxConfig.DROP_UP * 0.8f, FxConfig.DROP_R * 0.7f);
+            if (e.Kind == HitKind.Line)
+            {
+                // チョーク砲が床に当たった：焦げと火花
+                paint.Burst(Ground(p), Prim.Hex(KiConfig.SCORCH_COLOR), KiConfig.SCORCH_SIZE * 0.7f, 6);
+                BeamBurst(new Vector3(p.x, 0.2f, p.z), Vector3.up, col);
+            }
+        }
+
+        /// <summary>チョーク砲が当たったところの、はじける光と火花（白く熱い芯＋チームの色）</summary>
+        private void BeamBurst(Vector3 p, Vector3 dir, Color col)
+        {
+            fx.Flash(p, Color.white, 2.6f, 0.16f);
+            fx.Sparks(p, Vector3.zero, ImpactFx.Hot(col, 0.4f), 18, FxConfig.SPARK_SPEED * 1.4f, 1f);
+            fx.Sparks(p, -dir, Color.white, 10, FxConfig.SPARK_SPEED * 1.1f, 0.6f);
+            fx.Shockwave(p, col, 3f, 0.35f);
         }
 
         /// <summary>いなずまが落ちた（e.Who = 出した側、e.Pos = 落ちた床の点）。当たらなくても床に跡が残る</summary>
@@ -157,8 +175,12 @@ namespace ChalkDuel.Game.View
         {
             Vector3 p = V(e.Pos);
             Color col = PlayerColor(e.Who);
-            Color bc = Prim.Hex(ViewConfig.C_BOLT);
+            Color bc = Prim.Hex(KiConfig.BOLT_COLOR);
             paint.Burst(Ground(p), col, 1.8f, 8);
+            // 落ちたまん中は焦げる（チームの色のしぶきの上に、黒い焦げと放射状のすじ）
+            paint.Burst(Ground(p), Prim.Hex(KiConfig.SCORCH_COLOR), KiConfig.SCORCH_SIZE, 9);
+            fx.Puffs(p + Vector3.up * 0.3f, Prim.Hex(0x2a2622), 5, 1.4f, 2.2f);
+            fx.Flash(p + Vector3.up * 0.6f, Color.white, 6f, 0.18f);
             fx.Flash(p + Vector3.up * 0.6f, bc, 4f, 0.25f);
             fx.Sparks(p + Vector3.up * 0.1f, Vector3.up, bc, 26, FxConfig.SPARK_SPEED * 1.3f, 0.8f);
             fx.PaintDrops(p + Vector3.up * 0.2f, Vector3.zero, col, 10, FxConfig.DROP_SPEED * 0.8f, FxConfig.DROP_UP * 1.5f, FxConfig.DROP_R);
@@ -196,6 +218,12 @@ namespace ChalkDuel.Game.View
         public void Shot(SimEvent e)
         {
             fx.Flash(V(e.Pos), PlayerColor(e.Who), e.Kind == HitKind.Line ? 1.8f : 0.8f, 0.08f);
+            if (e.Kind == HitKind.Line)
+            {
+                // チョーク砲を撃った手元：白い閃光と火花
+                fx.Flash(V(e.Pos), Color.white, 2.2f, 0.1f);
+                fx.Sparks(V(e.Pos), Vector3.zero, ImpactFx.Hot(PlayerColor(e.Who), 0.4f), 10, FxConfig.SPARK_SPEED * 0.8f, 1f);
+            }
         }
     }
 }

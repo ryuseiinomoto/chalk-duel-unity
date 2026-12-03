@@ -48,9 +48,7 @@ namespace ChalkDuel.Game.View
         private int skinCheck;
         private CharaId shownChara = (CharaId)(-1);
 
-        private readonly Transform shield;
-        private readonly Material shieldMat;
-        private float shieldSpin;
+        private readonly KiShield shield;
         private readonly Transform chargeRing;
         private readonly Material chargeMat;
         private float ringSpin;
@@ -113,18 +111,8 @@ namespace ChalkDuel.Game.View
             pivot.SetParent(fig, false);
             pivot.localPosition = new Vector3(ViewConfig.PIVOT_X, ViewConfig.PIVOT_Y, ViewConfig.PIVOT_Z);
 
-            // シールド：チョークで描いた縦の輪2つを十字に（JS: shield と shield2）
-            shield = new GameObject("Shield").transform;
-            shield.SetParent(root, false);
-            shield.localPosition = new Vector3(0f, ViewConfig.SHIELD_Y, 0f);
-            shieldMat = Prim.NewUnlit(Prim.Hex(ViewConfig.C_SHIELD, 0.85f), FxTex.Shield(), true, true, false);
-            Mesh torus = MeshGen.Torus(ViewConfig.SHIELD_R, ViewConfig.SHIELD_TUBE, 8, 72);
-            GameObject ra = Prim.FromMesh(torus, shield, shieldMat, "RingA");
-            GameObject rb = Prim.FromMesh(torus, shield, shieldMat, "RingB");
-            rb.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
-            NoShadow(ra);
-            NoShadow(rb);
-            shield.gameObject.SetActive(false);
+            // シールド：半透明のエネルギーの膜（Fx/KiShield。JS の チョークの輪2つ から作りかえた。見た目だけ）
+            shield = new KiShield(root, ViewConfig.SHIELD_Y, mine);
 
             // ための輪（足元にチョークで描いた円）
             Mesh quad = FigMesh.Quad("FxQuad");
@@ -301,6 +289,9 @@ namespace ChalkDuel.Game.View
             lastFlashE = -1f;
             lastGlowE = -1f;
         }
+
+        /// <summary>シールドの見た目（当たったときの波紋を出すのに使う）</summary>
+        public KiShield Shield { get { return shield; } }
 
         // ================= 塗料 =================
 
@@ -761,14 +752,7 @@ namespace ChalkDuel.Game.View
             }
 
             // ---- シールド（1コマ 0.08 ラジアン回る。60 fps のときと同じ速さ）----
-            bool sh = f.Shield > 0f;
-            if (shield.gameObject.activeSelf != sh) shield.gameObject.SetActive(sh);
-            if (sh)
-            {
-                shieldSpin += ViewConfig.SHIELD_SPIN_PER_FRAME * 60f * frameDt;
-                shield.localRotation = Quaternion.Euler(0f, shieldSpin * Mathf.Rad2Deg, 0f);
-                shieldMat.color = Prim.Hex(ViewConfig.C_SHIELD, 0.5f + 0.35f * Mathf.Sin(timeMs / 60f));
-            }
+            shield.Sync(f.Shield, frameDt);
 
             // ---- ため：足元のチョークの円と、体と武器の光 ----
             bool ringOn = charge > 0.02f;
