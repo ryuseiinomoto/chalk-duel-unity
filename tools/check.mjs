@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 手元の確認をまとめて走らせ、PR にそのまま貼れる「確認表」を出す（Unity 版）。
 //
-//   git fetch origin                     # 先に origin/main を新しくしておく（比べる相手は origin/main）
+//   git fetch origin                     # 先に origin/dev を新しくしておく（比べる相手は origin/dev。無ければ origin/main）
 //   node tools/check.mjs                 # Unity を使わない確認だけ（数秒）。前に走らせた Unity の結果が新しければ表に入れる
 //   node tools/check.mjs --unity         # tools/unity-check.sh も走らせる（コンパイル・EditMode・PlayMode。数分）
 //   node tools/check.mjs --base <ref>    # 比べる相手を変える
@@ -43,12 +43,14 @@ const branch = git('rev-parse', '--abbrev-ref', 'HEAD').trim();
 const head = git('rev-parse', '--short', 'HEAD').trim();
 const dirty = git('status', '--porcelain').trim() !== '';
 
-// 比べる相手は chalk-duel-unity の main。Web 版のリポジトリと git を共有していて origin が Web 版のときは、
-// URL に chalk-duel-unity を含む remote を選ぶ
+// 比べる相手は chalk-duel-unity の dev（作業の本線。PR は dev に向けて出す）。dev が手元に無ければ main。
+// Web 版のリポジトリと git を共有していて origin が Web 版のときは、URL に chalk-duel-unity を含む remote を選ぶ
 function defaultBase() {
   const remotes = lines(git('remote', '-v')).map((l) => l.split(/\s+/));
   const unity = remotes.find(([, url]) => /chalk-duel-unity(\.git)?$/.test(url));
-  return `${unity ? unity[0] : 'origin'}/main`;
+  const remote = unity ? unity[0] : 'origin';
+  const hasDev = gitTry('rev-parse', '--verify', '--quiet', `${remote}/dev^{commit}`).status === 0;
+  return `${remote}/${hasDev ? 'dev' : 'main'}`;
 }
 const base = opt('--base') ?? defaultBase();
 let baseSha = null;

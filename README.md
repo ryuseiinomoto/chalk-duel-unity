@@ -36,6 +36,12 @@
 - [docs/ranged-character-spec.md](docs/ranged-character-spec.md)：弓使い（遠距離キャラ）の設計書
 - [docs/logging-design.md](docs/logging-design.md)：Web 版のプレイログで何を取っているか（Unity 版の記録を作るときの参考）
 
+## ブランチの流れ
+
+- **`dev` が作業の本線**。新しいブランチは `dev` から切って、PR も `dev` に向けて出す
+- `main` は「ある程度まとまって遊べる版」。`dev` に変更がたまったら、`dev` → `main` の PR でまとめて入れる
+- `main` に直接 PR を出したり push したりはしない
+
 ## 確認のしかた（PR を出す前）
 
 ```
