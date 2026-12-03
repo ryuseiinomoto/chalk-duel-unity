@@ -7,32 +7,146 @@ using UnityEngine;
 namespace ChalkDuel.Game.Ui
 {
     /// <summary>
-    /// 画面の表示を IMGUI（OnGUI）で描く（JS: hud.js の drawUI・paintCommands、index.html のタイトル・メニュー・結果の画面）。
-    /// 文字は JS・HTML と同じ言い方。大きさは JS と同じく s = clamp(min(SW, SH × 1.6) / 900, 0.55, 1.4) をかける。
-    /// 位置の数値（22 * s など）は hud.js の drawUI のまま。ボタンの大きさなど HTML にないものは「見た目だけ」。
+    /// 画面の表示を IMGUI（OnGUI）で描く（JS: hud.js の drawUI・paintCommands、index.html のタイトル・メニュー・結果の画面と CSS）。
+    /// 文字は JS・HTML と同じ言い方。大きさは CSS のピクセル（ChalkStyle.CssPx）で考えて、画面のピクセルに直す。
+    /// ゲーム中の表示は JS と同じく s = clamp(min(SW, SH × 1.6) / 900, 0.55, 1.4) をかける（SW・SH は CSS のピクセル）。
+    /// タイトル・メニュー・結果は CSS の clamp(最小, vw, 最大) をそのまま写す。
     /// IMGUI の呼び出しは、ここ（GameRoot.OnGUI から呼ばれる Draw）だけで行う。
+    /// JS にない「気持ちよさ」の見た目（体力の減った分が遅れて消える・当たったときのゆれと光・○ HIT!・一本の大きな文字）は「見た目だけ」と書いた。
     /// </summary>
     public sealed class GameGui
     {
-        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, ToggleAim, Resume, Quit, Again, Title }
+        private enum UiAction { None, Start0, Start1, Start2, CharaKen, CharaYumi, Skin, ToggleAim, Resume, Quit, Again, Title, Menu }
 
-        // Assets/ChalkDuel/Resources/Fonts/MPLUSRounded1c-Medium.ttf（M PLUS Rounded 1c、SIL Open Font License 1.1）
-        private const string FontPath = "Fonts/MPLUSRounded1c-Medium";
+        private enum BtnKind { Main, Row, Opt }
 
-        private static readonly string[] JpFonts =
+        // ---- CSS の値（index.html の style）----
+        /// <summary>.overlay の background: rgba(15,29,23,0.82)</summary>
+        private static readonly Color OverlayBg = new Color(15f / 255f, 29f / 255f, 23f / 255f, 0.82f);
+        /// <summary>#menuBtn の background: rgba(10,22,16,0.55)。技の表の地も同じ色（JS: paintCommands）</summary>
+        private static readonly Color PanelBg = new Color(10f / 255f, 22f / 255f, 16f / 255f, 0.55f);
+        /// <summary>.optBtn[aria-checked="true"] の background: rgba(255,227,107,0.12)</summary>
+        private static readonly Color OptOnBg = new Color(1f, 227f / 255f, 107f / 255f, 0.12f);
+        /// <summary>.overlay の padding と gap（CSS px）</summary>
+        private const float OverlayPad = 16f, OverlayGap = 14f;
+        /// <summary>button の border-radius（CSS px）</summary>
+        private const float BtnRadius = 6f;
+        /// <summary>line-height: normal のかわり（見た目だけ。ブラウザはフォントで決まる）</summary>
+        private const float LineNormal = 1.25f;
+        /// <summary>.how の line-height</summary>
+        private const float LineHow = 1.7f;
+
+        // ---- JS にない見た目（見た目だけ）----
+        /// <summary>体力の減った分（白い所）が消えはじめるまでの秒と、1秒に減る割合（体力の最大に対して）</summary>
+        private const float TrailDelay = 0.4f, TrailSpeed = 0.9f;
+        /// <summary>当たったときにバーが白く光る秒、ゆれる秒とゆれの大きさ（CSS px）</summary>
+        private const float FlashTime = 0.14f, ShakeTime = 0.3f, ShakeAmp = 5f;
+        /// <summary>自分が当たったとき、画面のふちが赤くなる秒と太さ（CSS px）</summary>
+        private const float EdgeTime = 0.28f, EdgeWidth = 14f;
+        /// <summary>続けて当てたと数える間（秒）。これより間があくと 1 から数え直す。消えるまでの秒</summary>
+        private const float ComboGap = 1.1f, ComboFade = 0.35f;
+        /// <summary>大きな文字が大きいところから縮んで止まるまでの秒と、はじめの倍率</summary>
+        private const float BannerIn = 0.22f, BannerPeak = 1.7f, IpponIn = 0.3f, IpponPeak = 2.4f, ResultIn = 0.35f, ResultPeak = 2f, StarIn = 0.3f, StarPeak = 2.2f;
+        /// <summary>動かす文字のフォントの大きさの上限（画面のピクセル。これより大きいときは引きのばす）</summary>
+        private const float MaxFont = 256f;
+
+        private static readonly string[] TitleGlyphs = Glyphs("チョーク決闘");
+        private static readonly string[] SubGlyphs = Glyphs("CHALK DUEL 3D");
+        private static readonly string[] MenuGlyphs = Glyphs("メニュー");
+
+        private const string Y = "<color=#ffe36b><b>", E = "</b></color>"; // .how b { color: var(--p1); font-weight: 700 }
+        // NOTE: HTML の説明から、トラックパッドとオンライン対戦の話をはずした（Unity 版ではまだない）。カメラは「マウス（ホイールで寄る・引く）」にした。
+        // スマホの行は、タッチで遊んでいるとき（InputReader.TouchUI）だけ出す
+        private static readonly string[] How =
         {
-            "Hiragino Maru Gothic ProN", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "MS Gothic", "Noto Sans CJK JP", "Noto Sans JP",
+            "黒板の上で1対1。先に" + Y + "3本" + E + "とった方の勝ち！",
+            Y + "移動" + E + " WASD　" + Y + "カメラ" + E + " マウス（ホイールで寄る・引く）　" + Y + "攻撃" + E + " 左クリック（連打でコンボ／空中ならチョーク弾）",
+            Y + "ジャンプ" + E + " Space（空中でもう一回＝大ジャンプ、気を使う）　" + Y + "ダッシュ" + E + " Shift　" + Y + "ため" + E + " E長押し",
+            Y + "Qを押しながらマウスで描く" + E + "（右ドラッグでもOK）：まっすぐ＝チョーク砲　まる＝シールド　ジグザグ＝いなずま（気を半分使う）",
+            Y + "途中でやめる" + E + "：Escキー（か Pキー、画面上の「≡ メニュー」）",
+        };
+        private const string HowTouch = "スマホ：左下でスティック、右下でカメラ、タップで攻撃、" + Y + "画面の上のほうに指で線を描く" + E + "と技が出る";
+
+        private const string MenuBtnText = "≡ メニュー（Esc）";
+        private const string AimOn = "エイム補助：ON", AimOff = "エイム補助：OFF";
+        private const string VerNote = "Unity 版（ルールは Web 版 v0.12.6）";
+
+        // ---- 技の表（JS: paintCommands）----
+        private static readonly string[] SkillGlyph = { "line", "circle", "zigzag" };
+        private static readonly string[] SkillCmd = { "Q押しながら まっすぐ", "Q押しながら まる", "Q押しながら ジグザグ" };
+        private static readonly string[] SkillCmdTouch = { "上に まっすぐ描く", "上に まる描く", "上に ジグザグ描く" };
+        private static readonly string[] SkillName = { "チョーク砲", "シールド", "いなずま" };
+        // NOTE: JS は「二本指スワイプ／視界を回す」。Unity 版はトラックパッドの二本指がまだないので、マウスにした
+        private static readonly string[][] BasicsKen =
+        {
+            new[] { "マウス", "視界を回す" }, new[] { "左クリック連打", "3連コンボ" }, new[] { "空中で左クリック", "チョーク弾" },
+            new[] { "Space ×2", "大ジャンプ（気20）" }, new[] { "Shift", "ダッシュ（むてき）" }, new[] { "E 長押し", "気をためる" },
+        };
+        private static readonly string[][] BasicsYumi =
+        {
+            new[] { "マウス", "視界を回す" }, new[] { "左クリック", "矢を撃つ" }, new[] { "近くで左クリック", "はたいて押し返す" }, new[] { "空中で左クリック", "チョーク弾" },
+            new[] { "Space ×2", "大ジャンプ（気20）" }, new[] { "Shift", "ダッシュ（むてき）" }, new[] { "E 長押し", "気をためる" },
+        };
+        private static readonly string[][] BasicsKenTouch =
+        {
+            new[] { "空中で攻撃", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" }, new[] { "ため 長押し", "気をためる" },
+        };
+        private static readonly string[][] BasicsYumiTouch =
+        {
+            new[] { "攻撃", "矢を撃つ" }, new[] { "近くで攻撃", "はたいて押し返す" },
+            new[] { "空中で攻撃", "チョーク弾" }, new[] { "空中でジャンプ", "大ジャンプ（気20）" }, new[] { "ため 長押し", "気をためる" },
         };
 
-        private readonly GameRoot root;
-        private Font font;
-        private GUIStyle label;
-        private GUIStyle wrap;
-        private GUIStyle button;
-        private float SW, SH, s;
-        private UiAction action;
+        // ---- 「≡ メニュー」ボタンの場所（InputReader が、ボタンの上を押したときにカーソルを固定しないために読む）----
+        private static Rect menuRect;
+        private static int menuFrame = -100;
 
-        private Color cChalk, cP1, cP2, cDim, cShield, cBolt;
+        /// <summary>
+        /// p（画面のピクセル、左上が原点）が画面のボタンの上か。いまは「≡ メニュー」ボタンだけ（JS では HTML のボタンが canvas の上にある）。
+        /// Update から呼んでよい（前のコマで描いた場所で答える）
+        /// </summary>
+        public static bool PointerOverUi(Vector2 p)
+        {
+            return Time.frameCount - menuFrame <= 1 && menuRect.Contains(p);
+        }
+
+        private readonly GameRoot root;
+        private ChalkStyle st;
+        private float SW, SH, px, cssW, cssH, s, now;
+        private bool paint;
+        private UiAction action;
+        private string pendingSkin;
+        private float titleScroll;
+
+        private readonly Color cChalk, cP1, cP2, cDim, cShield, cBolt;
+
+        // 何度も作らないように取っておく文字
+        private readonly string[] p1Names = new string[2];
+        private readonly string[] cpuNames = new string[3];
+        private readonly string[] charaNotes = new string[2];
+        private readonly string[] hitTexts = new string[32];
+        private readonly Dictionary<string, string[]> glyphCache = new Dictionary<string, string[]>();
+        private readonly string[,] scoreTexts = new string[8, 8];
+
+        // 技の表の幅（文字の大きさ・キャラ・タッチが変わったときだけはかり直す。JS: cmdKey）
+        private int cmdKey = -1;
+        private float cmdW;
+
+        // コマごとの見た目の記録（JS にない見た目）
+        private int frame = -1;
+        private Sim lastSim;
+        private AppState lastState = AppState.Title;
+        private readonly float[] prevHp = new float[2];
+        private readonly float[] trail = new float[2];
+        private readonly float[] trailHold = new float[2];
+        private readonly float[] hitT = { -100f, -100f };
+        private readonly int[] comboN = new int[2];
+        private readonly float[] comboLast = { -100f, -100f };
+        private readonly float[] comboShow = { -100f, -100f };
+        private readonly int[] lastScore = new int[2];
+        private readonly float[] starT = { -100f, -100f };
+        private string lastMsg;
+        private float lastRoundTimer, bannerT0 = -100f, resultT0 = -100f;
 
         public GameGui(GameRoot root)
         {
@@ -43,51 +157,64 @@ namespace ChalkDuel.Game.Ui
             cDim = Prim.Hex(ViewConfig.C_CHALK, ViewConfig.DIM_ALPHA);
             cShield = Prim.Hex(ViewConfig.C_SHIELD);
             cBolt = Prim.Hex(ViewConfig.C_BOLT);
+            for (int i = 0; i < 2; i++)
+            {
+                CharaId c = i == 0 ? CharaId.Ken : CharaId.Yumi;
+                p1Names[i] = "あなた（" + CharaTable.Name(c) + "）";
+                charaNotes[i] = CharaTable.Name(c) + "：" + CharaTable.Note(c);
+            }
+            for (int i = 0; i < 3; i++) cpuNames[i] = "CPU（" + AiTable.DIFFICULTY_NAMES[i] + "）";
+            for (int i = 0; i < hitTexts.Length; i++) hitTexts[i] = i + " HIT!";
         }
 
-        private void EnsureStyles()
+        private static string[] Glyphs(string t)
         {
-            if (label != null) return;
-            // 日本語が出るように、プロジェクトに入れたフォント（Resources/Fonts）を使う。
-            // OS のフォントを名前で探す方法は、Unity 6.3 の Mac で「Hiragino … の Regular が見つからない」となり文字が出なかった。
-            // iPhone でも同じフォントで出るように、ファイルを持っておく。見つからないときだけ OS のフォントを探す。
-            font = Resources.Load<Font>(FontPath);
-            if (font == null) font = Font.CreateDynamicFontFromOSFont(JpFonts, 32);
-            label = new GUIStyle(GUI.skin.label);
-            label.font = font;
-            label.fontStyle = FontStyle.Bold;
-            label.normal.textColor = Color.white;
-            label.wordWrap = false;
-            label.clipping = TextClipping.Overflow;
-            label.padding = new RectOffset(0, 0, 0, 0);
-            label.margin = new RectOffset(0, 0, 0, 0);
-            wrap = new GUIStyle(label);
-            wrap.wordWrap = true;
-            wrap.fontStyle = FontStyle.Normal;
-            wrap.alignment = TextAnchor.UpperCenter;
-            button = new GUIStyle(GUI.skin.button);
-            button.font = font;
-            button.fontStyle = FontStyle.Bold;
+            string[] g = new string[t.Length];
+            for (int i = 0; i < t.Length; i++) g[i] = t[i].ToString();
+            return g;
         }
+
+        /// <summary>CSS の px を画面のピクセルに</summary>
+        private float P(float v) { return v * px; }
+
+        /// <summary>drawUI の「v * s」を画面のピクセルに</summary>
+        private float S(float v) { return v * s * px; }
+
+        /// <summary>CSS の clamp(min px, vw, max px) を画面のピクセルに</summary>
+        private float Vw(float min, float vw, float max) { return Mathf.Clamp(cssW * vw / 100f, min, max) * px; }
+
+        /// <summary>CSS の clamp(min px, vh, max px) を画面のピクセルに</summary>
+        private float Vh(float min, float vh, float max) { return Mathf.Clamp(cssH * vh / 100f, min, max) * px; }
 
         public void Draw()
         {
-            EnsureStyles();
+            if (st == null) st = new ChalkStyle();
+            paint = Event.current.type == EventType.Repaint;
             SW = Screen.width;
             SH = Screen.height;
-            s = Mathf.Clamp(Mathf.Min(SW, SH * ViewConfig.HUD_ASPECT) / ViewConfig.HUD_BASE, ViewConfig.HUD_MIN, ViewConfig.HUD_MAX);
+            px = ChalkStyle.CssPx();
+            cssW = SW / px;
+            cssH = SH / px;
+            s = Mathf.Clamp(Mathf.Min(cssW, cssH * ViewConfig.HUD_ASPECT) / ViewConfig.HUD_BASE, ViewConfig.HUD_MIN, ViewConfig.HUD_MAX);
+            now = Time.unscaledTime;
             action = UiAction.None;
 
             Sim sim = root.Match;
+            if (Time.frameCount != frame)
+            {
+                frame = Time.frameCount;
+                OnFrame(sim);
+            }
+
             if (root.State != AppState.Title && sim != null) DrawHud(sim);
             if (root.State == AppState.Title) DrawTitle();
             else if (root.State == AppState.Play && root.Paused) DrawMenu();
             else if (root.State == AppState.Result && sim != null) DrawResult(sim);
 
-            if (!InputReader.Available)
+            if (!InputReader.Available && paint)
             {
                 Txt("Input System が使えへん：Project Settings > Player > Active Input Handling を「Input System Package (New)」か「Both」にしてな",
-                    SW / 2f, SH - 40f * s, 14f * s, cP2, TextAnchor.MiddleCenter);
+                    SW / 2f, SH - S(40f), S(14f), cP2, TextAnchor.MiddleCenter);
             }
 
             // ボタンの結果は描き終えてから反映する（描いている途中で画面が変わると IMGUI のならびがくずれるため）
@@ -100,60 +227,199 @@ namespace ChalkDuel.Game.Ui
                 case UiAction.Start2: root.StartMatch(2); break;
                 case UiAction.CharaKen: root.SetChara(CharaId.Ken); break;
                 case UiAction.CharaYumi: root.SetChara(CharaId.Yumi); break;
+                case UiAction.Skin: if (pendingSkin != null) Skins.Current = pendingSkin; break;
                 case UiAction.ToggleAim: root.ToggleAim(); break;
                 case UiAction.Resume: root.CloseMenu(); break;
                 case UiAction.Quit: root.QuitMatch(); break;
                 case UiAction.Again: root.Again(); break;
                 case UiAction.Title: root.BackToTitle(); break;
+                case UiAction.Menu: root.OpenMenu(); break;
             }
+        }
+
+        // ================= コマごとの記録（JS にない見た目：減った分・ゆれ・HIT 数・一本の文字）=================
+
+        private void OnFrame(Sim sim)
+        {
+            AppState state = root.State;
+            if (state == AppState.Result && lastState != AppState.Result) resultT0 = now;
+            if (state == AppState.Title && lastState != AppState.Title) titleScroll = 0f;
+            lastState = state;
+            if (sim == null) return;
+
+            if (sim != lastSim)
+            {
+                lastSim = sim;
+                for (int i = 0; i < 2; i++)
+                {
+                    prevHp[i] = sim.Fighters[i].Hp;
+                    trail[i] = prevHp[i];
+                    hitT[i] = comboLast[i] = comboShow[i] = starT[i] = -100f;
+                    comboN[i] = 0;
+                    lastScore[i] = sim.Score[i];
+                }
+                lastMsg = null;
+                lastRoundTimer = 0f;
+            }
+
+            float dt = Time.unscaledDeltaTime;
+            for (int i = 0; i < 2; i++)
+            {
+                Fighter f = sim.Fighters[i];
+                float hp = f.Hp;
+                if (hp < prevHp[i] - 0.01f)
+                {
+                    // i が当たった（1対1なので、当てたのは相手）
+                    trail[i] = Mathf.Max(trail[i], prevHp[i]);
+                    trailHold[i] = now + TrailDelay;
+                    hitT[i] = now;
+                }
+                else if (hp > prevHp[i] + 0.01f)
+                {
+                    // ラウンドのはじめで体力が戻った
+                    trail[i] = hp;
+                }
+                if (now >= trailHold[i]) trail[i] = Mathf.MoveTowards(trail[i], hp, f.MaxHp * TrailSpeed * dt);
+                if (trail[i] < hp) trail[i] = hp;
+                prevHp[i] = hp;
+
+                if (sim.Score[i] > lastScore[i]) starT[i] = now;
+                lastScore[i] = sim.Score[i];
+            }
+
+            if (sim.RoundTimer > 0f && (sim.RoundMsg != lastMsg || sim.RoundTimer > lastRoundTimer + 0.01f)) bannerT0 = now;
+            lastMsg = sim.RoundMsg;
+            lastRoundTimer = sim.RoundTimer;
         }
 
         // ================= 描く道具（JS: txt・bar）=================
 
-        /// <summary>文字（JS: txt）。y は文字のまん中</summary>
-        private void Txt(string t, float x, float y, float size, Color c, TextAnchor align)
+        /// <summary>文字（JS: txt）。y は文字のまん中。bold = false は JS の weight = 'normal'</summary>
+        private void Txt(string t, float x, float y, float size, Color c, TextAnchor align, bool bold = true)
         {
-            label.fontSize = Mathf.Max(1, Mathf.RoundToInt(size));
-            label.alignment = align;
-            float h = size * 1.6f, w = 4000f; // 見た目だけ（文字が入る箱の大きさ）
+            if (!paint) return;
+            GUIStyle ls = bold ? st.Bold : st.Normal;
+            ls.fontSize = ChalkStyle.FontSize(size);
+            ls.alignment = align;
+            float h = size * 2f, w = 4000f; // 見た目だけ（文字が入る箱の大きさ）
             Rect r;
             if (align == TextAnchor.MiddleLeft) r = new Rect(x, y - h / 2f, w, h);
             else if (align == TextAnchor.MiddleRight) r = new Rect(x - w, y - h / 2f, w, h);
             else r = new Rect(x - w / 2f, y - h / 2f, w, h);
             Color old = GUI.color;
-            // 読みやすいように黒いかげを付ける（見た目だけ）
-            GUI.color = new Color(0f, 0f, 0f, c.a * 0.6f);
-            GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), t, label);
-            GUI.color = c;
-            GUI.Label(r, t, label);
+            GUI.color = old * c;
+            GUI.Label(r, t, ls);
             GUI.color = old;
+        }
+
+        /// <summary>
+        /// 大きさの変わる文字（見た目だけ）。k 倍で描く。フォントは大きめ（MaxFont まで）で作って縮めるので、ぼやけにくい。
+        /// shadow なら少し右下に暗いかげを付ける
+        /// </summary>
+        private void TxtScaled(string t, float x, float y, float size, Color c, float k, float peak, bool shadow)
+        {
+            if (!paint || k <= 0f) return;
+            float fsz = Mathf.Min(size * peak, MaxFont);
+            Matrix4x4 m = GUI.matrix;
+            GUIUtility.ScaleAroundPivot(new Vector2(size * k / fsz, size * k / fsz), new Vector2(x, y));
+            if (shadow)
+            {
+                float o = fsz * 0.05f;
+                Txt(t, x + o, y + o, fsz, new Color(0f, 0f, 0f, 0.45f * c.a), TextAnchor.MiddleCenter);
+            }
+            Txt(t, x, y, fsz, c, TextAnchor.MiddleCenter);
+            GUI.matrix = m;
+        }
+
+        /// <summary>字と字の間をあけた文字（CSS: letter-spacing。em は文字の大きさに対する割合）。まん中が cx</summary>
+        private void SpacedTxt(string[] g, float cx, float cy, float size, Color c, float em)
+        {
+            if (!paint) return;
+            float sp = size * em, total = 0f;
+            for (int i = 0; i < g.Length; i++) total += st.Width(g[i], size, true) + sp; // CSS と同じく最後の字のうしろにもあく
+            float x = cx - total / 2f;
+            for (int i = 0; i < g.Length; i++)
+            {
+                Txt(g[i], x, cy, size, c, TextAnchor.MiddleLeft);
+                x += st.Width(g[i], size, true) + sp;
+            }
+        }
+
+        private string[] GlyphsOf(string t)
+        {
+            string[] g;
+            if (!glyphCache.TryGetValue(t, out g))
+            {
+                g = Glyphs(t);
+                glyphCache[t] = g;
+            }
+            return g;
         }
 
         private static void Fill(Rect r, Color c)
         {
+            if (Event.current.type != EventType.Repaint) return;
             Color old = GUI.color;
-            GUI.color = c;
+            GUI.color = old * c;
             GUI.DrawTexture(r, Texture2D.whiteTexture);
             GUI.color = old;
+        }
+
+        /// <summary>枠だけ（JS: strokeRect）。線は四角のふちの上にまたがる</summary>
+        private void StrokeRect(float x, float y, float w, float h, float lw, Color c)
+        {
+            Fill(new Rect(x - lw / 2f, y - lw / 2f, w + lw, lw), c);
+            Fill(new Rect(x - lw / 2f, y + h - lw / 2f, w + lw, lw), c);
+            Fill(new Rect(x - lw / 2f, y + lw / 2f, lw, h - lw), c);
+            Fill(new Rect(x + w - lw / 2f, y + lw / 2f, lw, h - lw), c);
         }
 
         /// <summary>バー（JS: bar）。ふちはチョークの白、right なら右から減る</summary>
         private void Bar(float x, float y, float w, float h, float v, Color color, bool right)
         {
-            const float lw = 2f; // JS: u.lineWidth = 2
-            Fill(new Rect(x - lw / 2f, y - lw / 2f, w + lw, lw), cChalk);
-            Fill(new Rect(x - lw / 2f, y + h - lw / 2f, w + lw, lw), cChalk);
-            Fill(new Rect(x - lw / 2f, y - lw / 2f, lw, h + lw), cChalk);
-            Fill(new Rect(x + w - lw / 2f, y - lw / 2f, lw, h + lw), cChalk);
+            StrokeRect(x, y, w, h, P(2f), cChalk); // JS: u.lineWidth = 2
             float fw = w * Mathf.Clamp01(v);
             Fill(new Rect(right ? x + w - fw : x, y, fw, h), color);
         }
 
-        /// <summary>線を1本（回した細い四角で描く）</summary>
-        private static void Line(Vector2 a, Vector2 b, float width, Color c)
+        /// <summary>
+        /// 体力のバー（JS: bar）。見た目だけ足したもの：減った分が少しの間白く残ってから縮む、当たった直後にバーが白く光る
+        /// </summary>
+        private void HpBar(float x, float y, float w, float h, Fighter f, int i, Color color, bool right)
         {
+            StrokeRect(x, y, w, h, P(2f), cChalk);
+            float v = Mathf.Clamp01(f.Hp / f.MaxHp), tv = Mathf.Clamp01(trail[i] / f.MaxHp);
+            if (tv > v)
+            {
+                float tw = w * tv;
+                Fill(new Rect(right ? x + w - tw : x, y, tw, h), new Color(1f, 1f, 1f, 0.85f));
+            }
+            float fl = 1f - (now - hitT[i]) / FlashTime;
+            Color c = fl > 0f ? Color.Lerp(color, Color.white, Mathf.Clamp01(fl) * 0.8f) : color;
+            float fw = w * v;
+            Fill(new Rect(right ? x + w - fw : x, y, fw, h), c);
+        }
+
+        /// <summary>当たったときのゆれ（見た目だけ）。i = 当たった側</summary>
+        private Vector2 Shake(int i)
+        {
+            float t = now - hitT[i];
+            if (t < 0f || t > ShakeTime) return Vector2.zero;
+            float amp = P(ShakeAmp) * (1f - t / ShakeTime);
+            return new Vector2(Mathf.Sin(t * 95f) * amp, Mathf.Cos(t * 73f) * amp * 0.6f);
+        }
+
+        /// <summary>線を1本（回した細い四角で描く）。round なら両はしを丸くする（JS: lineCap = 'round'）</summary>
+        private void Line(Vector2 a, Vector2 b, float width, Color c, bool round)
+        {
+            if (!paint) return;
             Vector2 d = b - a;
             float len = d.magnitude;
+            if (round)
+            {
+                st.Disc(a, width / 2f, c);
+                st.Disc(b, width / 2f, c);
+            }
             if (len < 0.01f) return;
             Matrix4x4 m = GUI.matrix;
             GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, a);
@@ -161,13 +427,42 @@ namespace ChalkDuel.Game.Ui
             GUI.matrix = m;
         }
 
-        private bool Button(Rect r, string text, float size, bool on)
+        /// <summary>
+        /// HTML のボタン（CSS: button・#charaRow button・.optBtn）。ふちは角の丸い線、中はすけている。
+        /// マウスが上にあると黄色（CSS: button:hover）。押したら true
+        /// </summary>
+        private bool Btn(Rect r, string text, float fsz, BtnKind kind, bool on)
         {
-            button.fontSize = Mathf.Max(1, Mathf.RoundToInt(size));
-            Color old = GUI.backgroundColor;
-            if (on) GUI.backgroundColor = cP1;
-            bool hit = GUI.Button(r, text, button);
-            GUI.backgroundColor = old;
+            bool hit = GUI.Button(r, GUIContent.none, GUIStyle.none);
+            if (!paint) return hit;
+            bool hover = !InputReader.IsLocked && !InputReader.TouchUI && r.Contains(Event.current.mousePosition);
+            float op = 1f;
+            Color col = hover ? cP1 : cChalk;
+            if (kind == BtnKind.Row) op = on ? 1f : 0.6f;
+            if (kind == BtnKind.Opt)
+            {
+                op = on ? 1f : 0.55f;
+                if (on) col = cP1;
+            }
+            Color old = GUI.color;
+            GUI.color = new Color(old.r, old.g, old.b, old.a * op);
+            if (kind == BtnKind.Opt)
+            {
+                if (on) st.FillRound(r, Mathf.Floor(r.height / 2f) - 1f, OptOnBg);
+                st.DashedPill(r, P(2f), col);
+            }
+            else
+            {
+                st.Frame(r, P(BtnRadius), P(3f), col);
+                // #charaRow button.on { outline: 3px solid var(--p1) }（ふちの外がわ）
+                if (kind == BtnKind.Row && on)
+                {
+                    float o = P(3f);
+                    st.Frame(new Rect(r.x - o, r.y - o, r.width + o * 2f, r.height + o * 2f), P(BtnRadius) + o, o, cP1);
+                }
+            }
+            Txt(text, r.center.x, r.center.y, fsz, col, TextAnchor.MiddleCenter);
+            GUI.color = old;
             return hit;
         }
 
@@ -176,48 +471,125 @@ namespace ChalkDuel.Game.Ui
         private void DrawHud(Sim sim)
         {
             Fighter p = sim.P1, c = sim.P2;
-            float pad = ViewConfig.HUD_PAD, bw = Mathf.Min(SW * ViewConfig.HUD_BAR_W_RATIO, ViewConfig.HUD_BAR_W_MAX);
-            Txt("あなた（" + CharaTable.Name(p.Chara) + "）", pad, 22f * s, 20f * s, cP1, TextAnchor.MiddleLeft);
-            Txt("CPU（" + AiTable.DIFFICULTY_NAMES[sim.Difficulty] + "）", SW - pad, 22f * s, 20f * s, cP2, TextAnchor.MiddleRight);
-            Bar(pad, 38f * s, bw, 16f * s, p.Hp / p.MaxHp, cP1, false);
-            Bar(SW - pad - bw, 38f * s, bw, 16f * s, c.Hp / c.MaxHp, cP2, true);
-            float kw = bw * ViewConfig.HUD_KI_W;
-            Bar(pad, 60f * s, kw, 8f * s, p.Ki / Rules.KI_MAX, p.Ki >= Rules.SKILL_COST ? cShield : cDim, false);
-            Bar(SW - pad - kw, 60f * s, kw, 8f * s, c.Ki / Rules.KI_MAX, c.Ki >= Rules.SKILL_COST ? cShield : cDim, true);
-            // 気 50 のしるし（JS と同じく自分のバーだけ）
-            Fill(new Rect(pad + kw * (Rules.SKILL_COST / Rules.KI_MAX), 57f * s, 2f, 14f * s), cChalk);
-            Txt("気", pad + kw + 8f, 64f * s, 14f * s, cChalk, TextAnchor.MiddleLeft);
-            for (int i = 0; i < Rules.WIN_POINTS; i++)
+            bool touch = InputReader.TouchUI;
+            if (paint)
             {
-                Txt(i < sim.Score[0] ? "★" : "☆", SW / 2f - 40f * s - i * 26f * s, 46f * s, 22f * s, cP1, TextAnchor.MiddleCenter);
-                Txt(i < sim.Score[1] ? "★" : "☆", SW / 2f + 40f * s + i * 26f * s, 46f * s, 22f * s, cP2, TextAnchor.MiddleCenter);
-            }
-            Txt("VS", SW / 2f, 46f * s, 18f * s, cChalk, TextAnchor.MiddleCenter);
-
-            Camera cam = root.CamRig.Cam;
-            // 相手が画面の外なら矢印で知らせる
-            if (!c.Ko)
-            {
-                Vector3 vp = cam.WorldToViewportPoint(new Vector3(c.Pos.x, c.Pos.y + 1.2f, c.Pos.z)); // JS: c.pos.y + 1.2
-                float nx = vp.x * 2f - 1f, ny = vp.y * 2f - 1f;
-                bool behind = vp.z < 0f;
-                if (behind || Mathf.Abs(nx) > 1f || Mathf.Abs(ny) > 1f)
+                float pad = P(ViewConfig.HUD_PAD), bw = P(Mathf.Min(cssW * ViewConfig.HUD_BAR_W_RATIO, ViewConfig.HUD_BAR_W_MAX));
+                float kw = bw * ViewConfig.HUD_KI_W;
+                Vector2 o1 = Shake(0), o2 = Shake(1);
+                Txt(p1Names[p.Chara == CharaId.Yumi ? 1 : 0], pad + o1.x, S(22f) + o1.y, S(20f), cP1, TextAnchor.MiddleLeft);
+                Txt(cpuNames[Mathf.Clamp(sim.Difficulty, 0, 2)], SW - pad + o2.x, S(22f) + o2.y, S(20f), cP2, TextAnchor.MiddleRight);
+                HpBar(pad + o1.x, S(38f) + o1.y, bw, S(16f), p, 0, cP1, false);
+                HpBar(SW - pad - bw + o2.x, S(38f) + o2.y, bw, S(16f), c, 1, cP2, true);
+                Bar(pad, S(60f), kw, S(8f), p.Ki / Rules.KI_MAX, p.Ki >= Rules.SKILL_COST ? cShield : cDim, false);
+                Bar(SW - pad - kw, S(60f), kw, S(8f), c.Ki / Rules.KI_MAX, c.Ki >= Rules.SKILL_COST ? cShield : cDim, true);
+                // 気 50 のしるし（JS と同じく自分のバーだけ）
+                Fill(new Rect(pad + kw * (Rules.SKILL_COST / Rules.KI_MAX), S(57f), P(2f), S(14f)), cChalk);
+                Txt("気", pad + kw + P(8f), S(64f), S(14f), cChalk, TextAnchor.MiddleLeft);
+                for (int i = 0; i < Rules.WIN_POINTS; i++)
                 {
-                    if (behind)
-                    {
-                        nx = -nx;
-                        ny = -ny;
-                    }
-                    float ang = Mathf.Atan2(-ny, nx);
-                    float ex = SW / 2f + Mathf.Cos(ang) * SW * 0.4f, ey = SH / 2f + Mathf.Sin(ang) * SH * 0.38f; // JS: SW * 0.4, SH * 0.38
-                    Matrix4x4 m = GUI.matrix;
-                    GUIUtility.RotateAroundPivot(ang * Mathf.Rad2Deg, new Vector2(ex, ey));
-                    Txt("▶", ex, ey, 24f, cP2, TextAnchor.MiddleCenter); // 大きさは見た目だけ
-                    GUI.matrix = m;
+                    DrawStar(0, i, i < sim.Score[0], SW / 2f - S(40f) - i * S(26f), cP1);
+                    DrawStar(1, i, i < sim.Score[1], SW / 2f + S(40f) + i * S(26f), cP2);
                 }
-            }
+                Txt("VS", SW / 2f, S(46f), S(18f), cChalk, TextAnchor.MiddleCenter);
 
-            // ポップアップ
+                // 自分が当たったとき、画面のふちを赤く（見た目だけ）
+                float et = now - hitT[0];
+                if (et >= 0f && et < EdgeTime)
+                {
+                    Color ec = cP2;
+                    ec.a = 0.4f * (1f - et / EdgeTime);
+                    float ew = P(EdgeWidth);
+                    Fill(new Rect(0f, 0f, SW, ew), ec);
+                    Fill(new Rect(0f, SH - ew, SW, ew), ec);
+                    Fill(new Rect(0f, ew, ew, SH - ew * 2f), ec);
+                    Fill(new Rect(SW - ew, ew, ew, SH - ew * 2f), ec);
+                }
+
+                Camera cam = root.CamRig.Cam;
+                DrawEnemyArrow(cam, c);
+                DrawPopups(cam);
+                DrawCombos(cam, sim);
+                DrawStroke(p);
+                DrawCommands(p, pad, touch);
+                DrawDodgeHint(sim, p, touch);
+
+                // 照準の点（JS: if (!touchUI) arc(SW/2, SH/2, 2.5)）
+                if (!touch) st.Disc(new Vector2(SW / 2f, SH / 2f), P(2.5f), new Color(cChalk.r, cChalk.g, cChalk.b, 0.6f));
+                if (!touch && !InputReader.IsLocked)
+                    Txt("クリックでマウス操作（Escでメニュー）　Q押しながら描く", SW / 2f, SH - P(22f), S(14f), cDim, TextAnchor.MiddleCenter);
+
+                DrawRoundBanner(sim);
+            }
+            DrawMenuButton();
+        }
+
+        /// <summary>星（JS: txt('★' / '☆')）。とったばかりの星は大きいところから縮む（見た目だけ）</summary>
+        private void DrawStar(int side, int i, bool got, float x, Color col)
+        {
+            string t = got ? "★" : "☆";
+            float a = now - starT[side];
+            if (got && i == lastScore[side] - 1 && a >= 0f && a < StarIn)
+            {
+                float e = 1f - a / StarIn;
+                TxtScaled(t, x, S(46f), S(22f), col, 1f + (StarPeak - 1f) * e * e * e, StarPeak, false);
+                return;
+            }
+            Txt(t, x, S(46f), S(22f), col, TextAnchor.MiddleCenter);
+        }
+
+        /// <summary>「≡ メニュー（Esc）」ボタン（HTML: #menuBtn）。試合中だけ。押したらメニュー（JS: menuBtn の click → openMenu）</summary>
+        private void DrawMenuButton()
+        {
+            if (root.State != AppState.Play) return;
+            float fsz = Vw(11f, 1.5f, 15f);
+            float w = st.Width(MenuBtnText, fsz, true) + P(12f * 2f + 2f * 2f); // padding: 4px 12px、border 2px
+            float h = fsz * LineNormal + P(4f * 2f + 2f * 2f);
+            float safeTop = Mathf.Max(0f, SH - Screen.safeArea.yMax); // env(safe-area-inset-top)
+            Rect r = new Rect(SW / 2f - w / 2f, safeTop + Vh(52f, 9f, 84f), w, h);
+            if (root.Paused) return;
+            menuRect = r;
+            menuFrame = Time.frameCount;
+            // カーソルを固定する前に開けるように、押した瞬間に開く（離すのを待たない）
+            Event ev = Event.current;
+            if (ev.type == EventType.MouseDown && ev.button == 0 && r.Contains(ev.mousePosition))
+            {
+                action = UiAction.Menu;
+                ev.Use();
+                return;
+            }
+            if (!paint) return;
+            bool hover = !InputReader.IsLocked && !InputReader.TouchUI && r.Contains(ev.mousePosition);
+            Color col = hover ? cP1 : cChalk;
+            Color old = GUI.color;
+            GUI.color = new Color(old.r, old.g, old.b, old.a * 0.85f); // opacity: 0.85
+            st.FillRound(r, P(BtnRadius), PanelBg);
+            st.Frame(r, P(BtnRadius), P(2f), col);
+            Txt(MenuBtnText, r.center.x, r.center.y, fsz, col, TextAnchor.MiddleCenter);
+            GUI.color = old;
+        }
+
+        /// <summary>相手が画面の外なら矢印で知らせる（JS: drawUI の三角）</summary>
+        private void DrawEnemyArrow(Camera cam, Fighter c)
+        {
+            if (c.Ko) return;
+            Vector3 vp = cam.WorldToViewportPoint(new Vector3(c.Pos.x, c.Pos.y + 1.2f, c.Pos.z)); // JS: c.pos.y + 1.2
+            float nx = vp.x * 2f - 1f, ny = vp.y * 2f - 1f;
+            bool behind = vp.z < 0f;
+            if (!behind && Mathf.Abs(nx) <= 1f && Mathf.Abs(ny) <= 1f) return;
+            if (behind)
+            {
+                nx = -nx;
+                ny = -ny;
+            }
+            float ang = Mathf.Atan2(-ny, nx);
+            float ex = SW / 2f + Mathf.Cos(ang) * SW * 0.4f, ey = SH / 2f + Mathf.Sin(ang) * SH * 0.38f; // JS: SW * 0.4, SH * 0.38
+            st.Arrow(new Vector2(ex, ey), ang, px, cP2);
+        }
+
+        /// <summary>ポップアップ（JS: drawUI の popups。globalAlpha = min(1, life * 2)、大きさ size * s）</summary>
+        private void DrawPopups(Camera cam)
+        {
             List<Popups.Item> items = root.PopupList.Items;
             for (int i = 0; i < items.Count; i++)
             {
@@ -225,131 +597,176 @@ namespace ChalkDuel.Game.Ui
                 Vector3 sp = cam.WorldToScreenPoint(it.P);
                 if (sp.z < 0f) continue;
                 Color col = it.Color;
-                col.a *= Mathf.Min(1f, it.Life * 2f);
-                Txt(it.Text, sp.x, SH - sp.y, it.Size * s, col, TextAnchor.MiddleCenter);
+                col.a *= Popups.Alpha(it.Life);
+                Txt(it.Text, sp.x, SH - sp.y, S(it.Size), col, TextAnchor.MiddleCenter);
             }
+        }
 
-            // 描いている線
+        /// <summary>
+        /// 「2 HIT!」「3 HIT!」（見た目だけ。JS にない）。同じ側が続けて当てたとき（FxConfig.COMBO_GAP 秒以内）、当たった側の頭の上に出す。
+        /// 出たときは大きく、すぐ縮む
+        /// </summary>
+        private void DrawCombos(Camera cam, Sim sim)
+        {
+            for (int atk = 0; atk < 2; atk++)
+            {
+                // 数えるのは GameRoot（Core の当たりのイベントから。2つ同時の当たりも、受けた側の続きが切れるのも正しく数える）
+                int cn = root.ComboCount(atk);
+                if (cn != comboN[atk])
+                {
+                    comboN[atk] = cn;
+                    if (cn >= 2) comboShow[atk] = now;
+                }
+                comboLast[atk] = root.ComboLastHit(atk);
+                if (comboN[atk] < 2) continue;
+                float age = now - comboShow[atk], idle = now - comboLast[atk];
+                if (age < 0f || idle > ComboGap + ComboFade) continue;
+                Fighter v = sim.Fighters[1 - atk];
+                Vector3 sp = cam.WorldToScreenPoint(new Vector3(v.Pos.x, v.Pos.y + 3.5f, v.Pos.z));
+                if (sp.z < 0f) continue;
+                float a = idle > ComboGap ? 1f - (idle - ComboGap) / ComboFade : 1f;
+                float e = Mathf.Clamp01(1f - age / 0.15f);
+                Color col = atk == 0 ? cP1 : cP2;
+                col.a *= Mathf.Clamp01(a);
+                int n = Mathf.Min(comboN[atk], hitTexts.Length - 1);
+                float x = sp.x + S(46f), y = SH - sp.y - S(10f);
+                Matrix4x4 m = GUI.matrix;
+                GUIUtility.RotateAroundPivot(-8f, new Vector2(x, y));
+                TxtScaled(hitTexts[n], x, y, S(30f), col, 1f + 0.8f * e * e, 1.8f, true);
+                GUI.matrix = m;
+            }
+        }
+
+        /// <summary>描いている線（JS: lineWidth 6、丸いはし、globalAlpha 0.9）と、描き方のヒント</summary>
+        private void DrawStroke(Fighter p)
+        {
             InputReader rd = root.Reader;
             if (rd.StrokeActive && rd.Stroke.Count > 1)
             {
                 Color lc = p.Ki >= Rules.SKILL_COST ? cP1 : cDim;
                 lc.a *= ViewConfig.STROKE_ALPHA;
+                float w = P(ViewConfig.STROKE_WIDTH);
                 for (int i = 1; i < rd.Stroke.Count; i++)
                 {
                     Vec2 a = rd.Stroke[i - 1], b = rd.Stroke[i];
-                    Line(new Vector2(a.x, a.y), new Vector2(b.x, b.y), ViewConfig.STROKE_WIDTH, lc);
+                    Line(new Vector2(a.x, a.y), new Vector2(b.x, b.y), w, lc, false);
+                    st.Disc(new Vector2(b.x, b.y), w / 2f, lc); // つなぎ目を丸く（JS: lineJoin = 'round'）
                 }
+                Vec2 f0 = rd.Stroke[0];
+                st.Disc(new Vector2(f0.x, f0.y), w / 2f, lc);
             }
             if (rd.StrokeActive && rd.Stroke.Count > GestureConfig.DRAWING_MIN_POINTS)
-                Txt("まっすぐ＝砲　まる＝シールド　ジグザグ＝いなずま", SW / 2f, SH * 0.2f, 16f * s, cP1, TextAnchor.MiddleCenter);
+                Txt("まっすぐ＝砲　まる＝シールド　ジグザグ＝いなずま", SW / 2f, SH * 0.2f, S(16f), cP1, TextAnchor.MiddleCenter);
+        }
 
-            DrawCommands(p, pad);
-
-            // よけ方のヒント：いなずまの輪の中にいる／チョーク砲がこっちに向かってきているとき
-            if (!sim.RoundOver && !p.Ko)
+        /// <summary>よけ方のヒント：いなずまの輪の中にいる／チョーク砲がこっちに向かってきているとき（JS: drawUI）</summary>
+        private void DrawDodgeHint(Sim sim, Fighter p, bool touch)
+        {
+            if (sim.RoundOver || p.Ko) return;
+            bool inBolt = false;
+            for (int i = 0; i < sim.Bolts.Count; i++)
             {
-                bool inBolt = false;
-                for (int i = 0; i < sim.Bolts.Count; i++)
-                {
-                    Bolt b = sim.Bolts[i];
-                    if (b.Owner != 0 && !b.Struck && Mathf.Sqrt((b.X - p.Pos.x) * (b.X - p.Pos.x) + (b.Z - p.Pos.z) * (b.Z - p.Pos.z)) < ViewConfig.HINT_BOLT_R) inBolt = true;
-                }
-                bool shot = false;
-                for (int i = 0; i < sim.Bullets.Count; i++)
-                {
-                    Bullet b = sim.Bullets[i];
-                    if (b.Owner == 0 || b.Kind != HitKind.Line) continue;
-                    float dx = p.Pos.x - b.Pos.x, dz = p.Pos.z - b.Pos.z;
-                    if (dx * dx + dz * dz < ViewConfig.HINT_SHOT_R2 && dx * b.V.x + dz * b.V.z > 0f) shot = true;
-                }
-                if ((inBolt || shot) && Mathf.Sin(Time.unscaledTime * 1000f / ViewConfig.HINT_BLINK_MS) > ViewConfig.HINT_BLINK_TH)
-                    Txt("Shift（ダッシュ）でよけろ！", SW / 2f, SH * 0.72f, 24f * s, cBolt, TextAnchor.MiddleCenter);
+                Bolt b = sim.Bolts[i];
+                if (b.Owner != 0 && !b.Struck && Mathf.Sqrt((b.X - p.Pos.x) * (b.X - p.Pos.x) + (b.Z - p.Pos.z) * (b.Z - p.Pos.z)) < ViewConfig.HINT_BOLT_R) inBolt = true;
             }
-
-            // 照準の点
-            Fill(new Rect(SW / 2f - 2.5f, SH / 2f - 2.5f, 5f, 5f), new Color(cChalk.r, cChalk.g, cChalk.b, 0.6f)); // JS: arc(SW/2, SH/2, 2.5)
-            if (root.State == AppState.Play && !root.Paused && !InputReader.IsLocked)
-                Txt("クリックでマウス操作（Escでメニュー）　Q押しながら描く", SW / 2f, SH - 22f, 14f * s, cDim, TextAnchor.MiddleCenter);
-
-            // 「ラウンド N」「一本！」
-            if (sim.RoundTimer > 0f)
+            bool shot = false;
+            for (int i = 0; i < sim.Bullets.Count; i++)
             {
-                Fill(new Rect(0f, SH / 2f - 50f * s, SW, 100f * s), new Color(0f, 0f, 0f, 0.3f));
-                Txt(sim.RoundMsg, SW / 2f, SH / 2f, 56f * s, sim.RoundMsg == "一本とられた…" ? cP2 : cP1, TextAnchor.MiddleCenter);
+                Bullet b = sim.Bullets[i];
+                if (b.Owner == 0 || b.Kind != HitKind.Line) continue;
+                float dx = p.Pos.x - b.Pos.x, dz = p.Pos.z - b.Pos.z;
+                if (dx * dx + dz * dz < ViewConfig.HINT_SHOT_R2 && dx * b.V.x + dz * b.V.z > 0f) shot = true;
+            }
+            if ((inBolt || shot) && Mathf.Sin(now * 1000f / ViewConfig.HINT_BLINK_MS) > ViewConfig.HINT_BLINK_TH)
+            {
+                if (touch) Txt("「ダッシュ」でよけろ！", SW / 2f, SH * 0.4f, S(24f), cBolt, TextAnchor.MiddleCenter);
+                else Txt("Shift（ダッシュ）でよけろ！", SW / 2f, SH * 0.72f, S(24f), cBolt, TextAnchor.MiddleCenter);
             }
         }
 
-        /// <summary>技の表（JS: paintCommands のマウス・キーボード用）</summary>
-        private void DrawCommands(Fighter p, float pad)
+        /// <summary>
+        /// 「ラウンド N」「一本！」（JS: roundTimer > 0 のとき、黒い帯 rgba(0,0,0,0.3) と 56 * s の文字）。
+        /// 見た目だけ足したもの：帯が開く、文字が大きいところから縮んで止まる、一本のときは帯が一瞬白く光る
+        /// </summary>
+        private void DrawRoundBanner(Sim sim)
         {
-            float fs = Mathf.Max(11f, 13f * s), lh = fs * 1.55f, x0 = pad, y0 = 84f * s;
+            if (sim.RoundTimer <= 0f) return;
+            string msg = sim.RoundMsg;
+            bool ippon = msg.StartsWith("一本", System.StringComparison.Ordinal);
+            float a = Mathf.Max(0f, now - bannerT0);
+            float band = S(100f) * Mathf.SmoothStep(0.2f, 1f, Mathf.Clamp01(a / 0.15f));
+            Fill(new Rect(0f, SH / 2f - band / 2f, SW, band), new Color(0f, 0f, 0f, 0.3f));
+            if (ippon && a < 0.2f) Fill(new Rect(0f, SH / 2f - band / 2f, SW, band), new Color(1f, 1f, 1f, 0.45f * (1f - a / 0.2f)));
+            float dur = ippon ? IpponIn : BannerIn, peak = ippon ? IpponPeak : BannerPeak;
+            float e = 1f - Mathf.Clamp01(a / dur);
+            Color col = msg == "一本とられた…" ? cP2 : cP1;
+            col.a = Mathf.Clamp01(a / 0.08f);
+            TxtScaled(msg, SW / 2f, SH / 2f, S(56f), col, 1f + (peak - 1f) * e * e * e, peak, ippon);
+        }
+
+        /// <summary>技の表（JS: drawCommands・paintCommands）</summary>
+        private void DrawCommands(Fighter p, float pad, bool touch)
+        {
+            float fs = touch ? Mathf.Max(P(9f), S(10f)) : Mathf.Max(P(11f), S(13f));
+            float lh = fs * 1.55f, x0 = pad, y0 = S(84f);
             bool canSkill = p.Ki >= Rules.SKILL_COST, canBig = p.Ki >= Rules.BIG_JUMP_COST;
             if (!root.ShowCmd)
             {
-                Txt("H：技の表を出す", x0, y0 + lh / 2f, fs, cDim, TextAnchor.MiddleLeft);
+                Txt("H：技の表を出す", x0, y0 + lh / 2f, fs, cDim, TextAnchor.MiddleLeft, false);
                 return;
             }
-            string[][] skills =
-            {
-                new[] { "line", "Q押しながら まっすぐ", "チョーク砲" },
-                new[] { "circle", "Q押しながら まる", "シールド" },
-                new[] { "zigzag", "Q押しながら ジグザグ", "いなずま" },
-            };
-            List<string[]> basics = new List<string[]>();
-            // NOTE: JS は「二本指スワイプ／視界を回す」。Unity 版はトラックパッドの二本指がまだないので、マウスにした
-            basics.Add(new[] { "マウス", "視界を回す" });
-            if (p.Chara == CharaId.Yumi)
-            {
-                basics.Add(new[] { "左クリック", "矢を撃つ" });
-                basics.Add(new[] { "近くで左クリック", "はたいて押し返す" });
-            }
-            else
-            {
-                basics.Add(new[] { "左クリック連打", "3連コンボ" });
-            }
-            basics.Add(new[] { "空中で左クリック", "チョーク弾" });
-            basics.Add(new[] { "Space ×2", "大ジャンプ（気20）" });
-            basics.Add(new[] { "Shift", "ダッシュ（むてき）" });
-            basics.Add(new[] { "E 長押し", "気をためる" });
+            bool yumi = p.Chara == CharaId.Yumi;
+            string[] cmds = touch ? SkillCmdTouch : SkillCmd;
+            string[][] basics = touch ? (yumi ? BasicsYumiTouch : BasicsKenTouch) : (yumi ? BasicsYumi : BasicsKen);
 
-            float w = fs * 19f, h = lh * (skills.Length + basics.Count + 2) + 10f;
-            Fill(new Rect(x0 - 6f, y0, w, h), new Color(10f / 255f, 22f / 255f, 16f / 255f, 0.55f)); // JS: rgba(10,22,16,0.55)
-            Color edge = new Color(cChalk.r, cChalk.g, cChalk.b, 0.35f); // JS: rgba(244,241,230,0.35)
-            Fill(new Rect(x0 - 6f, y0, w, 1.5f), edge);
-            Fill(new Rect(x0 - 6f, y0 + h - 1.5f, w, 1.5f), edge);
-            Fill(new Rect(x0 - 6f, y0, 1.5f, h), edge);
-            Fill(new Rect(x0 - 6f + w - 1.5f, y0, 1.5f, h), edge);
+            // 幅：JS は fs * 19。Unity のフォントは字がやや広いので、いちばん長い行が入る幅にひろげる（左と右の間を fs だけあける）
+            int key = ChalkStyle.FontSize(fs) * 4 + (yumi ? 1 : 0) + (touch ? 2 : 0);
+            if (key != cmdKey)
+            {
+                cmdKey = key;
+                float gap = fs, right = P(16f), need = fs * 19f;
+                need = Mathf.Max(need, st.Width("◆ 気の技（気が半分いる）", fs, true) + gap + right);
+                for (int i = 0; i < 3; i++) need = Mathf.Max(need, fs * 2f + st.Width(cmds[i], fs, false) + gap + st.Width(SkillName[i], fs, true) + right);
+                for (int i = 0; i < basics.Length; i++)
+                    need = Mathf.Max(need, fs * 0.4f + st.Width(basics[i][0], fs, false) + gap + st.Width(basics[i][1], fs, true) + right);
+                cmdW = Mathf.Ceil(need);
+            }
+            float w = cmdW, h = lh * (3 + basics.Length + 2) + P(10f);
+            Fill(new Rect(x0 - P(6f), y0, w, h), PanelBg); // JS: rgba(10,22,16,0.55)
+            float lw = P(1.5f);
+            Color edge = new Color(cChalk.r, cChalk.g, cChalk.b, 0.35f); // JS: rgba(244,241,230,0.35)、lineWidth 1.5
+            StrokeRect(x0 - P(6f), y0, w, h, lw, edge);
+            float rx = x0 + w - P(16f);
             float y = y0 + lh * 0.75f;
             Txt(canSkill ? "◆ 気の技（今出せる！）" : "◆ 気の技（気が半分いる）", x0, y, fs, canSkill ? cP1 : cDim, TextAnchor.MiddleLeft);
             y += lh;
-            foreach (string[] k in skills)
+            for (int i = 0; i < 3; i++)
             {
                 Color col = canSkill ? cChalk : cDim;
-                Glyph(k[0], x0 + fs * 0.8f, y, fs * 0.6f, canSkill ? cP1 : cDim);
-                Txt(k[1], x0 + fs * 2f, y, fs, col, TextAnchor.MiddleLeft);
-                Txt(k[2], x0 + w - 16f, y, fs, col, TextAnchor.MiddleRight);
+                Glyph(SkillGlyph[i], x0 + fs * 0.8f, y, fs * 0.6f, canSkill ? cP1 : cDim);
+                Txt(cmds[i], x0 + fs * 2f, y, fs, col, TextAnchor.MiddleLeft, false);
+                Txt(SkillName[i], rx, y, fs, col, TextAnchor.MiddleRight);
                 y += lh;
             }
             Txt("◆ きほん", x0, y, fs, cDim, TextAnchor.MiddleLeft);
             y += lh;
-            foreach (string[] b in basics)
+            for (int i = 0; i < basics.Length; i++)
             {
-                bool dim = b[1].StartsWith("大ジャンプ") && !canBig;
-                Txt(b[0], x0 + fs * 0.4f, y, fs, dim ? cDim : cChalk, TextAnchor.MiddleLeft);
-                Txt(b[1], x0 + w - 16f, y, fs, dim ? cDim : cChalk, TextAnchor.MiddleRight);
+                bool dim = basics[i][1].StartsWith("大ジャンプ", System.StringComparison.Ordinal) && !canBig;
+                Txt(basics[i][0], x0 + fs * 0.4f, y, fs, dim ? cDim : cChalk, TextAnchor.MiddleLeft, false);
+                Txt(basics[i][1], rx, y, fs, dim ? cDim : cChalk, TextAnchor.MiddleRight);
                 y += lh;
             }
-            Txt("H：この表をかくす　Esc：メニュー・やめる", x0 + w - 16f, y0 + h + fs, fs * 0.85f, cDim, TextAnchor.MiddleRight);
+            if (!touch) Txt("H：この表をかくす　Esc：メニュー・やめる", rx, y0 + h + fs, fs * 0.85f, cDim, TextAnchor.MiddleRight, false);
         }
 
-        /// <summary>技の形の小さな絵（JS: glyph）</summary>
-        private static void Glyph(string kind, float x, float y, float r, Color c)
+        /// <summary>技の形の小さな絵（JS: glyph。lineWidth 2.5、丸いはし）</summary>
+        private void Glyph(string kind, float x, float y, float r, Color c)
         {
-            const float lw = 2.5f; // JS: u.lineWidth = 2.5
+            float lw = P(2.5f);
             if (kind == "line")
             {
-                Line(new Vector2(x - r, y + r * 0.5f), new Vector2(x + r, y - r * 0.5f), lw, c);
+                Line(new Vector2(x - r, y + r * 0.5f), new Vector2(x + r, y - r * 0.5f), lw, c, true);
             }
             else if (kind == "circle")
             {
@@ -359,111 +776,284 @@ namespace ChalkDuel.Game.Ui
                 {
                     float t0 = a0 + (a1 - a0) * i / segs, t1 = a0 + (a1 - a0) * (i + 1) / segs;
                     Line(new Vector2(x + Mathf.Cos(t0) * r * 0.8f, y + Mathf.Sin(t0) * r * 0.8f),
-                         new Vector2(x + Mathf.Cos(t1) * r * 0.8f, y + Mathf.Sin(t1) * r * 0.8f), lw, c);
+                         new Vector2(x + Mathf.Cos(t1) * r * 0.8f, y + Mathf.Sin(t1) * r * 0.8f), lw, c, i == 0 || i == segs - 1);
+                    if (i > 0) st.Disc(new Vector2(x + Mathf.Cos(t0) * r * 0.8f, y + Mathf.Sin(t0) * r * 0.8f), lw / 2f, c);
                 }
             }
             else
             {
                 Vector2 p0 = new Vector2(x - r, y + r * 0.6f), p1 = new Vector2(x - r * 0.4f, y - r * 0.6f);
                 Vector2 p2 = new Vector2(x + r * 0.2f, y + r * 0.6f), p3 = new Vector2(x + r, y - r * 0.6f);
-                Line(p0, p1, lw, c);
-                Line(p1, p2, lw, c);
-                Line(p2, p3, lw, c);
+                Line(p0, p1, lw, c, true);
+                Line(p1, p2, lw, c, true);
+                Line(p2, p3, lw, c, true);
             }
         }
 
-        // ================= タイトル・メニュー・結果（JS: index.html の overlay）=================
+        // ================= タイトル・メニュー・結果（HTML の .overlay）=================
 
         private void Overlay()
         {
-            Fill(new Rect(0f, 0f, SW, SH), new Color(0.04f, 0.08f, 0.06f, 0.6f)); // 見た目だけ（HTML の overlay の背景）
+            Fill(new Rect(0f, 0f, SW, SH), OverlayBg);
+        }
+
+        /// <summary>.how の幅（max-width: 900px、overlay の padding 16px）</summary>
+        private float HowWidth()
+        {
+            return P(Mathf.Min(cssW - OverlayPad * 2f, 900f));
+        }
+
+        /// <summary>.how の文字（行の高さ 1.7、折り返す）。高さを返す。draw = false ならはかるだけ</summary>
+        private float HowBlock(string t, float y, float fsz, float alpha, bool draw)
+        {
+            float w = HowWidth();
+            float h = st.WrapLines(t, fsz, w) * fsz * LineHow;
+            if (draw && paint)
+            {
+                st.Wrap.fontSize = ChalkStyle.FontSize(fsz);
+                Color old = GUI.color;
+                GUI.color = old * new Color(cChalk.r, cChalk.g, cChalk.b, alpha);
+                GUI.Label(new Rect(SW / 2f - w / 2f, y, w, h), t, st.Wrap);
+                GUI.color = old;
+            }
+            return h;
+        }
+
+        /// <summary>
+        /// 上から順にならべる（CSS: .overlay の flex column、gap 14px）。入りきるときは真ん中、入らないときはスクロール（タイトルだけ）
+        /// </summary>
+        private float ColumnTop(float contentH, bool scroll)
+        {
+            float pad = P(OverlayPad);
+            float avail = SH - pad * 2f;
+            if (contentH <= avail)
+            {
+                titleScroll = 0f;
+                return (SH - contentH) / 2f;
+            }
+            if (!scroll) return pad;
+            Event ev = Event.current;
+            float max = contentH - avail;
+            if (ev.type == EventType.ScrollWheel)
+            {
+                titleScroll += ev.delta.y * P(16f);
+                ev.Use();
+            }
+            else if (ev.type == EventType.MouseDrag)
+            {
+                titleScroll -= ev.delta.y;
+            }
+            titleScroll = Mathf.Clamp(titleScroll, 0f, max);
+            return pad - titleScroll;
         }
 
         private void DrawTitle()
         {
             Overlay();
-            float cx = SW / 2f, y = SH * 0.12f;
-            Txt("チョーク決闘", cx, y, 64f * s, cChalk, TextAnchor.MiddleCenter);
-            y += 52f * s;
-            Txt("CHALK DUEL 3D", cx, y, 20f * s, cP1, TextAnchor.MiddleCenter);
-            y += 34f * s;
+            float h = TitleColumn(0f, false);
+            TitleColumn(ColumnTop(h, true), true);
+        }
 
-            // NOTE: HTML の説明から、トラックパッド・スマホ・「≡ メニュー」ボタンの話をはずした（Unity 版ではまだない）
-            string how =
-                "黒板の上で1対1。先に3本とった方の勝ち！\n" +
-                "移動 WASD　カメラ マウス（ホイールで寄る・引く）　攻撃 左クリック（連打でコンボ／空中ならチョーク弾）\n" +
-                "ジャンプ Space（空中でもう一回＝大ジャンプ、気を使う）　ダッシュ Shift　ため E長押し\n" +
-                "Qを押しながらマウスで描く（右ドラッグでもOK）：まっすぐ＝チョーク砲　まる＝シールド　ジグザグ＝いなずま（気を半分使う）\n" +
-                "途中でやめる：Escキー（か Pキー）";
-            float hw = Mathf.Min(SW * 0.92f, 980f * s); // 見た目だけ
-            wrap.fontSize = Mathf.Max(1, Mathf.RoundToInt(14f * s));
-            float hh = wrap.CalcHeight(new GUIContent(how), hw);
-            Color old = GUI.color;
-            GUI.color = cChalk;
-            GUI.Label(new Rect(cx - hw / 2f, y, hw, hh), how, wrap);
-            GUI.color = old;
-            y += hh + 18f * s;
+        /// <summary>タイトル（HTML: #titleScreen）。y から下へならべて、全体の高さを返す</summary>
+        private float TitleColumn(float y0, bool draw)
+        {
+            float gap = P(OverlayGap), cx = SW / 2f, y = y0;
 
-            // 難しさ（押すと始まる）
-            float bh = 44f * s, bwid = 150f * s, gap = 12f * s, fsz = 18f * s; // 見た目だけ
-            string[] diff = AiTable.DIFFICULTY_NAMES;
-            float total = bwid * 3f + gap * 2f;
-            for (int i = 0; i < 3; i++)
+            // .title（clamp(44px, 9vw, 110px)、太字、letter-spacing 0.04em、line-height 1）
+            float tf = Vw(44f, 9f, 110f);
+            if (draw) SpacedTxt(TitleGlyphs, cx, y + tf / 2f, tf, cChalk, 0.04f);
+            y += tf + gap;
+
+            // .sub（clamp(18px, 3vw, 36px)、黄色、letter-spacing 0.2em）
+            float sf = Vw(18f, 3f, 36f);
+            if (draw) SpacedTxt(SubGlyphs, cx, y + sf * LineNormal / 2f, sf, cP1, 0.2f);
+            y += sf * LineNormal + gap;
+
+            // .how（clamp(12px, 1.7vw, 18px)、opacity 0.88）。<br> の行ごとに分けて描く
+            float hf = Vw(12f, 1.7f, 18f);
+            for (int i = 0; i < How.Length; i++) y += HowBlock(How[i], y, hf, 0.88f, draw);
+            if (InputReader.TouchUI) y += HowBlock(HowTouch, y, hf, 0.88f, draw);
+            y += gap;
+
+            // 難しさ（押すと始まる）。button: clamp(18px, 2.6vw, 28px)、padding 10px 26px、border 3px
+            float bf = Vw(18f, 2.6f, 28f), bh = bf * LineNormal + P(10f * 2f + 3f * 2f);
+            if (draw)
             {
-                if (Button(new Rect(cx - total / 2f + i * (bwid + gap), y, bwid, bh), diff[i], fsz, false))
-                    action = i == 0 ? UiAction.Start0 : i == 1 ? UiAction.Start1 : UiAction.Start2;
+                string[] diff = AiTable.DIFFICULTY_NAMES;
+                float total = gap * (diff.Length - 1);
+                for (int i = 0; i < diff.Length; i++) total += st.Width(diff[i], bf, true) + P(26f * 2f + 3f * 2f);
+                float x = cx - total / 2f;
+                for (int i = 0; i < diff.Length; i++)
+                {
+                    float w = st.Width(diff[i], bf, true) + P(26f * 2f + 3f * 2f);
+                    if (Btn(new Rect(x, y, w, bh), diff[i], bf, BtnKind.Main, false))
+                        action = i == 0 ? UiAction.Start0 : i == 1 ? UiAction.Start1 : UiAction.Start2;
+                    x += w + gap;
+                }
             }
-            y += bh + 16f * s;
+            y += bh + gap;
 
-            // キャラ
-            float cw = 200f * s;
-            total = 60f * s + cw * 2f + gap * 2f;
-            float x = cx - total / 2f;
-            Txt("キャラ", x + 30f * s, y + bh / 2f, 16f * s, cChalk, TextAnchor.MiddleCenter);
-            x += 60f * s + gap;
-            if (Button(new Rect(x, y, cw, bh), "剣士（近距離）", fsz * 0.9f, root.MyChara == CharaId.Ken)) action = UiAction.CharaKen;
-            x += cw + gap;
-            if (Button(new Rect(x, y, cw, bh), "弓使い（遠距離）", fsz * 0.9f, root.MyChara == CharaId.Yumi)) action = UiAction.CharaYumi;
-            y += bh + 10f * s;
-            Txt(CharaTable.Name(root.MyChara) + "：" + CharaTable.Note(root.MyChara), cx, y + 10f * s, 14f * s, cChalk, TextAnchor.MiddleCenter);
-            y += 32f * s;
+            // キャラ（#charaRow：ラベル 16px、ボタンの字 0.8em = 12.8px、選んだものは opacity 1 と黄色の outline）
+            float rf = P(12.8f), rh = rf * LineNormal + P(10f * 2f + 3f * 2f);
+            if (draw)
+            {
+                bool yumi = root.MyChara == CharaId.Yumi;
+                if (RowOf2("キャラ", "剣士（近距離）", "弓使い（遠距離）", !yumi, yumi, y, rh, rf, gap, out int hit)) action = hit == 0 ? UiAction.CharaKen : UiAction.CharaYumi;
+            }
+            y += rh + gap;
 
-            // エイム補助
-            float aw = 220f * s;
-            if (Button(new Rect(cx - aw / 2f, y, aw, bh * 0.85f), "エイム補助：" + (root.CamRig.AimAssist ? "ON" : "OFF"), fsz * 0.8f, false))
-                action = UiAction.ToggleAim;
-            y += bh + 8f * s;
-            Txt("Unity 版（ルールは Web 版 v0.12.6）", cx, y, 11f * s, cDim, TextAnchor.MiddleCenter);
+            // #charaNote（.how、clamp(11px, 1.5vw, 15px)、opacity 0.75、margin-top -8px）
+            y -= P(8f);
+            y += HowBlock(charaNotes[root.MyChara == CharaId.Yumi ? 1 : 0], y, Vw(11f, 1.5f, 15f), 0.75f, draw) + gap;
+
+            // スキン（#skinRow）
+            if (draw)
+            {
+                string cur = Skins.Current;
+                string[] all = Skins.All;
+                float total = st.Width("スキン", P(16f), true) + gap;
+                for (int i = 0; i < all.Length; i++) total += st.Width(Skins.Label(all[i]), rf, true) + P(26f * 2f + 3f * 2f) + (i > 0 ? gap : 0f);
+                float x = cx - total / 2f;
+                float lw = st.Width("スキン", P(16f), true);
+                Txt("スキン", x, y + rh / 2f, P(16f), new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft); // .skinLabel
+                x += lw + gap;
+                for (int i = 0; i < all.Length; i++)
+                {
+                    string label = Skins.Label(all[i]);
+                    float w = st.Width(label, rf, true) + P(26f * 2f + 3f * 2f);
+                    if (Btn(new Rect(x, y, w, rh), label, rf, BtnKind.Row, all[i] == cur))
+                    {
+                        pendingSkin = all[i];
+                        action = UiAction.Skin;
+                    }
+                    x += w + gap;
+                }
+            }
+            y += rh + gap;
+
+            // #verNote（opacity 0.5、11px）
+            float vf = P(11f);
+            if (draw) Txt(VerNote, cx, y + vf * LineHow / 2f, vf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.5f), TextAnchor.MiddleCenter, false);
+            y += vf * LineHow + gap;
+
+            // エイム補助（.optBtn）
+            y += AimButton(y, draw);
+            return y - y0;
+        }
+
+        /// <summary>ラベルとボタン2つの行（#charaRow）。押したら true と、押したボタン（0 か 1）</summary>
+        private bool RowOf2(string label, string a, string b, bool onA, bool onB, float y, float rh, float rf, float gap, out int hit)
+        {
+            hit = -1;
+            float lf = P(16f);
+            float lw = st.Width(label, lf, true), wa = st.Width(a, rf, true) + P(26f * 2f + 3f * 2f), wb = st.Width(b, rf, true) + P(26f * 2f + 3f * 2f);
+            float x = SW / 2f - (lw + wa + wb + gap * 2f) / 2f;
+            Txt(label, x, y + rh / 2f, lf, new Color(cChalk.r, cChalk.g, cChalk.b, 0.8f), TextAnchor.MiddleLeft); // .skinLabel
+            x += lw + gap;
+            if (Btn(new Rect(x, y, wa, rh), a, rf, BtnKind.Row, onA)) hit = 0;
+            x += wa + gap;
+            if (Btn(new Rect(x, y, wb, rh), b, rf, BtnKind.Row, onB)) hit = 1;
+            return hit >= 0;
+        }
+
+        /// <summary>エイム補助のボタン（.optBtn：clamp(13px, 1.8vw, 18px)、点線 2px、丸い端、padding 6px 14px）。高さを返す</summary>
+        private float AimButton(float y, bool draw)
+        {
+            float of = Vw(13f, 1.8f, 18f), oh = of * LineNormal + P(6f * 2f + 2f * 2f);
+            if (draw)
+            {
+                bool on = root.CamRig.AimAssist;
+                string t = on ? AimOn : AimOff;
+                float w = st.Width(t, of, true) + P(14f * 2f + 2f * 2f);
+                if (Btn(new Rect(SW / 2f - w / 2f, y, w, oh), t, of, BtnKind.Opt, on)) action = UiAction.ToggleAim;
+            }
+            return oh;
+        }
+
+        /// <summary>ボタン2つの行（.btns）</summary>
+        private int Buttons2(string a, string b, float y, bool draw, out float h)
+        {
+            float bf = Vw(18f, 2.6f, 28f), gap = P(OverlayGap);
+            h = bf * LineNormal + P(10f * 2f + 3f * 2f);
+            if (!draw) return -1;
+            float wa = st.Width(a, bf, true) + P(26f * 2f + 3f * 2f), wb = st.Width(b, bf, true) + P(26f * 2f + 3f * 2f);
+            float x = SW / 2f - (wa + wb + gap) / 2f;
+            int hit = -1;
+            if (Btn(new Rect(x, y, wa, h), a, bf, BtnKind.Main, false)) hit = 0;
+            if (Btn(new Rect(x + wa + gap, y, wb, h), b, bf, BtnKind.Main, false)) hit = 1;
+            return hit;
         }
 
         private void DrawMenu()
         {
             Overlay();
-            float cx = SW / 2f, y = SH * 0.32f;
-            Txt("メニュー", cx, y, 28f * s, cChalk, TextAnchor.MiddleCenter);
-            y += 44f * s;
-            Txt("ゲームは止まってるで", cx, y, 16f * s, cChalk, TextAnchor.MiddleCenter);
-            y += 34f * s;
-            float bh = 44f * s, bw = 220f * s, gap = 12f * s, fsz = 18f * s; // 見た目だけ
-            if (Button(new Rect(cx - bw - gap / 2f, y, bw, bh), "つづける", fsz, false)) action = UiAction.Resume;
-            if (Button(new Rect(cx + gap / 2f, y, bw, bh), "やめてタイトルへ", fsz, false)) action = UiAction.Quit;
-            y += bh + 14f * s;
-            if (Button(new Rect(cx - bw / 2f, y, bw, bh * 0.85f), "エイム補助：" + (root.CamRig.AimAssist ? "ON" : "OFF"), fsz * 0.8f, false))
-                action = UiAction.ToggleAim;
+            float h = MenuColumn(0f, false);
+            MenuColumn(ColumnTop(h, false), true);
+        }
+
+        /// <summary>メニュー（HTML: #menuScreen）。「ログをコピー」は Unity 版にログがないので出さない</summary>
+        private float MenuColumn(float y0, bool draw)
+        {
+            float gap = P(OverlayGap), y = y0;
+            float sf = Vw(18f, 3f, 36f);
+            if (draw) SpacedTxt(MenuGlyphs, SW / 2f, y + sf * LineNormal / 2f, sf, cP1, 0.2f);
+            y += sf * LineNormal + gap;
+            y += HowBlock("ゲームは止まってるで", y, Vw(12f, 1.7f, 18f), 0.88f, draw) + gap;
+            int hit = Buttons2("つづける", "やめてタイトルへ", y, draw, out float bh);
+            if (hit == 0) action = UiAction.Resume;
+            else if (hit == 1) action = UiAction.Quit;
+            y += bh + gap;
+            y += AimButton(y, draw);
+            return y - y0;
         }
 
         private void DrawResult(Sim sim)
         {
             Overlay();
-            float cx = SW / 2f, y = SH * 0.34f;
+            float h = ResultColumn(sim, 0f, false);
+            ResultColumn(sim, ColumnTop(h, false), true);
+        }
+
+        /// <summary>結果（HTML: #resultScreen）。見た目だけ足したもの：大きな文字が大きいところから縮んで止まる、点数があとから出る</summary>
+        private float ResultColumn(Sim sim, float y0, bool draw)
+        {
+            float gap = P(OverlayGap), y = y0;
             bool win = sim.Score[0] > sim.Score[1];
-            Txt(win ? "しょうり！" : "まけ…", cx, y, 72f * s, win ? cP1 : cP2, TextAnchor.MiddleCenter);
-            y += 64f * s;
-            Txt(sim.Score[0] + " - " + sim.Score[1], cx, y, 28f * s, cChalk, TextAnchor.MiddleCenter);
-            y += 40f * s;
-            float bh = 44f * s, bw = 200f * s, gap = 12f * s, fsz = 18f * s; // 見た目だけ
-            if (Button(new Rect(cx - bw - gap / 2f, y, bw, bh), "もう一回", fsz, false)) action = UiAction.Again;
-            if (Button(new Rect(cx + gap / 2f, y, bw, bh), "タイトルへ", fsz, false)) action = UiAction.Title;
+            float a = Mathf.Max(0f, now - resultT0);
+
+            // .big（clamp(48px, 10vw, 120px)、太字）
+            float bf = Vw(48f, 10f, 120f);
+            if (draw)
+            {
+                float e = 1f - Mathf.Clamp01(a / ResultIn);
+                Color col = win ? cP1 : cP2;
+                col.a = Mathf.Clamp01(a / 0.1f);
+                TxtScaled(win ? "しょうり！" : "まけ…", SW / 2f, y + bf * LineNormal / 2f, bf, col, 1f + (ResultPeak - 1f) * e * e * e, ResultPeak, true);
+            }
+            y += bf * LineNormal + gap;
+
+            // .sub（点数。黄色、letter-spacing 0.2em）
+            float sf = Vw(18f, 3f, 36f);
+            if (draw)
+            {
+                Color col = cP1;
+                col.a = Mathf.Clamp01((a - ResultIn * 0.6f) / 0.2f);
+                SpacedTxt(GlyphsOf(ScoreText(sim.Score[0], sim.Score[1])), SW / 2f, y + sf * LineNormal / 2f, sf, col, 0.2f);
+            }
+            y += sf * LineNormal + gap;
+
+            int hit = Buttons2("もう一回", "タイトルへ", y, draw, out float bh);
+            if (hit == 0) action = UiAction.Again;
+            else if (hit == 1) action = UiAction.Title;
+            y += bh;
+            return y - y0;
+        }
+
+        private string ScoreText(int a, int b)
+        {
+            if (a < 0 || b < 0 || a >= 8 || b >= 8) return a + " - " + b;
+            if (scoreTexts[a, b] == null) scoreTexts[a, b] = a + " - " + b;
+            return scoreTexts[a, b];
         }
     }
 }

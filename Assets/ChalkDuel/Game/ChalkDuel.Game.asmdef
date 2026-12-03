@@ -3,7 +3,16 @@
     "rootNamespace": "ChalkDuel.Game",
     "references": [
         "ChalkDuel.Core",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "VRM10",
+        "UniHumanoid",
+        "UniGLTF",
+        "SpringBoneJobs",
+        "VRM10.MToon10",
+        "UniGLTF.Utils",
+        "Unity.Mathematics"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -28,6 +28,13 @@ namespace ChalkDuel.Core
         public readonly bool CpuP2;
         /// <summary>ルールの乱数（CPU だけが使う）</summary>
         public readonly Rng Rng;
+        /// <summary>
+        /// 自分（fighters[0]）も CPU が動かすか（JS にはない。見本の動き・絵をとるため）。
+        /// true のとき、Step にわたした自分の入力（ボタン・線・描いている）は使わない。
+        /// CPU の強さ・ねらいのずれ・空中弾の間かくは相手の CPU と同じ。乱数は同じ Rng を使うので、種が同じなら同じ試合になる。
+        /// NOTE: JS にない。自分の CPU には CPU 用の数（ねらいのずれ・空中弾の間かく・弓使いの矢の間かく）を使い、ダッシュのポップアップは出さない
+        /// </summary>
+        public bool CpuP1 { get; set; }
 
         /// <summary>何ラウンド目か（JS: telemetry.js の roundNo）</summary>
         public int RoundNo { get; private set; }
@@ -137,6 +144,9 @@ namespace ChalkDuel.Core
             if (MatchOver) return;
             float rawDt = Rules.STEP_DT;
 
+            // 自分も CPU のときは、わたされた自分の入力を使わない
+            bool cpu1 = CpuP1;
+            if (cpu1) p1 = FrameInput.Idle;
             // 押した1回分を持っておく（JS では pendingAttack などがイベントで立つ）
             Latch(Fighters[0], p1);
             if (hasP2) Latch(Fighters[1], p2);
@@ -167,7 +177,16 @@ namespace ChalkDuel.Core
 
             Fighter p = Fighters[0];
             Fighter c = Fighters[1];
-            UpdateFighter(p, Consume(p, p1), dt);
+            // 自分の CPU も、相手の CPU と同じく「KO のあと・ラウンド N の表示中」は何もしない入力にする。
+            // JS の順番（自分の入力を作る → 自分を動かす → 相手の入力を作る → 相手を動かす）に合わせて、自分を動かす直前に考える
+            FighterInput pin;
+            if (cpu1)
+            {
+                ClearPending(0);
+                pin = (RoundOver || RoundTimer > 0f) ? FighterInput.Zero : CpuInput(p, c, dt);
+            }
+            else pin = Consume(p, p1);
+            UpdateFighter(p, pin, dt);
             FighterInput cin;
             if (hasP2) cin = Consume(c, p2);
             else if (CpuP2) cin = (RoundOver || RoundTimer > 0f) ? FighterInput.Zero : CpuInput(c, p, dt);
@@ -324,10 +343,10 @@ namespace ChalkDuel.Core
             return f.Id == 0 ? PopupColor.P1 : PopupColor.P2;
         }
 
-        /// <summary>CPU か（JS: f.id === 1 && !online）</summary>
+        /// <summary>CPU か（JS: f.id === 1 && !online）。CpuP1 のときは自分も CPU</summary>
         private bool IsCpu(Fighter f)
         {
-            return CpuP2 && f.Id == 1;
+            return f.Id == 1 ? CpuP2 : CpuP1;
         }
 
         /// <summary>状態をまとめた数（同じ入力なら同じになるかのテスト用）</summary>

@@ -1,9 +1,9 @@
 # ChalkDuel（Unity 版）
 
-Web 版 main v0.12.6（気・ため・3本先取、剣士と弓使い）のルールを、Unity 6 LTS の C# に写したもの。
+Web 版 main v0.12.6（気・ため・3本先取、剣士と弓使い）のルールを、Unity 6.3 LTS の C# に写したもの。
 1人用（CPU 対戦）だけ。
 
-**まだ一度もコンパイルしていない。** 書いた環境に Unity も .NET もなかったので、コードを読み直して確かめただけ。はじめて開いたときにエラーが出たら、そこから直す。
+2026-12-03：Unity 6.3 LTS（6000.3.29f1）でコンパイルが通り、再生でタイトル画面が出るところまで確かめた。試合の中身とテストは、まだ Unity で確かめていない。
 
 ## フォルダ
 
@@ -42,7 +42,22 @@ Core で起きたこと（当たった・KO・技を出した・ポップアッ�
 Shift ダッシュ（K でも）、E 長押し ため（C・L でも）、Q を押しながらマウスを動かす（または右ドラッグ）で線を描く、
 P・M・Esc メニュー、H 技の表。
 
-描き方は Built-in でも URP でも、設定なしで出るはず（形は `GameObject.CreatePrimitive`、色は既定の材質の写しの色を変えるだけ。`Shader.Find` は使っていない）。URP はまだ入れていない。
+描き方は URP 17.3（2026-12-03 に Built-in から切りかえた）。設定は `Assets/ChalkDuel/Settings/`（`Editor/PipelineSetup.cs` が作る。色空間はリニア、HDR、やわらかい影、SSAO）。
+見た目は 2026-12-03 のユーザーの方針で、Web 版の写しではなく「Unity を活かした本物らしい見た目」と「当てたところに色が塗られる爽快感」にしている（ルールは Web 版 v0.12.6 のまま）。
+- 舞台：`Game/View/ArenaView.cs`・`Game/View/Stage/`（午後の教室、床に置いた大きな黒板、窓の日ざし、画面の効果）
+- キャラ：`Game/View/FighterView.cs`・`Game/View/Fighter/`（チョークでできた人形、スキン「墨」、体に付く塗料、動きのばね）
+- スキン「ねこ耳パーカー」：`Game/View/Avatar/`（VRM のモデル `Art/Avatar/Resources/Avatar/girl.vrm` を UniVRM 0.131.4 で読む。色・眼帯とねこ耳・パーカーと厚底ぐつ・動きは Web 版 avatar.js・outfit.js の写し）。
+  `Editor/AvatarImport.cs` が、まっさらな Library で girl.vrm の読みこみがシェーダーより先になって失敗したときに、自動で読み直す（アプリを作る前にも確かめる）
+- 塗料と手ごたえ：`Game/View/Paint/`（床の塗料）・`Game/View/Fx/`（粒・カメラのパンチ・当たった瞬間の画面の効果）
+- 絵（色・でこぼこ）はファイルを使わず、起動したときにその場で作る
+
+確かめ方：エディタを閉じて `tools/unity-check.sh`（コンパイル・EditMode・PlayMode の場面の絵を `Logs/unity-check/shots/` に出す）。
+Mac 用のアプリは ChalkDuel > 開発 > Mac 用のアプリを作る（`Builds/ChalkDuel.app`）。
+アプリの自動撮影（開発用、`Game/AutoShot.cs`）：`Builds/ChalkDuel.app/Contents/MacOS/chalk-duel-unity -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -chalkduel-autoshot 保存先`。
+タイトル → 試合（自分も CPU）→ 当たった直後 → メニュー → 結果 を文字やボタンごと PNG に撮って、アプリを閉じる。`-chalkduel-skin chalk|sumi|neko`・`-chalkduel-chara ken|yumi` も付けられる（選んだスキンはアプリに覚えられる）。
+
+スマホ向けの設定：品質レベル 0〜2 は軽い URP 設定 `ChalkDuel-URP-Mobile`（描く大きさ 0.8、MSAA 2、影 1 段、SSAO なし）。スマホではぼかし（被写界深度）を切り、Bloom を 1/4 の大きさにする。
+フレームは 60 fps（`GameRoot` の `Application.targetFrameRate`）、画面は消えないようにしている。文字とボタンの大きさは Mac では窓の高さ 800 を 1 倍、スマホでは dpi で決める（`Ui/ChalkStyle.CssPx`。HUD とタッチ操作で同じ値）。
 
 ## テストの動かし方
 
@@ -51,6 +66,10 @@ Window > General > Test Runner を開き、EditMode のタブで Run All。
 テストの中身：線の見分け（まっすぐ・まる・ジグザグ・タップ・ななめで反転した線・上下左右の反転・見分けられない U の字。答えは JS の recognize と同じになるのを node で確かめた）、
 数値の確かめ、体力 0 で KO と相手に1点、3点で試合が終わる（勝ちと負けの両方）、同じ種と同じ入力なら同じ状態（3600 回）、
 技を出すと気が 50 減る（Step を通したときの「気が足りない」も）、弓使いの体力 150、無敵中は当たらない、剣士の3連コンボが 8・9・15。
+JS と同じ数になるか（`JsParityTests`。場面は `JsScenario`、答えは index.html のルールの関数を node でそのまま動かした値）：
+ジャンプと大ジャンプの着地ダメージ、3連コンボ（ダメージ・押し返し・前へ出る）、弓使いの矢の先読みと反動、はたき、シールドではね返したチョーク砲、
+いなずま、ためと描いている間のゆっくり再生、空中のチョーク弾、CPU の判断（3つの強さ。乱数を引いた回数まで同じ）。
+自分も CPU（`Sim.CpuP1`）：CPU どうしの試合が終わる・同じ種なら同じ試合（3つの強さと弓使い）、自分の入力を使わない。
 
 ## 写したもの
 
@@ -64,14 +83,13 @@ Window > General > Test Runner を開き、EditMode のタブで Run All。
 
 ## まだやっていないこと
 
-- タッチ（スマホ）の操作（`Game/Input/InputReader.cs` に TODO）
 - トラックパッドの二本指で回す・ピンチ
-- スキン（墨・ねこ耳パーカー）。いつもチョーク人形
-- 効果音はかんたんな写しだけ（swing のフィルターなし）。音の設計は未定
 - プレイのログ（telemetry・snapshot・playlog）
 - ネット対戦（PeerJS）
-- URP の設定、トゥーン調の見た目・ふち線、床の落書き・チョークの跡
-- `Scenes/`・`Art/`・`Settings/` は作っていない（Bootstrap がシーンなしで動かす）
+- iPhone の実機での確かめ（速さ・タッチ・安全な範囲・フォント）。タッチの操作は書いたが、まだ指で動かしていない
+- その場で作っている絵を、エディタで先に作って圧縮して置く（起動の時間とメモリを減らす）
+- girl.vrm の絵の圧縮（いまはアプリに 25.8 MB のまま入る）
+- iPhone に出すときの bundle id・署名のチーム、画面の向き（いまは縦も許している）
 
 ## JS から変えたところ（コードの `// NOTE:` の一覧）
 
@@ -80,15 +98,20 @@ Window > General > Test Runner を開き、EditMode のタブで Run All。
 | `Core/Combat/Sim.Combat.cs`（Attack） | 弓使いの「はたき／矢」の分かれ目は JS に合わせた（高さもふくめた距離 2.6 より近く、かつ高さの差 1.6 より小さいときだけはたき）。`ranged-character-spec.md` の「相手が 2.6 より遠いと矢」とはちがう |
 | `Core/Combat/Sim.Combat.cs`（Damage） | `ranged-character-spec.md` の「起き上がりの無敵」は JS にないので入れていない（無敵はラウンドはじめの 1.2 秒だけ） |
 | `Core/Combat/Sim.Combat.cs`（Damage） | 試合が終わったあと（MatchOver）はダメージが入らない。JS では試合が終わると update が止まるので、ふるまいは同じ |
+| `Core/Config/Rules.cs`（STEP_DT） | 時間がちょうど 1/60 秒の倍のもの（ラウンドの表示 1.3 秒、ヒットストップ 0.05 秒、いなずま 0.8 秒など）は、float の Core と double の JS（ちょうど 60 fps）で終わる回が 1 回ずれることがある。気がちょうど 50 になる回の「気が足りるか」も同じ。JS も1コマの時間がゆれるので、どちらに転ぶかは決まっていない。式は JS と同じ |
+| `Core/Sim/Sim.cs`（CpuP1） | 自分も CPU にできる（JS にない。見本の動き・絵をとるため）。自分の CPU にも CPU 用の数（ねらいのずれ・空中弾の間かく・弓使いの矢の間かく）を使い、ダッシュのポップアップは出さない |
 | `Core/Sim/FrameInput.cs` | 押した1回分（攻撃・ダッシュ・ジャンプ）は Core のキャラが持つ（JS は input.js）。ヒットストップ中などキャラが動かない Step では残る。ふるまいは JS と同じ |
 | `Game/GameRoot.cs` | JS は1コマの時間を 0.033 秒で頭打ち（30 fps より遅いとゆっくり）。Unity 版は1コマで最大 5 回（12 fps）まで Core を進めて追いつく |
 | `Game/Camera/OrbitCamera.cs`・`Game/Input/InputReader.cs` | Core の座標をそのまま Unity に写しているので、世界は Web 版の鏡写しになる。操作が同じ感じになるよう、マウスで回す向き（`camYaw += dx`、JS は `-=`）と、移動の「右」（`rx = cos yaw, rz = -sin yaw`、JS は `rx = -fz, rz = fx`）を逆にした。ルールは左右対称なので、勝ち負けには関係しない |
 | `Game/Input/InputReader.cs` | カーソルを固定していないときの左ドラッグでカメラを回す（JS の 0.005／0.004）は写していない（クリックですぐ固定されるため） |
 | `Game/Input/InputReader.cs` | ホイールはトラックパッドと見分けられないので、寄る・引くを 0.08 秒に1回に間引く（`CamConfig.WHEEL_MIN_GAP`、JS にない値） |
 | `Game/Input/InputReader.cs` | 線の点の間かく 3 ピクセルは Unity の画面のピクセル（JS は CSS ピクセル）。高解像度の画面では細かくなる。見分けは画面の大きさで正規化するので答えへの影響は小さいはず（未確認） |
-| `Game/View/ArenaView.cs` | 床は四角ではなく同じ大きさの円。落書き・壁の文字・チョークの跡はなし |
-| `Game/View/FighterView.cs` | シールドとための輪は小さな箱を並べた不透明の輪（JS は半透明のトーラス）。影は暗い色の円（JS は半透明）。スキンはまだない |
+| `Game/View/ArenaView.cs`・`Game/View/Stage/` | 見た目は Web 版の写しではなく、教室に置いた本物らしい黒板（ユーザーの方針）。落書き・白線・チョークの柵は Web 版から引きついだ |
+| `Game/View/FighterView.cs`・`Game/View/Fighter/` | 形と大きさは Web 版のまま、質感は本物らしく（チョーク・毛糸・漆など）。影は本物の影。当たると体に相手の色の塗料が付く（JS にない）。スキンはチョーク・ねこ耳パーカー・墨 |
+| `Game/View/Avatar/` | ねこ耳パーカーは Web 版の avatar.js のまま（身長 2.45、LOOKS[0] の色、強気の顔、動き）。ちがうところ：動きの時間はゲームの時間（ゆっくり再生・ヒットストップで止まる。ばね骨も）。武器は弓も右手に持つ（Web 版は弓だけ体の横の点）。体ごとのかたむき（KO で倒れる・当たったはずみ）は Unity 版のばねを使う。教室の強い日ざしで白くとばないよう、トゥーンの色を 0.42 倍（リニア）にし、ふちの光を少し足した。画面の SSAO が肌をざらざらにするので、不透明のあとの順（2501）で描く。当たると体に塗料のかたまりが付く（骨に付ける、32 こを使い回す。Web 版にない） |
 | `Game/Ui/GameGui.cs`（技の表） | 「二本指スワイプ／視界を回す」を「マウス／視界を回す」にした |
-| `Game/Ui/GameGui.cs`（タイトル） | HTML の説明から、トラックパッド・スマホ・「≡ メニュー」ボタンの話をはずした |
+| `Game/Ui/GameGui.cs`（タイトル） | HTML の説明から、トラックパッドとオンライン対戦の話をはずした。スマホの行はタッチのときだけ出す |
+| `Game/Ui/GameGui.cs`（ゲーム中） | 体力の減った分が遅れて縮む、当たった側のゆれ、「2 HIT!」などは JS にない（見た目だけ） |
+| `Game/View/Paint/`・`Game/View/Fx/` | 床と体に当てた側の色の塗料を残す、粒・カメラのパンチ・画面の効果は JS にない（見た目だけ。ルールは変えていない） |
 
 ほかに、JS で「1コマごとに何割」の式（KO 中の 0.9、ため中の 0.8、ひるみ中などの 0.92）は、Core の1回（1/60 秒）ごとに同じ倍率をかけている。JS を 60 fps で動かしたときと同じ効き方になる（`Core/Config/Rules.cs` と `Core/Sim/Sim.Fighter.cs` にコメント）。

@@ -76,7 +76,7 @@ namespace ChalkDuel.Core
                     f.DashCd = Rules.DASH_CD;
                     f.DashesThisRound++;
                     Emit(SimEvent.Make(SimEventType.Dash, f.Id, f.Pos));
-                    if (f.Id == 0 && f.DashesThisRound <= Rules.DASH_POPUP_COUNT) Popup(f, "ダッシュ！（一瞬むてき）", ColorOf(f), 20f);
+                    if (f.Id == 0 && !CpuP1 && f.DashesThisRound <= Rules.DASH_POPUP_COUNT) Popup(f, "ダッシュ！（一瞬むてき）", ColorOf(f), 20f);
                 }
                 if (inp.Attack) Attack(f, o, toO, dO);
                 if (f.DashT <= 0f)

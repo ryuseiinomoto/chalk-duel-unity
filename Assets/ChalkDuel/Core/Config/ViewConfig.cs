@@ -139,6 +139,57 @@ namespace ChalkDuel.Core
         /// <summary>遠くの壁のまん中の高さ（JS: wall.position.y = 7）</summary>
         public const float WALL_Y = 7f;
 
+        // ---- Unity 版の舞台（本物らしい教室。見た目だけ）----
+        // 1 = 約 8 cm の縮尺（キャラは 20 cm くらいの人形、柵は 10 cm のチョーク、部屋は 8 m 四方）。
+        // 黒板（床）は上の面が y = 0。まわりの教室の床はそれより BOARD_THICK だけ低い。
+        /// <summary>教室の壁の内側までの距離（見た目だけ。WALL_R と同じ）</summary>
+        public const float ROOM_HALF = WALL_R;
+        /// <summary>教室の天井の高さ（見た目だけ）</summary>
+        public const float ROOM_H = 46f;
+        /// <summary>黒板（床）の厚さ。教室の床の上の面は y = -BOARD_THICK（見た目だけ）</summary>
+        public const float BOARD_THICK = 0.3f;
+        /// <summary>黒板のふち（木の枠）の幅と、黒板の面から出る高さ（見た目だけ）</summary>
+        public const float FRAME_W = 0.8f, FRAME_UP = 0.12f;
+        /// <summary>闘技場の白線の太さ（見た目だけ。JS の lineWidth 5 / 1024 × 36 ≈ 0.18）</summary>
+        public const float ARENA_LINE_W = 0.2f;
+        /// <summary>まん中の小さい輪と横線の太さ（見た目だけ）</summary>
+        public const float CENTER_LINE_W = 0.11f;
+        /// <summary>柵のチョークの長さのばらつき（いちばん短いものの割合）（見た目だけ）</summary>
+        public const float POST_H_MIN = 0.86f;
+        /// <summary>床板のくり返しの大きさ・板の幅（見た目だけ）</summary>
+        public const float WOOD_TILE = 16f, PLANK_W = 1.25f;
+        /// <summary>窓（+X の壁）：窓の下のふち・上のふち・窓の端（z）・柱の間かく（見た目だけ）</summary>
+        public const float WINDOW_SILL = 6f, WINDOW_TOP = 43f, WINDOW_Z = 42f, WINDOW_STEP = 12f;
+        /// <summary>前の黒板（+Z の壁）の幅・高さ・下のふち（見た目だけ）</summary>
+        public const float FRONT_BOARD_W = 60f, FRONT_BOARD_H = 17f, FRONT_BOARD_Y = 10f;
+        /// <summary>後ろの黒板（-Z の壁）の幅・高さ・下のふち（見た目だけ）</summary>
+        public const float BACK_BOARD_W = 40f, BACK_BOARD_H = 12f, BACK_BOARD_Y = 14f;
+
+        /// <summary>午後の日ざし：色・明るさ・高さ（度）・向き（度、+X の窓から少しななめ）（見た目だけ）</summary>
+        public const uint C_SUN_REAL = 0xffd9a8;
+        public const float SUN_LUX = 2.6f, SUN_ELEV = 34f, SUN_AZIM = 24f;
+        /// <summary>影の濃さ（1 で日の光を全部さえぎる）（見た目だけ）</summary>
+        public const float SUN_SHADOW = 0.9f;
+        /// <summary>まわりの光（窓の側・天井・床の照り返し・全体）（見た目だけ）</summary>
+        public const uint C_AMB_WINDOW = 0xd8e4f4, C_AMB_CEIL = 0xf0e6d6, C_AMB_FLOOR = 0x9a7552, C_AMB_BASE = 0x6e675e;
+        public const float AMB_WINDOW = 0.9f, AMB_CEIL = 0.35f, AMB_FLOOR = 0.35f, AMB_BASE = 0.55f;
+        /// <summary>部屋の空気（遠くの壁が少しかすむ）（見た目だけ）</summary>
+        public const uint C_ROOM_FOG = 0x8a7f70;
+        public const float ROOM_FOG_NEAR = 55f, ROOM_FOG_FAR = 260f;
+        /// <summary>窓の外の明るさ（光るので、1 より大きい）（見た目だけ）</summary>
+        public const float SKY_GLOW = 1.25f;
+        /// <summary>差しこむ光の筋の濃さ（0 で出さない）（見た目だけ）</summary>
+        public const float SHAFT_ALPHA = 0.05f;
+
+        /// <summary>画面にかける効果：明るさ（EV）・コントラスト・色の濃さ・色温度（見た目だけ）</summary>
+        public const float POST_EXPOSURE = 0.25f, POST_CONTRAST = 12f, POST_SATURATION = 6f, POST_TEMPERATURE = 6f;
+        /// <summary>光のにじみ（Bloom）：しきい値・強さ・広がり（見た目だけ）</summary>
+        public const float BLOOM_THRESHOLD = 1.1f, BLOOM_INTENSITY = 0.45f, BLOOM_SCATTER = 0.65f;
+        /// <summary>画面のすみを暗く（見た目だけ）</summary>
+        public const float VIGNETTE = 0.24f;
+        /// <summary>遠くをぼかす（Gaussian）。はじまり・おわりの距離。0 なら使わない（見た目だけ）</summary>
+        public const float DOF_START = 34f, DOF_END = 110f;
+
         // ---- fighter.js：makeFighterMesh ----
         /// <summary>体（カプセル）の半径（JS: CapsuleGeometry(0.5, 0.7)）</summary>
         public const float BODY_R = 0.5f;

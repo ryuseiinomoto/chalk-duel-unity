@@ -5,19 +5,19 @@
 - Web 版（three.js、今遊べるもの）は [ryuseiinomoto/chalk-duel](https://github.com/ryuseiinomoto/chalk-duel) にある。このリポジトリには入れない
 - 写したルールは、chalk-duel の main `5043a8c`（Web 版 v0.12.6：気・ため・3本先取、剣士と弓使い）。そのあと chalk-duel に入ったもの（v0.12.7 の瞬閃など）は、まだ入っていない
 
-## いまの状態（2026-12-02）
+## いまの状態（2026-12-03）
 
-- C# のコードとパッケージの一覧（`Packages/manifest.json`）を書いたところ。**まだ一度もコンパイルしていない**（書いた Mac に Unity も .NET もなかったため）
-- `ProjectSettings/`・`.meta` ファイル・シーンはまだない。Unity で開くと Unity が作る。作られたものはコミットする
+- Unity 6.3 LTS（6000.3.29f1）・URP で、タイトルから試合・結果まで遊べる。ルールは Web 版 v0.12.6 と同じになるのを、JS と並べて動かして確かめた（EditMode 38 テスト）
+- 見た目は Web 版を超えて、本物らしい教室と黒板・チョークの人形にした。当てたところ（床と体）に当てた側の色の塗料が残る
+- スマホのタッチ操作と、作り直した効果音は書いたが、iPhone の実機ではまだ確かめていない
 - 写したもの・まだのもの：[Assets/ChalkDuel/README.md](Assets/ChalkDuel/README.md)
 
 ## 開き方
 
-1. Unity Hub と **Unity 6 LTS**（iPhone で動かすなら iOS Build Support も）を入れる
-2. Unity Hub の「Add」→「Add project from disk」で、このリポジトリのフォルダを選ぶ（版を聞かれたら Unity 6 LTS を選ぶ）
-3. 開いたとき「新しい Input System を有効にするか」と聞かれたら「Yes」（Unity が再起動する）
-4. どのシーンでもよいので再生（▶）を押すと、タイトル画面が出る
-5. エラーが出たら、Console の内容をそのまま伝えてほしい
+1. Unity Hub と **Unity 6.3 LTS（6000.3.29f1）**（iPhone で動かすなら iOS Build Support も）を入れる。版をそろえる（ほかの版で開くと、プロジェクトがその版向けに書きかわる）
+2. Unity Hub の「Add」→「Add project from disk」で、このリポジトリのフォルダを選ぶ（版を聞かれたら 6000.3.29f1 を選ぶ）
+3. `Assets/Main.unity` を開いて（どのシーンでもよい）再生（▶）を押すと、タイトル画面が出る
+4. エラーが出たら、Console の内容をそのまま伝えてほしい
 
 ## フォルダ
 
@@ -39,3 +39,5 @@
 ## クレジット
 
 - フォント：M PLUS Rounded 1c（Copyright 2016 The Rounded M+ Project Authors）。[SIL Open Font License 1.1](Assets/ChalkDuel/Resources/Fonts/OFL.txt)。`Assets/ChalkDuel/Resources/Fonts/` に入れてある
+- スキン「ねこ耳パーカー」のモデル：`VRM1_Constraint_Twist_Sample` (c) 2022 pixiv Inc.、[VRM Public License 1.0](https://vrm.dev/licenses/1.0/)。配布元は [vrm-c/vrm-specification](https://github.com/vrm-c/vrm-specification/tree/master/samples/VRM1_Constraint_Twist_Sample)。Web 版と同じファイル（絵を小さくしたもの）を `Assets/ChalkDuel/Art/Avatar/Resources/Avatar/girl.vrm` に入れてある。髪と目の色はゲームの中で変えている
+- [UniVRM](https://github.com/vrm-c/UniVRM) v0.131.4（`com.vrmc.gltf`・`com.vrmc.vrm`、MIT License）。VRM のモデルを読みこみ、表情・ばね骨・コンストレイントを動かすのに使う
