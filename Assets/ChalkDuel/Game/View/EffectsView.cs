@@ -53,7 +53,7 @@ namespace ChalkDuel.Game.View
 
         private static uint OwnerColor(int owner)
         {
-            return owner == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2;
+            return (owner & 1) == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2; // 色はチームで決まる
         }
 
         /// <summary>弾といなずまを Core に合わせる。running = Core が進んでいる（止めていない）</summary>

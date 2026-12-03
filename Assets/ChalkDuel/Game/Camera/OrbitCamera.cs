@@ -31,6 +31,8 @@ namespace ChalkDuel.Game.Cameras
         // エイム補助の状態（JS: lastManualCam・aimPrevBearing・aimVel・aimManualOff・aimAwayUntil）。時間は秒
         private float lastManualCam = -1e9f;
         private bool hasPrevBearing;
+        /// <summary>エイム補助がいまねらっている相手（チーム戦で変わる）</summary>
+        private int aimFoeId = -1;
         private float aimPrevBearing;
         private float aimVel;
         private bool aimManualOff;
@@ -128,6 +130,8 @@ namespace ChalkDuel.Game.Cameras
         {
             UpdateFov();
             Fighter p = sim.P1;
+            // チーム戦で自分が倒れたら、味方を追う（次のラウンドで自分にもどる）
+            if (p.Ko && sim.TeamSize > 1) p = sim.Fighters[2];
             Vector3 want = new Vector3(p.Pos.x, p.Pos.y * CamConfig.TARGET_Y_MUL + CamConfig.TARGET_Y_ADD, p.Pos.z);
             CamTarget = Vector3.Lerp(CamTarget, want, Mathf.Min(1f, dt * CamConfig.FOLLOW_RATE));
             AimAssistStep(sim, dt, assistActive, moveX, moveZ);
@@ -154,8 +158,14 @@ namespace ChalkDuel.Game.Cameras
         /// </summary>
         private void AimAssistStep(Sim sim, float dt, bool assistActive, float moveX, float moveZ)
         {
-            Fighter p = sim.P1, o = sim.P2;
+            Fighter p = sim.P1, o = sim.FoeOf(p); // チーム戦では、いちばん近い立っている相手
             float now = Time.unscaledTime;
+            if (o.Id != aimFoeId)
+            {
+                // ねらう相手が変わった：前の向きとくらべない（急に回らないように）
+                aimFoeId = o.Id;
+                hasPrevBearing = false;
+            }
             if (!AimAssist || !assistActive || p.Ko || o.Ko)
             {
                 hasPrevBearing = false;

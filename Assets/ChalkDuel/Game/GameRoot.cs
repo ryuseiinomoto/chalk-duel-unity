@@ -25,6 +25,10 @@ namespace ChalkDuel.Game
     public sealed class GameRoot : MonoBehaviour
     {
         public const string CharaPrefKey = "chalkduel-chara";
+        /// <summary>モード（"1v1" か "2v2"）を覚える PlayerPrefs のキー（JS にない）</summary>
+        public const string ModePrefKey = "chalkduel-mode";
+        /// <summary>キャラの見た目の数の上限（2対2 の 4人）</summary>
+        private const int MaxFighters = Rules.TEAM_SIZE_MAX * 2;
         /// <summary>
         /// 1コマで進める Core の回数の上限（これより遅い画面ではゲームがゆっくりになる）。Unity 版の決まり。
         /// NOTE: JS は1コマの時間を 0.033 秒で頭打ちにする（30 fps より遅いとゆっくり）。Unity 版は 5 回（12 fps）まで追いつく
@@ -36,6 +40,11 @@ namespace ChalkDuel.Game
         public Sim Match { get; private set; }
         public int Difficulty { get; private set; }
         public CharaId MyChara { get; private set; }
+        /// <summary>
+        /// 次の試合の1チームの人数（1 = 1対1、2 = 2対2：自分＋味方の CPU 対 相手の CPU 2人）。タイトルで選ぶ。
+        /// NOTE: 2対2 は JS にない
+        /// </summary>
+        public int TeamSize { get; private set; }
         /// <summary>メニューで止めている（JS: paused）</summary>
         public bool Paused { get; private set; }
         /// <summary>技の表を出す（JS: showCmd。H で切りかえ）</summary>
@@ -53,8 +62,10 @@ namespace ChalkDuel.Game
         private PostKick post;
         private HitFeel feel;
         /// <summary>続けて当てた数（JS にない。「〇ヒット！」の文字用）と、最後に当てた時刻（本当の時間）</summary>
-        private readonly int[] comboN = new int[2];
-        private readonly float[] lastHitAt = { -99f, -99f };
+        private readonly int[] comboN = new int[MaxFighters];
+        private readonly float[] lastHitAt = new float[MaxFighters];
+        /// <summary>最後に当てた相手（チーム戦では相手が2人いるので覚えておく）</summary>
+        private readonly int[] comboVictim = new int[MaxFighters];
         private FighterView[] fviews;
         /// <summary>床の塗料（確かめ用）</summary>
         public FloorPaint Paint { get { return paint; } }
@@ -77,7 +88,10 @@ namespace ChalkDuel.Game
             Camera cam = StageRig.Setup(transform); // カメラ・光・空気（見た目の舞台は StageRig と ArenaView）
             arena = new ArenaView(transform);
             fx = new EffectsView(transform);
-            fviews = new FighterView[] { new FighterView(transform, 0), new FighterView(transform, 1) };
+            // 3人目・4人目（2対2 の味方と相手の2人目）の見た目は、はじめて 2対2 を始めるときに作る（EnsureViews）
+            fviews = new FighterView[MaxFighters];
+            fviews[0] = new FighterView(transform, 0);
+            fviews[1] = new FighterView(transform, 1);
             fviews[0].SetVisible(false);
             fviews[1].SetVisible(false);
             paint = new FloorPaint(transform);
@@ -91,6 +105,7 @@ namespace ChalkDuel.Game
             sfx = new SfxPlayer(gameObject);
             gui = new GameGui(this);
             MyChara = PlayerPrefs.GetString(CharaPrefKey, "ken") == "yumi" ? CharaId.Yumi : CharaId.Ken;
+            TeamSize = PlayerPrefs.GetString(ModePrefKey, "1v1") == "2v2" ? 2 : 1;
             Difficulty = 1;
             ShowCmd = true;
             State = AppState.Title;
@@ -98,20 +113,36 @@ namespace ChalkDuel.Game
 
         // ================= 画面の切りかえ（JS: match.js・menu.js・screens.js）=================
 
-        /// <summary>JS: startMatch（1人用。相手は CPU の剣士）</summary>
+        /// <summary>キャラの見た目を n 人ぶん用意する（足りない分だけ作る）</summary>
+        private void EnsureViews(int n)
+        {
+            for (int i = 0; i < n && i < fviews.Length; i++)
+            {
+                if (fviews[i] != null) continue;
+                fviews[i] = new FighterView(transform, i);
+                fviews[i].SetVisible(false);
+            }
+        }
+
+        /// <summary>JS: startMatch（1人用。相手は CPU の剣士）。TeamSize が 2 なら 2対2（味方と相手の2人目も CPU の剣士）</summary>
         public void StartMatch(int difficulty)
         {
             Difficulty = difficulty;
             matchCounter++;
             uint seed = unchecked((uint)System.Environment.TickCount * 2654435761u + matchCounter);
-            Match = new Sim(difficulty, MyChara, seed);
+            Match = TeamSize > 1 ? new Sim(difficulty, MyChara, seed, TeamSize) : new Sim(difficulty, MyChara, seed);
+            EnsureViews(Match.Fighters.Length);
             fx.Clear();
             paint.Clear();
             impact.Clear();
             camJuice.Reset();
             post.Reset();
-            fviews[0].ClearPaint();
-            fviews[1].ClearPaint();
+            for (int i = 0; i < fviews.Length; i++)
+            {
+                if (fviews[i] == null) continue;
+                fviews[i].ClearPaint();
+                fviews[i].SetVisible(i < Match.Fighters.Length); // 1対1 にもどったら、3人目・4人目はかくす
+            }
             ResetCombo();
             PopupList.Clear();
             Reader.Reset();
@@ -119,8 +150,6 @@ namespace ChalkDuel.Game
             Paused = false;
             State = AppState.Play;
             acc = 0f;
-            fviews[0].SetVisible(true);
-            fviews[1].SetVisible(true);
             HandleEvents(Match.Events); // 1ラウンド目の RoundStart（カメラを戻す）
             InputReader.Lock();
             wasLocked = false;
@@ -130,6 +159,14 @@ namespace ChalkDuel.Game
         {
             MyChara = c;
             PlayerPrefs.SetString(CharaPrefKey, c == CharaId.Yumi ? "yumi" : "ken");
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>モードを選ぶ（1 = 1対1、2 = 2対2）。次に始める試合から変わる</summary>
+        public void SetTeamSize(int n)
+        {
+            TeamSize = n >= 2 ? 2 : 1;
+            PlayerPrefs.SetString(ModePrefKey, TeamSize == 2 ? "2v2" : "1v1");
             PlayerPrefs.Save();
         }
 
@@ -229,7 +266,7 @@ namespace ChalkDuel.Game
             if (Match != null)
             {
                 bool stepping = State == AppState.Play && !Paused;
-                for (int i = 0; i < 2; i++)
+                for (int i = 0; i < Match.Fighters.Length; i++)
                 {
                     Fighter f = Match.Fighters[i];
                     fviews[i].Sync(f, nowMs, dt);
@@ -298,8 +335,12 @@ namespace ChalkDuel.Game
 
         private void ResetCombo()
         {
-            comboN[0] = comboN[1] = 0;
-            lastHitAt[0] = lastHitAt[1] = -99f;
+            for (int i = 0; i < comboN.Length; i++)
+            {
+                comboN[i] = 0;
+                lastHitAt[i] = -99f;
+                comboVictim[i] = -1;
+            }
         }
 
         /// <summary>
@@ -313,7 +354,11 @@ namespace ChalkDuel.Game
             float now = Time.unscaledTime;
             comboN[a] = now - lastHitAt[a] < FxConfig.COMBO_GAP ? comboN[a] + 1 : 1;
             lastHitAt[a] = now;
+            comboVictim[a] = e.Who;
         }
+
+        /// <summary>a が最後に当てた相手（まだ当てていなければ -1）</summary>
+        public int ComboVictim(int a) { return comboVictim[a]; }
 
         /// <summary>a が続けて当てた数（1 なら続いていない）</summary>
         public int ComboCount(int a) { return comboN[a]; }
@@ -323,7 +368,7 @@ namespace ChalkDuel.Game
 
         private static uint ColorOf(int id)
         {
-            return id == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2;
+            return Sim.TeamOf(id) == 0 ? ViewConfig.C_P1 : ViewConfig.C_P2; // 色はチームで決まる（味方は自分と同じ色）
         }
 
         private static Vector3 V(Vec3 v, float y)

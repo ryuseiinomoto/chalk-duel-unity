@@ -20,6 +20,10 @@ namespace ChalkDuel.Core
         public const float R = 15f;
         /// <summary>何本とったら勝ちか（JS: WIN_POINTS）</summary>
         public const int WIN_POINTS = 3;
+        /// <summary>1チームの人数の上限（JS にない。2 = 2対2）</summary>
+        public const int TEAM_SIZE_MAX = 2;
+        /// <summary>チーム戦のラウンドのはじめ、同じチームの2人の奥行きの間かく（JS にない）</summary>
+        public const float TEAM_GAP_Z = 5f;
         /// <summary>剣士の体力（JS: MAX_HP）</summary>
         public const float MAX_HP = 180f;
         /// <summary>気の上限（JS: KI_MAX）</summary>

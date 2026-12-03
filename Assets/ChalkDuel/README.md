@@ -1,7 +1,7 @@
 # ChalkDuel（Unity 版）
 
 Web 版 main v0.12.6（気・ため・3本先取、剣士と弓使い）のルールを、Unity 6.3 LTS の C# に写したもの。
-1人用（CPU 対戦）だけ。
+1人用（CPU 対戦）だけ。1対1 のほかに、2対2 のチーム戦（自分＋味方の CPU 対 相手の CPU 2人。Web 版にない）がある：`docs/team-battle-spec.md`。
 
 2026-12-03：Unity 6.3 LTS（6000.3.29f1）でコンパイルが通り、再生でタイトル画面が出るところまで確かめた。試合の中身とテストは、まだ Unity で確かめていない。
 
@@ -36,7 +36,7 @@ Core で起きたこと（当たった・KO・技を出した・ポップアッ�
 2. 「新しい入力（Input System）のバックエンドを有効にして再起動するか」と聞かれたら Yes を押す
    - 聞かれなかったときは Edit > Project Settings > Player > Active Input Handling を「Input System Package (New)」か「Both」にする
 3. どのシーンでもよい（File > New Scene の空のシーンでもよい）ので、Play を押す
-4. タイトルで難しさを押すと始まる。ゲームの画面をクリックするとマウスでカメラを回せる。Esc でメニュー
+4. タイトルで難しさを押すと始まる（「モード」で 1対1 か 2対2 を選べる）。ゲームの画面をクリックするとマウスでカメラを回せる。Esc でメニュー
 
 操作：WASD 移動、マウス カメラ、ホイール 寄る・引く、左クリック 攻撃（J でも）、Space ジャンプ（空中でもう一回で大ジャンプ）、
 Shift ダッシュ（K でも）、E 長押し ため（C・L でも）、Q を押しながらマウスを動かす（または右ドラッグ）で線を描く、
@@ -54,7 +54,7 @@ P・M・Esc メニュー、H 技の表。
 確かめ方：エディタを閉じて `tools/unity-check.sh`（コンパイル・EditMode・PlayMode の場面の絵を `Logs/unity-check/shots/` に出す）。
 Mac 用のアプリは ChalkDuel > 開発 > Mac 用のアプリを作る（`Builds/ChalkDuel.app`）。
 アプリの自動撮影（開発用、`Game/AutoShot.cs`）：`Builds/ChalkDuel.app/Contents/MacOS/chalk-duel-unity -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -chalkduel-autoshot 保存先`。
-タイトル → 試合（自分も CPU）→ 当たった直後 → メニュー → 結果 を文字やボタンごと PNG に撮って、アプリを閉じる。`-chalkduel-skin chalk|sumi|neko`・`-chalkduel-chara ken|yumi` も付けられる（選んだスキンはアプリに覚えられる）。
+タイトル → 試合（自分も CPU）→ 当たった直後 → メニュー → 結果 を文字やボタンごと PNG に撮って、アプリを閉じる。`-chalkduel-skin chalk|sumi|neko`・`-chalkduel-chara ken|yumi`・`-chalkduel-mode 1v1|2v2` も付けられる（選んだスキンはアプリに覚えられる）。
 
 スマホ向けの設定：品質レベル 0〜2 は軽い URP 設定 `ChalkDuel-URP-Mobile`（描く大きさ 0.8、MSAA 2、影 1 段、SSAO なし）。スマホではぼかし（被写界深度）を切り、Bloom を 1/4 の大きさにする。
 フレームは 60 fps（`GameRoot` の `Application.targetFrameRate`）、画面は消えないようにしている。文字とボタンの大きさは Mac では窓の高さ 800 を 1 倍、スマホでは dpi で決める（`Ui/ChalkStyle.CssPx`。HUD とタッチ操作で同じ値）。
@@ -69,6 +69,7 @@ Window > General > Test Runner を開き、EditMode のタブで Run All。
 JS と同じ数になるか（`JsParityTests`。場面は `JsScenario`、答えは index.html のルールの関数を node でそのまま動かした値）：
 ジャンプと大ジャンプの着地ダメージ、3連コンボ（ダメージ・押し返し・前へ出る）、弓使いの矢の先読みと反動、はたき、シールドではね返したチョーク砲、
 いなずま、ためと描いている間のゆっくり再生、空中のチョーク弾、CPU の判断（3つの強さ。乱数を引いた回数まで同じ）。
+チーム戦（`TeamTests`）：人数 1 なら今までの1対1 と同じ試合、4人の位置、ねらう相手、1人の KO ではラウンドが終わらず2人で終わる、次のラウンドで全員が起きる、弾といなずまが味方に当たらない、斬りが前の2人に当たる、CPU だけの 2対2 が終わる・同じ種なら同じ試合。
 自分も CPU（`Sim.CpuP1`）：CPU どうしの試合が終わる・同じ種なら同じ試合（3つの強さと弓使い）、自分の入力を使わない。
 
 ## 写したもの
@@ -100,6 +101,7 @@ JS と同じ数になるか（`JsParityTests`。場面は `JsScenario`、答え�
 | `Core/Combat/Sim.Combat.cs`（Damage） | 試合が終わったあと（MatchOver）はダメージが入らない。JS では試合が終わると update が止まるので、ふるまいは同じ |
 | `Core/Config/Rules.cs`（STEP_DT） | 時間がちょうど 1/60 秒の倍のもの（ラウンドの表示 1.3 秒、ヒットストップ 0.05 秒、いなずま 0.8 秒など）は、float の Core と double の JS（ちょうど 60 fps）で終わる回が 1 回ずれることがある。気がちょうど 50 になる回の「気が足りるか」も同じ。JS も1コマの時間がゆれるので、どちらに転ぶかは決まっていない。式は JS と同じ |
 | `Core/Sim/Sim.cs`（CpuP1） | 自分も CPU にできる（JS にない。見本の動き・絵をとるため）。自分の CPU にも CPU 用の数（ねらいのずれ・空中弾の間かく・弓使いの矢の間かく）を使い、ダッシュのポップアップは出さない |
+| `Core/Sim/Sim.cs`（TeamSize）ほか | 2対2 のチーム戦（JS にない）。番号が偶数なら自分のチーム。ねらう相手は相手チームのいちばん近い立っているキャラ、味方には当たらない、チームの全員が KO でラウンドが終わる。1対1 のふるまいは同じ。くわしくは `docs/team-battle-spec.md` |
 | `Core/Sim/FrameInput.cs` | 押した1回分（攻撃・ダッシュ・ジャンプ）は Core のキャラが持つ（JS は input.js）。ヒットストップ中などキャラが動かない Step では残る。ふるまいは JS と同じ |
 | `Game/GameRoot.cs` | JS は1コマの時間を 0.033 秒で頭打ち（30 fps より遅いとゆっくり）。Unity 版は1コマで最大 5 回（12 fps）まで Core を進めて追いつく |
 | `Game/Camera/OrbitCamera.cs`・`Game/Input/InputReader.cs` | Core の座標をそのまま Unity に写しているので、世界は Web 版の鏡写しになる。操作が同じ感じになるよう、マウスで回す向き（`camYaw += dx`、JS は `-=`）と、移動の「右」（`rx = cos yaw, rz = -sin yaw`、JS は `rx = -fz, rz = fx`）を逆にした。ルールは左右対称なので、勝ち負けには関係しない |

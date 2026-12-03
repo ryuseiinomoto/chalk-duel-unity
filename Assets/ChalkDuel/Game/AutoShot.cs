@@ -46,6 +46,8 @@ namespace ChalkDuel.Game
             if (skin != null) Skins.Current = skin;
             string chara = Arg("-chalkduel-chara");
             if (chara != null) root.SetChara(chara == "yumi" ? CharaId.Yumi : CharaId.Ken);
+            string mode = Arg("-chalkduel-mode"); // 1v1 か 2v2（付けなければ、アプリが覚えているモード）
+            if (mode != null) root.SetTeamSize(mode == "2v2" ? 2 : 1);
 
             yield return Wait(2f);
             yield return Shot("a1-title");
