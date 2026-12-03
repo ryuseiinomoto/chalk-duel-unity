@@ -32,6 +32,10 @@ namespace ChalkDuel.Core
         Smash,
         /// <summary>ダッシュ攻撃。JS にない（技パッド）</summary>
         DashAttack,
+        /// <summary>つかみ攻撃（持っている間のタップ）。JS にない</summary>
+        GrabAttack,
+        /// <summary>投げ。JS にない</summary>
+        Throw,
     }
 
     /// <summary>
@@ -114,6 +118,10 @@ namespace ChalkDuel.Core
         Invincible,
         /// <summary>シールド（JS: 'shield'）</summary>
         Shield,
+        /// <summary>つかみ：相手が空中にいた。JS にない</summary>
+        Airborne,
+        /// <summary>つかみ：届かなかった（遠い・正面にいない・高さがちがう）。JS にない</summary>
+        OutOfReach,
     }
 
     /// <summary>ポップアップの文字の色（JS: CSS の色と f.css）</summary>
@@ -131,5 +139,35 @@ namespace ChalkDuel.Core
         Shield,
         /// <summary>JS: '#fff7a8'</summary>
         Bolt,
+    }
+
+    /// <summary>投げの向き。つかんだ側の向き（相手の方）から見た前・後ろ・左・右。JS にない</summary>
+    public enum ThrowDir
+    {
+        None,
+        /// <summary>前へ投げる（向いている方へ押し出す）</summary>
+        Forward,
+        /// <summary>後ろへ投げる（2人の位置が入れかわる）</summary>
+        Back,
+        /// <summary>左へ投げる</summary>
+        Left,
+        /// <summary>右へ投げる</summary>
+        Right,
+    }
+
+    /// <summary>つかみが終わったわけ（GrabBreak のできごと）。JS にない</summary>
+    public enum GrabEndReason
+    {
+        None,
+        /// <summary>時間切れ（持っていられる時間が過ぎた）</summary>
+        Timeout,
+        /// <summary>つかまれた側がふりほどいた（ふりほどきの操作をした。CPU・練習の相手は一定の速さでふりほどく）</summary>
+        Escaped,
+        /// <summary>投げた（GrabBreak は出さない。Throw が出る）</summary>
+        Thrown,
+        /// <summary>どちらかが KO された</summary>
+        Ko,
+        /// <summary>持っている側が攻撃を受けた（弾・いなずまなど）</summary>
+        Interrupted,
     }
 }

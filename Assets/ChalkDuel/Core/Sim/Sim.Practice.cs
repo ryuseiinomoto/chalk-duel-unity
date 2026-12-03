@@ -84,10 +84,10 @@ namespace ChalkDuel.Core
             practiceLastKi = p.Ki;
             // 相手
             Fighter c = P2;
-            if (cfg.Dummy == DummyMode.Shield && !c.Ko) c.Shield = M.Max(c.Shield, Rules.PRACTICE_SHIELD_KEEP);
+            if (cfg.Dummy == DummyMode.Shield && !c.Ko && !c.Held) c.Shield = M.Max(c.Shield, Rules.PRACTICE_SHIELD_KEEP);
             Vec3 home = PracticeHome;
             float away = M.Hypot(c.Pos.x - home.x, c.Pos.z - home.z);
-            if (away > Rules.PRACTICE_RETURN_DIST && c.Stun <= 0f && c.OnGround && c.Lag <= 0f) practiceSettle += rawDt;
+            if (away > Rules.PRACTICE_RETURN_DIST && c.Stun <= 0f && c.OnGround && c.Lag <= 0f && !c.InGrab && !c.Thrown) practiceSettle += rawDt;
             else practiceSettle = 0f;
             if (practiceSettle >= Rules.PRACTICE_RETURN_WAIT)
             {

@@ -56,6 +56,31 @@ namespace ChalkDuel.Core
         MoveDropped,
         /// <summary>技パッドの長押しの気ための段が上がった（Who、Value = 段 1〜3）。JS にない</summary>
         ChargeStage,
+
+        // ---- つかみ（JS にない。Combat/Sim.Grab.cs）。ここから下は後ろに足していく（前の番号を変えない）----
+        /// <summary>つかみの構えに入った・やめた（Who、Value = 1 入った / 0 やめた）</summary>
+        GrabStance,
+        /// <summary>つかみを外した（Who = つかもうとした側、Other = 相手、Reason = Dash・Invincible・Airborne・OutOfReach・None（相手が KO）、Value = 2人の距離）</summary>
+        GrabMiss,
+        /// <summary>つかんだ（Who = つかんだ側、Other = つかまれた側、Value = つかんだときの2人の距離）</summary>
+        GrabHit,
+        /// <summary>
+        /// つかみが投げ以外で終わった（Who = 持っていた側、Other = つかまれていた側、GrabEnd = わけ、Value = つかんでからの秒（本当の時間））。
+        /// 投げで終わったときは出さない（Throw が出る）
+        /// </summary>
+        GrabBreak,
+        /// <summary>投げた（Who = 投げた側、Other = 投げられた側、Throw = 向き、Value = つかんでから投げるまでの秒（本当の時間））</summary>
+        Throw,
+        /// <summary>投げられた側が地面に落ちた（Who = 投げられた側、Other = 投げた側、Throw = 向き）</summary>
+        ThrowLand,
+        /// <summary>つかみ攻撃を当てた（Who = 持っている側、Other = つかまれている側、Value = このつかみで何回目か）</summary>
+        GrabAttack,
+        /// <summary>つかまれた側のふりほどきの操作1回（Who = つかまれた側、Other = 持っている側、Value = 持っていられる残りの割合 0〜1）</summary>
+        EscapeInput,
+        /// <summary>つかみの構えを取り消した（短いすき）（Who）</summary>
+        GrabCancel,
+        /// <summary>つまんだが、動けない間に覚えておける時間が過ぎて、つかみを出さなかった（Who）</summary>
+        GrabDropped,
     }
 
     /// <summary>
@@ -84,6 +109,10 @@ namespace ChalkDuel.Core
         public StrokeOutcome Outcome;
         /// <summary>技パッドの技（GroundMove・SmashCharge・SmashCancel・MoveDropped のときだけ）</summary>
         public GroundMove Move;
+        /// <summary>投げの向き（Throw・ThrowLand のときだけ）</summary>
+        public ThrowDir Throw;
+        /// <summary>つかみが終わったわけ（GrabBreak のときだけ）</summary>
+        public GrabEndReason GrabEnd;
 
         public static SimEvent Make(SimEventType type, int who, Vec3 pos)
         {

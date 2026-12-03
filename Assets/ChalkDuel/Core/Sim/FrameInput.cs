@@ -44,6 +44,14 @@ namespace ChalkDuel.Core
         /// </summary>
         public int Stage;
 
+        // ---- つかみ（JS にない。Combat/Sim.Grab.cs）。どれも false なら今と同じ動き ----
+        /// <summary>つかみの構え（右側に指が2本ある間ずっと true）。構えの間は歩きが遅く、攻撃・ためは出ない</summary>
+        public bool GrabStance;
+        /// <summary>つまんだ（押した1回分）。この回につかみを出す（動けなければ Rules.MOVE_BUFFER 秒まで覚えておく）</summary>
+        public bool GrabTry;
+        /// <summary>つままずに指を離した（押した1回分）。構えを取り消す（短いすき）</summary>
+        public bool GrabCancel;
+
         public static FrameInput Idle { get { return new FrameInput(); } }
     }
 
@@ -61,6 +69,12 @@ namespace ChalkDuel.Core
         /// <summary>スマッシュの取り消し（FrameInput.SmashCancel）。JS にない</summary>
         public bool SmashCancel;
         public int Stage;
+        /// <summary>つかみの構え（FrameInput.GrabStance）。JS にない</summary>
+        public bool GrabStance;
+        /// <summary>つかみを出す（FrameInput.GrabTry。押した1回分）。JS にない</summary>
+        public bool GrabTry;
+        /// <summary>つかみの構えの取り消し（FrameInput.GrabCancel。押した1回分）。JS にない</summary>
+        public bool GrabCancel;
 
         /// <summary>JS の { mx: 0, mz: 0 }（何もしない）</summary>
         public static FighterInput Zero { get { return new FighterInput(); } }
