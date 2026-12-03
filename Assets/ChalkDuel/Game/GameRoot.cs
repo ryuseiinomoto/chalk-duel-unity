@@ -112,6 +112,7 @@ namespace ChalkDuel.Game
             // iPhone は何も決めないと 30 fps になる。60 fps で動かし、遊んでいる間は画面を消さない
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            WinRecord.MigrateLegacy(); // 前の版の勝ち数（chalkduel-wins）をセーブの土台に写す（1回だけ）
             Camera cam = StageRig.Setup(transform); // カメラ・光・空気（見た目の舞台は StageRig と ArenaView）
             arena = new ArenaView(transform);
             fx = new EffectsView(transform);
@@ -871,17 +872,12 @@ namespace ChalkDuel.Game
                         sfx.PlayLater("point", 0.3f); // JS: setTimeout(() => sfx('point'), 300)
                         break;
                     case SimEventType.MatchEnd:
-                        // 通算の勝ち数と称号（Who = 勝った側）。自分も CPU の試合（見本・自動撮影）は数えない。途中でやめた試合はここに来ない
-                        // 称号は「この試合の前と後の勝ち数」から決めるので、勝ち数をどこに保存していても同じ
-                        if (e.Who == 0 && !Match.CpuP1)
-                        {
-                            int winsBefore = WinRecord.Wins;
-                            WinRecord.AddWin();
-                            NewTitle = Titles.Earned(winsBefore, WinRecord.Wins);
-                            WinCounted = true;
-                        }
-                        // 記録（勝ち負け・ポイント）。自分も CPU の試合（見本・自動撮影）は記録しない
+                        // 記録（勝ち負け・ポイント）。自分も CPU の試合（見本・自動撮影）は記録しない。途中でやめた試合はここに来ない
+                        // 通算の勝ち数も RecordMatch の中で増える。称号は「この試合の前と後の勝ち数」から決める
+                        int winsBefore = WinRecord.Wins;
                         LastReward = Match.CpuP1 ? 0 : ProfileStore.RecordMatch(MatchResult.From(Match));
+                        WinCounted = WinRecord.Wins > winsBefore;
+                        NewTitle = Titles.Earned(winsBefore, WinRecord.Wins);
                         State = AppState.Result;
                         Reader.Reset();
                         InputReader.Unlock();
