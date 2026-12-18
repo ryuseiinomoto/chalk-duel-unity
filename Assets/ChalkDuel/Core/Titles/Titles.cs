@@ -2,7 +2,7 @@ namespace ChalkDuel.Core
 {
     /// <summary>
     /// 称号（Unity 版で足したもの。JS にない）。通算の勝ち数が決まった数に届くともらえる。
-    /// 勝ち数そのものの保存は Game 側（WinRecord）。ここは「何勝で何の称号か」だけを決める。
+    /// 勝ち数そのものは Game 側（WinRecord.Wins = ProfileStore の wins）。ここは「何勝で何の称号か」だけを決める。
     /// </summary>
     public static class Titles
     {
