@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace ChalkDuel.Game.View.Stage
@@ -75,7 +74,7 @@ namespace ChalkDuel.Game.View.Stage
         public static Color32[] Normals(float[] hgt, int w, int h, float strength, bool wrap)
         {
             var px = new Color32[w * h];
-            Parallel.For(0, h, j =>
+            ChalkDuel.Game.Par.For(0, h, j =>
             {
                 for (int i = 0; i < w; i++)
                 {
@@ -112,7 +111,7 @@ namespace ChalkDuel.Game.View.Stage
             int seed = sp.Seed;
 
             // 1. 地のむらと、全体にうすく残った粉
-            Parallel.For(0, h, j =>
+            ChalkDuel.Game.Par.For(0, h, j =>
             {
                 for (int i = 0; i < w; i++)
                 {
@@ -165,7 +164,7 @@ namespace ChalkDuel.Game.View.Stage
             Color bas = sp.Base;
             Color film = new Color(0.78f, 0.81f, 0.78f);
             var px = new Color32[n];
-            Parallel.For(0, h, j =>
+            ChalkDuel.Game.Par.For(0, h, j =>
             {
                 for (int i = 0; i < w; i++)
                 {
@@ -225,7 +224,7 @@ namespace ChalkDuel.Game.View.Stage
             int j0 = Mathf.Max(0, (int)((minY - width) / upx)), j1 = Mathf.Min(h - 1, (int)((maxY + width) / upx));
             if (i0 > i1 || j0 > j1) return;
             float len = span * rad, hw = width / 2f;
-            Parallel.For(j0, j1 + 1, j =>
+            ChalkDuel.Game.Par.For(j0, j1 + 1, j =>
             {
                 for (int i = i0; i <= i1; i++)
                 {
@@ -326,7 +325,7 @@ namespace ChalkDuel.Game.View.Stage
             float gf = gp / tile;
             int fp = Mathf.Max(1, Mathf.RoundToInt(tile * 3f));
             float ff = fp / tile;
-            Parallel.For(0, size, j =>
+            ChalkDuel.Game.Par.For(0, size, j =>
             {
                 for (int i = 0; i < size; i++)
                 {
@@ -386,7 +385,7 @@ namespace ChalkDuel.Game.View.Stage
             var px = new Color32[n];
             var hgt = new float[n];
             int p = 4;
-            Parallel.For(0, size, j =>
+            ChalkDuel.Game.Par.For(0, size, j =>
             {
                 for (int i = 0; i < size; i++)
                 {
@@ -410,7 +409,7 @@ namespace ChalkDuel.Game.View.Stage
             var px = new Color32[n];
             var hgt = new float[n];
             int p = 8;
-            Parallel.For(0, size, j =>
+            ChalkDuel.Game.Par.For(0, size, j =>
             {
                 for (int i = 0; i < size; i++)
                 {
@@ -435,7 +434,7 @@ namespace ChalkDuel.Game.View.Stage
         {
             var px = new Color32[w * h];
             int p = 6;
-            Parallel.For(0, h, j =>
+            ChalkDuel.Game.Par.For(0, h, j =>
             {
                 for (int i = 0; i < w; i++)
                 {
@@ -466,7 +465,7 @@ namespace ChalkDuel.Game.View.Stage
             var px = new Color32[w * h];
             Color top = new Color(0.50f, 0.68f, 0.92f), hor = new Color(0.98f, 0.93f, 0.82f);
             Color tree = new Color(0.20f, 0.27f, 0.17f), treeLit = new Color(0.42f, 0.48f, 0.26f);
-            Parallel.For(0, h, j =>
+            ChalkDuel.Game.Par.For(0, h, j =>
             {
                 for (int i = 0; i < w; i++)
                 {

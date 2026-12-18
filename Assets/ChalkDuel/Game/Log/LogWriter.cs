@@ -31,10 +31,15 @@ namespace ChalkDuel.Game.Log
         {
             Path = path;
             fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // ブラウザ版はスレッドが無いので、書き出し用のスレッドは作らずに Enqueue のたびその場で書く
+            thread = null;
+#else
             thread = new Thread(Run);
             thread.IsBackground = true;
             thread.Name = "ChalkDuel.LogWriter";
             thread.Start();
+#endif
         }
 
         /// <summary>書く分をわたす（メインスレッドから）。書くのは書き出し用のスレッド</summary>
@@ -42,6 +47,7 @@ namespace ChalkDuel.Game.Log
         {
             if (bytes == null || bytes.Length == 0 || stop) return;
             lock (qLock) queue.Enqueue(bytes);
+            if (thread == null) { Drain(); return; }
             wake.Set();
         }
 

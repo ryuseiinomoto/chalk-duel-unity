@@ -128,7 +128,7 @@ namespace ChalkDuel.Game.View.Figure
         public static void HeightToNormal(float[] h, int w, int hh, float strength, bool wrapX, Color32[] o, int x0, int x1, int y0, int y1)
         {
             if (y1 - y0 >= 48 && (x1 - x0) * (y1 - y0) > 20000)
-                System.Threading.Tasks.Parallel.For(y0, y1 + 1, y => NormalRow(h, w, hh, strength, wrapX, o, x0, x1, y));
+                ChalkDuel.Game.Par.For(y0, y1 + 1, y => NormalRow(h, w, hh, strength, wrapX, o, x0, x1, y));
             else
                 for (int y = y0; y <= y1; y++) NormalRow(h, w, hh, strength, wrapX, o, x0, x1, y);
         }
@@ -167,7 +167,7 @@ namespace ChalkDuel.Game.View.Figure
                 ca[x] = Mathf.Cos(a);
             }
             // 行ごとに別のスレッドで作る（行どうしは関係しない。f は Unity の API を使わないこと）
-            System.Threading.Tasks.Parallel.For(0, hh, y =>
+            ChalkDuel.Game.Par.For(0, hh, y =>
             {
                 float v = (y + 0.5f) / hh;
                 Vector2 t;
